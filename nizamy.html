@@ -1,0 +1,2099 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#071A12" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="لوحة مطور نظامي" />
+  <title>لوحة تحكم المطور | نظامي Nizamy</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #05130D;
+      --bg-elevated: #081C14;
+      --card: #0C231A;
+      --card-hover: #102D21;
+      --input: #0F2B20;
+      --border: #1B4734;
+      --border-strong: #276349;
+      --emerald: #2EE8A5;
+      --emerald-dim: rgba(46, 232, 165, 0.14);
+      --gold: #F5C12E;
+      --gold-dim: rgba(245, 193, 46, 0.14);
+      --pink: #E879F9;
+      --pink-dim: rgba(232, 121, 249, 0.14);
+      --danger: #F87171;
+      --danger-dim: rgba(248, 113, 113, 0.14);
+      --text: #F0FDF4;
+      --muted: #8FBFA9;
+      --radius: 18px;
+      --radius-sm: 12px;
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top right, #0B281C 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+
+    button, input, textarea, select {
+      font-family: inherit;
+      color: inherit;
+    }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 99px; }
+
+    /* Auth Gate */
+    .auth-screen {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .auth-card {
+      width: 100%;
+      max-width: 460px;
+      background: linear-gradient(160deg, #0E291E, #091B13);
+      border: 1px solid var(--border-strong);
+      border-radius: 26px;
+      padding: 36px 28px;
+      text-align: center;
+      box-shadow: var(--shadow);
+    }
+
+    .brand-badge {
+      width: 72px;
+      height: 72px;
+      margin: 0 auto 18px;
+      border-radius: 22px;
+      background: linear-gradient(135deg, rgba(46, 232, 165, 0.22), rgba(245, 193, 46, 0.18));
+      border: 1px solid var(--emerald);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 32px;
+      box-shadow: 0 0 28px rgba(46, 232, 165, 0.2);
+    }
+
+    .auth-card h1 {
+      font-size: 24px;
+      font-weight: 800;
+      margin-bottom: 6px;
+    }
+
+    .auth-card p {
+      color: var(--muted);
+      font-size: 14px;
+      margin-bottom: 24px;
+    }
+
+    .auth-error {
+      display: none;
+      background: var(--danger-dim);
+      border: 1px solid var(--danger);
+      color: #FECACA;
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 13px;
+      margin-bottom: 16px;
+      text-align: right;
+    }
+
+    .auth-error.visible { display: block; }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border: 1px solid transparent;
+      border-radius: 14px;
+      padding: 11px 18px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.14s ease, background 0.18s ease, border-color 0.18s ease, opacity 0.18s ease;
+    }
+
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .btn-emerald {
+      background: var(--emerald);
+      color: #042116;
+    }
+    .btn-emerald:hover { filter: brightness(1.06); }
+
+    .btn-gold {
+      background: var(--gold);
+      color: #1F1500;
+    }
+    .btn-gold:hover { filter: brightness(1.06); }
+
+    .btn-outline {
+      background: var(--input);
+      border-color: var(--border-strong);
+      color: var(--text);
+    }
+    .btn-outline:hover { background: var(--card-hover); border-color: var(--emerald); }
+
+    .btn-danger {
+      background: var(--danger-dim);
+      border-color: rgba(248, 113, 113, 0.5);
+      color: var(--danger);
+    }
+    .btn-danger:hover { background: rgba(248, 113, 113, 0.24); }
+
+    .btn-sm { padding: 7px 12px; font-size: 13px; border-radius: 10px; }
+    .btn-full { width: 100%; }
+
+    /* App Layout */
+    .app-shell { display: none; min-height: 100vh; }
+    .app-shell.visible { display: block; }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(5, 19, 13, 0.92);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .topbar-inner {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .topbar-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .topbar-title h1 {
+      font-size: 20px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .mode-pill {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 99px;
+      background: var(--emerald-dim);
+      color: var(--emerald);
+      border: 1px solid rgba(46, 232, 165, 0.35);
+    }
+
+    .mode-pill.demo {
+      background: var(--gold-dim);
+      color: var(--gold);
+      border-color: rgba(245, 193, 46, 0.45);
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Tabs */
+    .tabs-bar {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 0 20px;
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .tabs-bar::-webkit-scrollbar { display: none; }
+
+    .tab-btn {
+      position: relative;
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 700;
+      padding: 12px 16px;
+      cursor: pointer;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: color 0.16s ease;
+    }
+
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn.active { color: var(--text); }
+    .tab-btn.active::after {
+      content: '';
+      position: absolute;
+      bottom: 0;
+      right: 12px;
+      left: 12px;
+      height: 3px;
+      border-radius: 3px 3px 0 0;
+      background: var(--emerald);
+    }
+
+    .tab-badge {
+      background: var(--emerald-dim);
+      color: var(--emerald);
+      font-size: 11px;
+      padding: 1px 7px;
+      border-radius: 99px;
+    }
+
+    /* Main Container */
+    .container {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 22px 20px 60px;
+    }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; animation: fadeIn 0.2s ease; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Cards & Grids */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      margin-bottom: 18px;
+    }
+
+    .card-gold { border-color: rgba(245, 193, 46, 0.45); }
+
+    .card-title {
+      font-size: 17px;
+      font-weight: 800;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .card-title.gold { color: var(--gold); }
+    .card-title.emerald { color: var(--emerald); }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    @media (max-width: 820px) {
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    .kpi-card {
+      background: var(--card);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      padding: 18px;
+      text-align: center;
+    }
+
+    .kpi-card.gold { border-color: rgba(245, 193, 46, 0.55); }
+    .kpi-card.pink { border-color: rgba(232, 121, 249, 0.48); }
+    .kpi-card.emerald { border-color: rgba(46, 232, 165, 0.5); }
+
+    .kpi-icon { font-size: 22px; margin-bottom: 4px; }
+    .kpi-val { font-size: 28px; font-weight: 800; line-height: 1.2; }
+    .kpi-card.gold .kpi-val { color: var(--gold); }
+    .kpi-card.pink .kpi-val { color: var(--pink); }
+    .kpi-card.emerald .kpi-val { color: var(--emerald); }
+    .kpi-label { font-size: 13px; color: var(--muted); margin-top: 4px; }
+
+    /* Two-column desktop split */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+    @media (max-width: 900px) {
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+
+    /* Form Controls */
+    .field { margin-bottom: 14px; }
+    .field label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .input, .textarea, .select {
+      width: 100%;
+      background: var(--input);
+      border: 1px solid var(--border-strong);
+      border-radius: 13px;
+      padding: 11px 14px;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .input:focus, .textarea:focus, .select:focus {
+      border-color: var(--emerald);
+      box-shadow: 0 0 0 3px rgba(46, 232, 165, 0.12);
+    }
+    .textarea { min-height: 92px; resize: vertical; }
+
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .row > .grow { flex: 1; min-width: 160px; }
+
+    /* Toggle Switch */
+    .switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 0 14px;
+    }
+
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 50px;
+      height: 28px;
+      flex-shrink: 0;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute;
+      inset: 0;
+      background: #173B2C;
+      border: 1px solid var(--border-strong);
+      border-radius: 99px;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .slider::before {
+      content: '';
+      position: absolute;
+      width: 20px;
+      height: 20px;
+      right: 3px;
+      top: 3px;
+      border-radius: 50%;
+      background: #A7F3D0;
+      transition: 0.2s;
+    }
+    .switch input:checked + .slider {
+      background: rgba(46, 232, 165, 0.3);
+      border-color: var(--emerald);
+    }
+    .switch input:checked + .slider::before {
+      transform: translateX(-22px);
+      background: var(--emerald);
+    }
+
+    /* Filter Chips & Pills */
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .chip {
+      background: var(--input);
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      padding: 7px 14px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+    .chip:hover { border-color: var(--emerald); }
+    .chip.active {
+      background: var(--emerald-dim);
+      border-color: var(--emerald);
+      color: var(--emerald);
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 10px;
+      border-radius: 99px;
+      font-size: 12px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+    .pill-emerald { background: var(--emerald-dim); color: var(--emerald); border-color: rgba(46, 232, 165, 0.35); }
+    .pill-gold { background: var(--gold-dim); color: var(--gold); border-color: rgba(245, 193, 46, 0.45); }
+    .pill-danger { background: var(--danger-dim); color: var(--danger); border-color: rgba(248, 113, 113, 0.45); }
+
+    /* Entity List Cards */
+    .list-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      gap: 14px;
+    }
+    @media (max-width: 480px) {
+      .list-grid { grid-template-columns: 1fr; }
+    }
+
+    .item-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: border-color 0.16s ease;
+    }
+    .item-card:hover { border-color: var(--border-strong); }
+    .item-card.pro-card { border-color: rgba(245, 193, 46, 0.48); }
+
+    .item-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .item-name { font-size: 16px; font-weight: 800; word-break: break-word; }
+    .item-sub { font-size: 13px; color: var(--muted); direction: ltr; text-align: right; word-break: break-all; }
+
+    .meta-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .feedback-msg {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 14px;
+      line-height: 1.75;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .proof-thumb {
+      width: 100%;
+      max-height: 200px;
+      object-fit: cover;
+      border-radius: 12px;
+      border: 1px solid var(--border-strong);
+      cursor: pointer;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 42px 20px;
+      color: var(--muted);
+      background: var(--card);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius);
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      width: 100%;
+      max-width: 540px;
+      max-height: 90vh;
+      overflow-y: auto;
+      background: #0A2017;
+      border: 1px solid var(--border-strong);
+      border-radius: 22px;
+      padding: 24px;
+      box-shadow: var(--shadow);
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+
+    .modal-header h3 { font-size: 18px; font-weight: 800; }
+
+    /* Toast */
+    .toast-wrap {
+      position: fixed;
+      bottom: 22px;
+      left: 22px;
+      z-index: 150;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .toast {
+      background: #0F2D21;
+      border: 1px solid var(--emerald);
+      color: var(--text);
+      padding: 12px 18px;
+      border-radius: 14px;
+      font-size: 14px;
+      font-weight: 700;
+      box-shadow: var(--shadow);
+      animation: fadeIn 0.18s ease;
+    }
+    .toast.error { border-color: var(--danger); color: #FECACA; }
+
+    .ltr { direction: ltr; unicode-bidi: embed; }
+    .small-muted { font-size: 12px; color: var(--muted); }
+  </style>
+</head>
+<body>
+
+  <!-- AUTH GATE -->
+  <section id="authScreen" class="auth-screen">
+    <div class="auth-card">
+      <div class="brand-badge">🛠️</div>
+      <h1>لوحة تحكم مطور نظامي</h1>
+      <p>إدارة حية لقاعدة بيانات <strong class="ltr">nizamy-74e03</strong> من اللابتوب. الدخول متاح حصرياً لحسابات الأدمن المعتمدة.</p>
+
+      <div id="authError" class="auth-error"></div>
+
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <button id="btnGoogleSignIn" class="btn btn-emerald btn-full">
+          <span>🔐</span> تسجيل الدخول بحساب الأدمن (Google)
+        </button>
+        <button id="btnDemoMode" class="btn btn-outline btn-full">
+          <span>👀</span> معاينة الواجهة ببيانات تجريبية (بدون اتصال)
+        </button>
+        <button id="btnOpenConfigModal" class="btn btn-outline btn-sm" style="margin-top:6px;">
+          <span>⚙️</span> تعديل إعدادات Firebase Config (عند الحاجة)
+        </button>
+      </div>
+      <p class="small-muted" style="margin-top:16px;">
+        تأكد من إضافة <span class="ltr">karim-nizamy.github.io</span> في Authorized domains داخل Firebase Authentication.
+      </p>
+    </div>
+  </section>
+
+  <!-- MAIN ADMIN APP -->
+  <div id="appShell" class="app-shell">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="topbar-title">
+          <h1>🛠️ لوحة تحكم المطور</h1>
+          <span id="modePill" class="mode-pill">متصل مباشر</span>
+        </div>
+        <div class="topbar-actions">
+          <button id="btnRefreshAll" class="btn btn-outline btn-sm">🔄 تحديث</button>
+          <button id="btnOpenExport" class="btn btn-gold btn-sm">📥 تصدير تقرير لـ Gemini</button>
+          <button id="btnSignOut" class="btn btn-danger btn-sm">خروج</button>
+        </div>
+      </div>
+
+      <nav class="tabs-bar" id="tabsBar">
+        <button class="tab-btn active" data-tab="stats">📊 الإحصائيات <span class="tab-badge" id="badgeStats">0</span></button>
+        <button class="tab-btn" data-tab="pro">👑 إدارة Pro <span class="tab-badge" id="badgePro">0</span></button>
+        <button class="tab-btn" data-tab="payments">💳 طلبات التفعيل <span class="tab-badge" id="badgePayments">0</span></button>
+        <button class="tab-btn" data-tab="announcements">📢 الإعلانات</button>
+        <button class="tab-btn" data-tab="feedback">💬 الاقتراحات والمشاكل <span class="tab-badge" id="badgeFeedback">0</span></button>
+      </nav>
+    </header>
+
+    <main class="container">
+
+      <!-- TAB 1: STATS -->
+      <section id="tab-stats" class="tab-panel active">
+        <div class="kpi-grid">
+          <div class="kpi-card emerald">
+            <div class="kpi-icon">📱</div>
+            <div class="kpi-val" id="kpiTotal">0</div>
+            <div class="kpi-label">إجمالي الأجهزة</div>
+          </div>
+          <div class="kpi-card emerald">
+            <div class="kpi-icon">⚡</div>
+            <div class="kpi-val" id="kpiActive24">0</div>
+            <div class="kpi-label">نشط آخر 24 ساعة</div>
+          </div>
+          <div class="kpi-card pink">
+            <div class="kpi-icon">📅</div>
+            <div class="kpi-val" id="kpiActive7d">0</div>
+            <div class="kpi-label">نشط آخر 7 أيام</div>
+          </div>
+          <div class="kpi-card gold">
+            <div class="kpi-icon">🏅</div>
+            <div class="kpi-val" id="kpiProFree">0 / 0</div>
+            <div class="kpi-label">Pro / مجاني</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">توزيع إصدارات التطبيق</div>
+          <div id="versionDist" class="chips" style="margin-bottom:0;"></div>
+        </div>
+
+        <div class="field">
+          <input id="userSearch" class="input" type="search" placeholder="🔍 ابحث بالاسم أو الإيميل أو نوع الموبايل أو الإصدار..." />
+        </div>
+
+        <div id="userFilters" class="chips"></div>
+        <div id="usersList" class="list-grid"></div>
+      </section>
+
+      <!-- TAB 2: PRO MANAGEMENT -->
+      <section id="tab-pro" class="tab-panel">
+        <div class="grid-2">
+          <!-- Direct Pro Grant -->
+          <div class="card card-gold">
+            <div class="card-title gold">👑 تفعيل أو تعديل اشتراك Pro لأي إيميل</div>
+            <div class="field">
+              <label>البريد الإلكتروني (حتى لو لسه ما فتحش التطبيق)</label>
+              <input id="grantEmail" class="input ltr" type="email" placeholder="example@gmail.com" />
+            </div>
+            <div class="field">
+              <label>ملاحظة اختيارية</label>
+              <input id="grantNote" class="input" type="text" placeholder="مثال: تفعيل فوري من لوحة اللابتوب" />
+            </div>
+            <div style="display:flex; flex-direction:column; gap:10px;">
+              <button id="btnGrantLifetime" class="btn btn-gold btn-full">🏅 تفعيل Pro مدى الحياة</button>
+              <div class="row">
+                <button id="btnGrantTrial7" class="btn btn-outline grow">⏱️ تجربة 7 أيام</button>
+                <button id="btnRevokePro" class="btn btn-danger grow">🚫 إلغاء Pro</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Promo Codes -->
+          <div class="card">
+            <div class="card-title emerald">🎁 أكواد التفعيل الترويجية <span class="pill pill-emerald" id="promoCount">0</span></div>
+            <p class="small-muted" style="margin-bottom:12px;">تحكم في كود الترحيب NIZAMY3 أو أنشئ أكواد ترويجية جديدة بعدد أيام مخصص.</p>
+            <div class="row">
+              <div class="field grow">
+                <label>الكود</label>
+                <input id="promoCodeInput" class="input ltr" placeholder="NIZAMY3" />
+              </div>
+              <div class="field" style="width:110px;">
+                <label>الأيام</label>
+                <input id="promoDaysInput" class="input ltr" type="number" min="1" value="3" />
+              </div>
+            </div>
+            <div class="field">
+              <label>ملاحظة (اختياري)</label>
+              <input id="promoNoteInput" class="input" placeholder="مثال: كود الترحيب" />
+            </div>
+            <button id="btnAddPromo" class="btn btn-emerald btn-full">➕ إضافة وحفظ الكود</button>
+            <div id="promoList" style="margin-top:14px; display:flex; flex-direction:column; gap:8px;"></div>
+          </div>
+        </div>
+
+        <!-- Offers & Discount Codes -->
+        <div class="grid-2">
+          <div class="card card-gold">
+            <div class="card-title gold">
+              <span>🔥 إدارة العروض والمناسبات (app_config/offer)</span>
+              <span class="pill pill-emerald" id="offerDiscountPill">خصم 0%</span>
+            </div>
+            <div class="switch-row">
+              <div>
+                <div style="font-weight:700;">تفعيل العرض الموسمي المباشر</div>
+                <div class="small-muted">العرض يظهر في شاشة Pro بالعدّاد التنازلي</div>
+              </div>
+              <label class="switch"><input id="offerActive" type="checkbox" /><span class="slider"></span></label>
+            </div>
+            <div class="field">
+              <label>اسم المناسبة / العرض</label>
+              <input id="offerTitle" class="input" placeholder="عرض إطلاق V5.0.2" />
+            </div>
+            <div class="row">
+              <div class="field grow">
+                <label>السعر الأصلي (ج.م)</label>
+                <input id="offerOrigPrice" class="input ltr" type="number" value="250" />
+              </div>
+              <div class="field grow">
+                <label>سعر العرض (ج.م)</label>
+                <input id="offerSalePrice" class="input ltr" type="number" value="100" />
+              </div>
+            </div>
+            <div class="row">
+              <div class="field grow">
+                <label>معرّف العرض (offerId)</label>
+                <input id="offerId" class="input ltr" placeholder="offer_..." />
+              </div>
+              <button id="btnGenOfferId" class="btn btn-outline btn-sm" style="margin-top:10px;">توليد ID جديد</button>
+            </div>
+            <div class="field">
+              <label>موعد انتهاء العرض</label>
+              <input id="offerEndAt" class="input ltr" type="datetime-local" />
+              <div class="chips" style="margin-top:8px; margin-bottom:0;">
+                <button type="button" class="chip" data-offer-hours="24">+24 ساعة</button>
+                <button type="button" class="chip" data-offer-hours="72">+3 أيام</button>
+                <button type="button" class="chip" data-offer-hours="168">+7 أيام</button>
+                <button type="button" class="chip" data-offer-hours="0">بدون وقت</button>
+              </div>
+            </div>
+            <div class="switch-row">
+              <div>
+                <div style="font-weight:700;">إرسال إشعار خارجي للمستخدمين المجانيين فقط</div>
+                <div class="small-muted">لا يزعج مشتركي Pro</div>
+              </div>
+              <label class="switch"><input id="offerNotify" type="checkbox" /><span class="slider"></span></label>
+            </div>
+            <div class="field">
+              <label>أقصى عدد مرات إظهار الإشعار</label>
+              <select id="offerMaxNotif" class="select">
+                <option value="1">مرة واحدة</option>
+                <option value="2">مرتين</option>
+                <option value="3">3 مرات</option>
+              </select>
+            </div>
+            <button id="btnSaveOffer" class="btn btn-gold btn-full">🔥 حفظ ونشر العرض الآن</button>
+          </div>
+
+          <div class="card">
+            <div class="card-title emerald">🏷️ مولّد أكواد الخصم على السعر (discount_codes)</div>
+            <div class="row">
+              <div class="field grow">
+                <label>كود الخصم</label>
+                <input id="discCode" class="input ltr" placeholder="LAUNCH30" />
+              </div>
+              <div class="field" style="width:120px;">
+                <label>القيمة</label>
+                <input id="discValue" class="input ltr" type="number" value="30" />
+              </div>
+            </div>
+            <div class="row">
+              <div class="field grow">
+                <label>نوع الخصم</label>
+                <select id="discType" class="select">
+                  <option value="percent">نسبة مئوية (%)</option>
+                  <option value="fixed">مبلغ ثابت (ج.م)</option>
+                </select>
+              </div>
+              <div class="field grow">
+                <label>تاريخ الانتهاء (اختياري)</label>
+                <input id="discExpiry" class="input ltr" type="date" />
+              </div>
+            </div>
+            <div class="field">
+              <label>ملاحظة (اختياري)</label>
+              <input id="discNote" class="input" placeholder="مثال: خصم المتابعين" />
+            </div>
+            <button id="btnAddDiscount" class="btn btn-emerald btn-full">🏷️ إضافة وحفظ كود الخصم</button>
+            <div id="discountList" style="margin-top:14px; display:flex; flex-direction:column; gap:8px;"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">الحسابات المسجلة في pro_grants <span class="pill pill-gold" id="grantsCount">0</span></div>
+          <div id="grantsList" class="list-grid"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: PAYMENTS -->
+      <section id="tab-payments" class="tab-panel">
+        <div class="card card-gold">
+          <div class="card-title gold">⚙️ إعدادات رقم المحفظة والسعر (app_config/payment)</div>
+          <div class="grid-2">
+            <div class="field">
+              <label>سعر التفعيل مدى الحياة (بالجنيه المصري)</label>
+              <input id="payPrice" class="input ltr" type="number" placeholder="250" />
+            </div>
+            <div class="field">
+              <label>رقم المحفظة / الحساب للتحويل</label>
+              <input id="payWallet" class="input ltr" placeholder="010..." />
+            </div>
+          </div>
+          <div class="field">
+            <label>وصف وسيلة الدفع</label>
+            <input id="payMethodDesc" class="input" placeholder="فودافون كاش أو انستا باي" />
+          </div>
+          <button id="btnSavePaymentConfig" class="btn btn-gold btn-full">💾 حفظ الإعدادات</button>
+        </div>
+
+        <div class="card-title" style="margin-top:10px;">
+          <span>طلبات التفعيل الواردة</span>
+          <span class="pill pill-emerald" id="paymentsListCount">0</span>
+        </div>
+        <div id="paymentsList" class="list-grid"></div>
+      </section>
+
+      <!-- TAB 4: ANNOUNCEMENTS -->
+      <section id="tab-announcements" class="tab-panel">
+        <div class="card" style="max-width:720px; margin:0 auto;">
+          <div class="card-title emerald">📢 الإعلان داخل التطبيق (app_config/announcement)</div>
+          <div class="switch-row">
+            <div>
+              <div style="font-weight:700;">تفعيل الإعلان داخل التطبيق</div>
+              <div class="small-muted" id="annStatusText">الإعلان متوقف حالياً</div>
+            </div>
+            <label class="switch"><input id="annActive" type="checkbox" /><span class="slider"></span></label>
+          </div>
+          <div class="row">
+            <div class="field grow">
+              <label>معرّف الإعلان (id)</label>
+              <input id="annId" class="input ltr" placeholder="ann_..." />
+            </div>
+            <button id="btnGenAnnId" class="btn btn-outline btn-sm" style="margin-top:10px;">معرّف جديد</button>
+          </div>
+          <div class="field">
+            <label>عنوان الإعلان</label>
+            <input id="annTitle" class="input" placeholder="عنوان واضح ومختصر..." />
+          </div>
+          <div class="field">
+            <label>نص الإعلان</label>
+            <textarea id="annBody" class="textarea" placeholder="اكتب تفاصيل الإعلان هنا..."></textarea>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>نص الزر الاختياري (actionLabel)</label>
+              <input id="annActionLabel" class="input" placeholder="مثال: حدّث الآن" />
+            </div>
+            <div class="field">
+              <label>رابط الزر الاختياري (actionUrl)</label>
+              <input id="annActionUrl" class="input ltr" placeholder="https://..." />
+            </div>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:10px; margin-top:6px;">
+            <button id="btnSaveAnn" class="btn btn-emerald btn-full">📣 حفظ ونشر الإعلان</button>
+            <div class="row">
+              <button id="btnPreviewAnn" class="btn btn-outline grow">👁️ معاينة الإعلان</button>
+              <button id="btnStopAnn" class="btn btn-danger grow">⏸️ إيقاف الإعلان</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: FEEDBACK -->
+      <section id="tab-feedback" class="tab-panel">
+        <div id="feedbackFilters" class="chips"></div>
+        <div id="feedbackList" class="list-grid"></div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- USER ACTION MODAL -->
+  <div id="userModalBackdrop" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="userModalTitle">إدارة المستخدم</h3>
+        <button class="btn btn-outline btn-sm" data-close-modal="userModalBackdrop">✕</button>
+      </div>
+      <div id="userModalInfo" style="margin-bottom:16px;"></div>
+      <div class="field">
+        <label>أيام تجربة مخصصة</label>
+        <div class="row">
+          <input id="modalTrialDays" class="input ltr grow" type="number" min="1" value="7" />
+          <button id="btnModalGrantTrial" class="btn btn-emerald">تفعيل تجربة</button>
+        </div>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:10px; margin-top:14px;">
+        <button id="btnModalGrantLifetime" class="btn btn-gold btn-full">👑 تفعيل Pro مدى الحياة</button>
+        <button id="btnModalRevokePro" class="btn btn-outline btn-full">🚫 إلغاء Pro (إرجاع لمجاني)</button>
+        <button id="btnModalDeleteUser" class="btn btn-danger btn-full">🗑️ حذف سجل المستخدم من Firestore</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- EXPORT FOR GEMINI MODAL -->
+  <div id="exportModalBackdrop" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>📥 تصدير تقرير نظيف لـ Gemini</h3>
+        <button class="btn btn-outline btn-sm" data-close-modal="exportModalBackdrop">✕</button>
+      </div>
+      <p class="small-muted" style="margin-bottom:14px;">
+        انسخ الملخص المنسّق وابعته في الشات مباشرة، أو حمّل ملف JSON كامل فيه كل الإحصائيات والاقتراحات وطلبات التفعيل.
+      </p>
+      <textarea id="exportPreviewText" class="textarea" style="min-height:220px; font-size:13px;" readonly></textarea>
+      <div class="row" style="margin-top:14px;">
+        <button id="btnCopyExport" class="btn btn-emerald grow">📋 نسخ الملخص للشات</button>
+        <button id="btnDownloadJson" class="btn btn-gold grow">⬇️ تحميل ملف JSON</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- IMAGE LIGHTBOX / ANNOUNCEMENT PREVIEW MODAL -->
+  <div id="previewModalBackdrop" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="previewModalTitle">معاينة</h3>
+        <button class="btn btn-outline btn-sm" data-close-modal="previewModalBackdrop">✕</button>
+      </div>
+      <div id="previewModalBody"></div>
+    </div>
+  </div>
+
+  <!-- FIREBASE CONFIG OVERRIDE MODAL -->
+  <div id="configModalBackdrop" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>⚙️ إعدادات Firebase Web Config</h3>
+        <button class="btn btn-outline btn-sm" data-close-modal="configModalBackdrop">✕</button>
+      </div>
+      <p class="small-muted" style="margin-bottom:10px;">
+        الإعدادات مدمجة بالفعل، لكن لو احتجت تعدّل أي مفتاح انسخ كود JSON أو سطور <code>apiKey</code> و <code>appId</code> هنا واحفظه في متصفحك.
+      </p>
+      <div class="field">
+        <label>apiKey</label>
+        <input id="cfgApiKey" class="input ltr" />
+      </div>
+      <div class="field">
+        <label>appId</label>
+        <input id="cfgAppId" class="input ltr" />
+      </div>
+      <div class="row">
+        <button id="btnSaveConfigOverride" class="btn btn-emerald grow">💾 حفظ وإعادة التحميل</button>
+        <button id="btnResetConfigOverride" class="btn btn-outline">إعادة الافتراضي</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONFIRMATION MODAL (replaces window.confirm) -->
+  <div id="confirmModalBackdrop" class="modal-backdrop">
+    <div class="modal" style="max-width:400px;">
+      <div class="modal-header">
+        <h3 id="confirmTitle">تأكيد الإجراء</h3>
+        <button class="btn btn-outline btn-sm" data-close-modal="confirmModalBackdrop">✕</button>
+      </div>
+      <p id="confirmMessage" style="color:var(--muted); margin-bottom:18px; font-size:14px;"></p>
+      <div class="row">
+        <button id="btnConfirmYes" class="btn btn-danger grow">تأكيد</button>
+        <button class="btn btn-outline grow" data-close-modal="confirmModalBackdrop">إلغاء</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastWrap" class="toast-wrap"></div>
+
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
+    import {
+      getFirestore, collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, serverTimestamp
+    } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+
+    const ADMIN_EMAILS = ['tawdeanjuman@gmail.com', 'abdokarem583@gmail.com'];
+    const DEFAULT_CONFIG = {
+      apiKey: 'AIzaSyCMsrDwwrhxmgzhO0Xllq56LFvF7BAiCBo',
+      authDomain: 'nizamy-74e03.firebaseapp.com',
+      projectId: 'nizamy-74e03',
+      storageBucket: 'nizamy-74e03.firebasestorage.app',
+      messagingSenderId: '1067069752455',
+      appId: '1:1067069752455:web:d200e1e6a9419d7f52a422',
+      measurementId: 'G-EHSVC7L132'
+    };
+
+    function getActiveConfig() {
+      try {
+        const raw = localStorage.getItem('nizamy_admin_cfg_override');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          return { ...DEFAULT_CONFIG, ...parsed };
+        }
+      } catch (_) {}
+      return DEFAULT_CONFIG;
+    }
+
+    const activeConfig = getActiveConfig();
+    let app, auth, db;
+    try {
+      app = initializeApp(activeConfig);
+      auth = getAuth(app);
+      db = getFirestore(app);
+    } catch (e) {
+      console.error('Firebase init error:', e);
+    }
+
+    // App State
+    const state = {
+      demo: false,
+      user: null,
+      users: [],
+      grants: [],
+      payments: [],
+      feedback: [],
+      promoCodes: [],
+      discountCodes: [],
+      offer: {},
+      paymentConfig: {},
+      announcement: {},
+      userFilter: 'all',
+      feedbackFilter: 'all',
+      selectedUser: null,
+      pendingConfirmAction: null
+    };
+
+    // Helpers
+    const $ = (id) => document.getElementById(id);
+
+    function toast(msg, isError = false) {
+      const wrap = $('toastWrap');
+      const el = document.createElement('div');
+      el.className = 'toast' + (isError ? ' error' : '');
+      el.textContent = msg;
+      wrap.appendChild(el);
+      setTimeout(() => el.remove(), 3500);
+    }
+
+    function esc(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function toDate(val) {
+      if (!val) return null;
+      if (typeof val.toDate === 'function') return val.toDate();
+      if (typeof val === 'object' && val.seconds) return new Date(val.seconds * 1000);
+      const d = new Date(val);
+      return Number.isNaN(d.getTime()) ? null : d;
+    }
+
+    function formatArDate(val) {
+      const d = toDate(val);
+      if (!d) return 'غير محدد';
+      try {
+        return d.toLocaleString('ar-EG', {
+          year: 'numeric', month: '2-digit', day: '2-digit',
+          hour: '2-digit', minute: '2-digit'
+        });
+      } catch (_) {
+        return d.toISOString().slice(0, 16).replace('T', ' ');
+      }
+    }
+
+    function openModal(id) { $(id).classList.add('open'); }
+    function closeModal(id) { $(id).classList.remove('open'); }
+
+    function askConfirm(title, message, onYes) {
+      $('confirmTitle').textContent = title;
+      $('confirmMessage').textContent = message;
+      state.pendingConfirmAction = onYes;
+      openModal('confirmModalBackdrop');
+    }
+
+    function normalizeUserPro(u) {
+      const email = (u.email || '').toLowerCase();
+      const grant = state.grants.find((g) => (g.email || g.id || '').toLowerCase() === email && email);
+      const isLifetime = Boolean(
+        u.isProLifetime || u.proType === 'lifetime' ||
+        (u.isPro && !u.proExpiresAt && !u.trialExpiresAt) ||
+        (grant && grant.active !== false && !grant.expiresAt)
+      );
+      const expDate = toDate(u.proExpiresAt || u.trialExpiresAt || (grant && grant.expiresAt));
+      const isTrial = !isLifetime && Boolean(
+        u.isTrial || u.proType === 'trial' || (expDate && expDate.getTime() > Date.now())
+      );
+      return {
+        isLifetime,
+        isTrial,
+        isAnyPro: isLifetime || isTrial,
+        expDate
+      };
+    }
+
+    function getLatestVersion() {
+      const versions = state.users
+        .map((u) => u.appVersion || u.version || '')
+        .filter(Boolean);
+      if (!versions.length) return '';
+      return versions.sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))[0];
+    }
+
+    // Demo Data (for offline/Canvas preview)
+    function loadDemoData() {
+      state.demo = true;
+      $('modePill').textContent = 'معاينة تجريبية';
+      $('modePill').classList.add('demo');
+      const now = new Date();
+      state.users = [
+        { id: 'u1', name: 'Anjuman Tawde', email: 'tawdeanjuman@gmail.com', appVersion: 'V5.0.2', deviceModel: 'samsung SM-S918B (Android 16)', isProLifetime: true, lastSeen: now.toISOString() },
+        { id: 'u2', name: 'Ahmed', email: 'ahmed64mmwe@gmail.com', appVersion: 'V5.0.2', deviceModel: 'Xiaomi Redmi Note 13', isTrial: true, proExpiresAt: new Date(now.getTime() + 25*864e5).toISOString(), lastSeen: new Date(now.getTime() - 2*36e5).toISOString() },
+        { id: 'u3', name: 'Yasmine', email: 'yasminabdelaziz415@gmail.com', appVersion: 'V5.0.1', deviceModel: 'Samsung Galaxy A54', isProLifetime: true, lastSeen: new Date(now.getTime() - 5*36e5).toISOString() },
+        { id: 'u4', name: 'مستخدم ضيف', email: '', appVersion: 'V5.0.1', deviceModel: 'OPPO Reno 8', isPro: false, lastSeen: new Date(now.getTime() - 3*864e5).toISOString() }
+      ];
+      state.grants = [
+        { id: 'ahmed64mmwe@gmail.com', email: 'ahmed64mmwe@gmail.com', active: true, note: 'تفعيل مخصص (30 يوم)', expiresAt: new Date(now.getTime() + 25*864e5).toISOString() },
+        { id: 'yasminabdelaziz415@gmail.com', email: 'yasminabdelaziz415@gmail.com', active: true, note: 'تفعيل فوري من إحصائيات المطور' }
+      ];
+      state.promoCodes = [
+        { code: 'NIZAMY3', days: 3, active: true, note: 'كود الترحيب' },
+        { code: 'KM7', days: 7, active: true, note: '' }
+      ];
+      state.discountCodes = [
+        { code: 'KZN30', type: 'percent', value: 30, active: true, note: 'خصم 30%' }
+      ];
+      state.offer = {
+        active: true, title: 'عرض إطلاق V5.0.2', originalPrice: 250, offerPrice: 100,
+        offerId: 'offer_179592211711', sendNotification: true, maxNotifications: 1,
+        endAt: new Date(now.getTime() + 48*36e5).toISOString()
+      };
+      state.paymentConfig = { price: 250, walletNumber: '01040894389', methodDescription: 'فودافون كاش أو انستا باي' };
+      state.payments = [
+        { id: 'p1', email: 'zezoelkafas5@gmail.com', userName: 'Zezo Elkfas', amount: 100, originalPrice: 250, offerTitle: 'عرض إطلاق', status: 'approved', createdAt: now.toISOString(), note: '' }
+      ];
+      state.announcement = { active: false, id: 'ann_1795886821949', title: 'تحديث جديد متاح', body: 'تمت إضافة تحسينات V5.0.2 الجديدة!', actionLabel: '', actionUrl: '' };
+      state.feedback = [
+        { id: 'f1', type: 'اقتراح ميزة', status: 'new', message: 'اكتب رقم الصفحة في القرآن من تحت عشان تبقى سهل أشوفها', email: 'tawdeanjuman@gmail.com', userName: 'Anjuman Tawde', deviceModel: 'samsung SM-S918B', appVersion: 'V5.0.1', createdAt: now.toISOString() }
+      ];
+      showAppShell();
+      renderAll();
+      toast('تم فتح وضع المعاينة التجريبية بنجاح');
+    }
+
+    // Live Firestore Loader
+    async function loadAllLiveData() {
+      if (state.demo) { renderAll(); return; }
+      try {
+        const [usersSnap, grantsSnap, paymentsSnap, fbSnap, promoDoc, discDoc, offerDoc, payCfgDoc, annDoc] = await Promise.all([
+          getDocs(collection(db, 'users')),
+          getDocs(collection(db, 'pro_grants')),
+          getDocs(collection(db, 'payment_requests')),
+          getDocs(collection(db, 'feedback')),
+          getDoc(doc(db, 'app_config', 'promo_codes')),
+          getDoc(doc(db, 'app_config', 'discount_codes')),
+          getDoc(doc(db, 'app_config', 'offer')),
+          getDoc(doc(db, 'app_config', 'payment')),
+          getDoc(doc(db, 'app_config', 'announcement'))
+        ]);
+
+        state.users = usersSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
+          .sort((a, b) => (toDate(b.lastSeen || b.updatedAt)?.getTime() || 0) - (toDate(a.lastSeen || a.updatedAt)?.getTime() || 0));
+        state.grants = grantsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        state.payments = paymentsSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
+          .sort((a, b) => (toDate(b.createdAt)?.getTime() || 0) - (toDate(a.createdAt)?.getTime() || 0));
+        state.feedback = fbSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
+          .sort((a, b) => (toDate(b.createdAt)?.getTime() || 0) - (toDate(a.createdAt)?.getTime() || 0));
+
+        state.promoCodes = promoDoc.exists() ? (promoDoc.data().codes || []) : [];
+        state.discountCodes = discDoc.exists() ? (discDoc.data().codes || []) : [];
+        state.offer = offerDoc.exists() ? offerDoc.data() : {};
+        state.paymentConfig = payCfgDoc.exists() ? payCfgDoc.data() : {};
+        state.announcement = annDoc.exists() ? annDoc.data() : {};
+
+        renderAll();
+        toast('تم تحديث البيانات من Firebase بنجاح ✓');
+      } catch (err) {
+        console.error(err);
+        toast('فشل تحميل البيانات: ' + (err.message || err.code), true);
+      }
+    }
+
+    function showAppShell() {
+      $('authScreen').style.display = 'none';
+      $('appShell').classList.add('visible');
+    }
+
+    function showAuthScreen() {
+      $('appShell').classList.remove('visible');
+      $('authScreen').style.display = 'flex';
+    }
+
+    // Render All Tabs
+    function renderAll() {
+      renderStats();
+      renderProTab();
+      renderPaymentsTab();
+      renderAnnouncementTab();
+      renderFeedbackTab();
+    }
+
+    // 1. STATS TAB
+    function renderStats() {
+      const now = Date.now();
+      const dayMs = 86400000;
+      const latestVer = getLatestVersion();
+
+      let active24 = 0, active7d = 0, lifetimeCnt = 0, trialCnt = 0, noEmailCnt = 0, latestCnt = 0;
+      const verMap = {};
+
+      state.users.forEach((u) => {
+        const last = toDate(u.lastSeen || u.updatedAt || u.createdAt)?.getTime() || 0;
+        if (now - last <= dayMs) active24++;
+        if (now - last <= 7 * dayMs) active7d++;
+        const pro = normalizeUserPro(u);
+        if (pro.isLifetime) lifetimeCnt++;
+        else if (pro.isTrial) trialCnt++;
+        if (!u.email) noEmailCnt++;
+        const v = u.appVersion || u.version || 'غير معروف';
+        verMap[v] = (verMap[v] || 0) + 1;
+        if (latestVer && v === latestVer) latestCnt++;
+      });
+
+      const totalPro = lifetimeCnt + trialCnt;
+      const freeCnt = Math.max(0, state.users.length - totalPro);
+
+      $('kpiTotal').textContent = state.users.length;
+      $('kpiActive24').textContent = active24;
+      $('kpiActive7d').textContent = active7d;
+      $('kpiProFree').textContent = `${totalPro} / ${freeCnt}`;
+      $('badgeStats').textContent = state.users.length;
+
+      $('versionDist').innerHTML = Object.entries(verMap)
+        .sort((a, b) => b[0].localeCompare(a[0], undefined, { numeric: true }))
+        .map(([v, c]) => `<span class="pill pill-emerald ltr">${esc(v)}: ${c}</span>`)
+        .join('') || '<span class="small-muted">لا توجد بيانات إصدارات</span>';
+
+      const filters = [
+        { key: 'all', label: `الكل (${state.users.length})` },
+        { key: 'lifetime', label: `Pro مدى الحياة 👑 (${lifetimeCnt})` },
+        { key: 'trial', label: `تجربة Pro ⏳ (${trialCnt})` },
+        { key: 'today', label: `نشط اليوم ⚡ (${active24})` },
+        { key: 'latest', label: `أحدث إصدار 🆕 (${latestCnt})` },
+        { key: 'no_email', label: `بدون إيميل (${noEmailCnt})` }
+      ];
+
+      $('userFilters').innerHTML = filters.map((f) =>
+        `<button class="chip ${state.userFilter === f.key ? 'active' : ''}" data-user-filter="${f.key}">${f.label}</button>`
+      ).join('');
+
+      const q = ($('userSearch').value || '').trim().toLowerCase();
+      const filtered = state.users.filter((u) => {
+        const pro = normalizeUserPro(u);
+        const last = toDate(u.lastSeen || u.updatedAt || u.createdAt)?.getTime() || 0;
+        const v = u.appVersion || u.version || '';
+        if (state.userFilter === 'lifetime' && !pro.isLifetime) return false;
+        if (state.userFilter === 'trial' && !pro.isTrial) return false;
+        if (state.userFilter === 'today' && now - last > dayMs) return false;
+        if (state.userFilter === 'latest' && (!latestVer || v !== latestVer)) return false;
+        if (state.userFilter === 'no_email' && u.email) return false;
+        if (q) {
+          const hay = `${u.name || ''} ${u.displayName || ''} ${u.email || ''} ${u.deviceModel || ''} ${v}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      if (!filtered.length) {
+        $('usersList').innerHTML = '<div class="empty-state" style="grid-column:1/-1;">لا يوجد مستخدمون مطابقون لهذا الفلتر.</div>';
+        return;
+      }
+
+      $('usersList').innerHTML = filtered.map((u) => {
+        const pro = normalizeUserPro(u);
+        const badge = pro.isLifetime
+          ? '<span class="pill pill-gold">👑 Pro مدى الحياة</span>'
+          : pro.isTrial
+            ? `<span class="pill pill-emerald">⏳ تجربة Pro</span>`
+            : '<span class="pill">مجاني</span>';
+        const name = u.name || u.displayName || 'بدون اسم';
+        const ver = u.appVersion || u.version || '—';
+        const dev = u.deviceModel || u.device || 'جهاز غير محدد';
+        return `
+          <div class="item-card ${pro.isAnyPro ? 'pro-card' : ''}">
+            <div class="item-head">
+              <div>
+                <div class="item-name">${esc(name)}</div>
+                <div class="item-sub">${esc(u.email || 'بدون بريد إلكتروني')}</div>
+              </div>
+              <button class="btn btn-outline btn-sm" data-open-user="${esc(u.id)}" title="إدارة المستخدم">⚙️</button>
+            </div>
+            <div class="meta-pills">
+              ${badge}
+              <span class="pill pill-emerald ltr">${esc(ver)}</span>
+              <span class="pill ltr">${esc(dev)}</span>
+            </div>
+            <div class="small-muted">آخر ظهور: ${esc(formatArDate(u.lastSeen || u.updatedAt))}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // 2. PRO TAB
+    function renderProTab() {
+      $('badgePro').textContent = state.grants.length;
+      $('promoCount').textContent = state.promoCodes.length;
+      $('grantsCount').textContent = state.grants.length;
+
+      // Promo codes list
+      $('promoList').innerHTML = state.promoCodes.length
+        ? state.promoCodes.map((p, idx) => `
+          <div class="item-card" style="padding:12px;">
+            <div class="row" style="justify-content:space-between;">
+              <div class="row">
+                <strong class="ltr" style="font-size:15px;">${esc(p.code)}</strong>
+                <span class="pill pill-gold">${esc(p.days)} يوم</span>
+                ${p.note ? `<span class="small-muted">${esc(p.note)}</span>` : ''}
+              </div>
+              <div class="row">
+                <label class="switch"><input type="checkbox" data-toggle-promo="${idx}" ${p.active !== false ? 'checked' : ''} /><span class="slider"></span></label>
+                <button class="btn btn-danger btn-sm" data-del-promo="${idx}">🗑️</button>
+              </div>
+            </div>
+          </div>
+        `).join('')
+        : '<div class="small-muted">لا توجد أكواد ترويجية حالياً.</div>';
+
+      // Offer form populate
+      const o = state.offer || {};
+      $('offerActive').checked = Boolean(o.active);
+      $('offerTitle').value = o.title || '';
+      $('offerOrigPrice').value = o.originalPrice ?? 250;
+      $('offerSalePrice').value = o.offerPrice ?? 100;
+      $('offerId').value = o.offerId || ('offer_' + Date.now());
+      $('offerNotify').checked = Boolean(o.sendNotification);
+      $('offerMaxNotif').value = String(o.maxNotifications || 1);
+      const endD = toDate(o.endAt || o.expiresAt);
+      $('offerEndAt').value = endD ? new Date(endD.getTime() - endD.getTimezoneOffset()*60000).toISOString().slice(0,16) : '';
+      updateOfferDiscountPill();
+
+      // Discount codes list
+      $('discountList').innerHTML = state.discountCodes.length
+        ? state.discountCodes.map((d, idx) => `
+          <div class="item-card" style="padding:12px;">
+            <div class="row" style="justify-content:space-between;">
+              <div class="row">
+                <strong class="ltr">${esc(d.code)}</strong>
+                <span class="pill pill-emerald">خصم ${esc(d.value)}${d.type === 'fixed' ? ' ج.م' : '%'}</span>
+              </div>
+              <div class="row">
+                <label class="switch"><input type="checkbox" data-toggle-disc="${idx}" ${d.active !== false ? 'checked' : ''} /><span class="slider"></span></label>
+                <button class="btn btn-danger btn-sm" data-del-disc="${idx}">🗑️</button>
+              </div>
+            </div>
+          </div>
+        `).join('')
+        : '<div class="small-muted">لا توجد أكواد خصم حالياً.</div>';
+
+      // Grants list
+      $('grantsList').innerHTML = state.grants.length
+        ? state.grants.map((g) => {
+          const email = g.email || g.id;
+          const isTrial = Boolean(g.expiresAt);
+          return `
+            <div class="item-card">
+              <div class="item-head">
+                <div>
+                  <div class="item-name ltr" style="font-size:14px;">${esc(email)}</div>
+                  <div class="small-muted">${esc(g.note || 'بدون ملاحظة')}</div>
+                </div>
+                <span class="pill ${isTrial ? 'pill-emerald' : 'pill-gold'}">${isTrial ? 'تجربة Pro' : 'Pro مدى الحياة'}</span>
+              </div>
+              ${isTrial ? `<div class="small-muted" style="color:var(--gold);">ينتهي: ${esc(formatArDate(g.expiresAt))}</div>` : ''}
+              <div class="row" style="justify-content:flex-end;">
+                <button class="btn btn-danger btn-sm" data-revoke-grant="${esc(g.id)}">إلغاء التفعيل</button>
+              </div>
+            </div>
+          `;
+        }).join('')
+        : '<div class="empty-state" style="grid-column:1/-1;">لا توجد حسابات مسجلة في pro_grants بعد.</div>';
+    }
+
+    function updateOfferDiscountPill() {
+      const orig = Number($('offerOrigPrice').value) || 0;
+      const sale = Number($('offerSalePrice').value) || 0;
+      const pct = orig > 0 && sale < orig ? Math.round(((orig - sale) / orig) * 100) : 0;
+      $('offerDiscountPill').textContent = `خصم ${pct}%`;
+    }
+
+    // 3. PAYMENTS TAB
+    function renderPaymentsTab() {
+      const cfg = state.paymentConfig || {};
+      $('payPrice').value = cfg.price ?? 250;
+      $('payWallet').value = cfg.walletNumber || cfg.phone || '';
+      $('payMethodDesc').value = cfg.methodDescription || cfg.description || '';
+
+      const pendingCount = state.payments.filter((p) => p.status !== 'approved' && p.status !== 'rejected').length;
+      $('badgePayments').textContent = pendingCount || state.payments.length;
+      $('paymentsListCount').textContent = state.payments.length;
+
+      if (!state.payments.length) {
+        $('paymentsList').innerHTML = '<div class="empty-state" style="grid-column:1/-1;">لا توجد طلبات تفعيل واردة حتى الآن.</div>';
+        return;
+      }
+
+      $('paymentsList').innerHTML = state.payments.map((p) => {
+        const status = p.status || 'pending';
+        const statusPill = status === 'approved'
+          ? '<span class="pill pill-emerald">✅ تم التفعيل</span>'
+          : status === 'rejected'
+            ? '<span class="pill pill-danger">❌ مرفوض</span>'
+            : '<span class="pill pill-gold">⏳ قيد المراجعة</span>';
+        const imgSrc = p.screenshotUrl || p.receiptUrl || p.proofUrl || (p.screenshotBase64 ? `data:image/jpeg;base64,${p.screenshotBase64}` : '');
+        return `
+          <div class="item-card ${status === 'pending' ? 'pro-card' : ''}">
+            <div class="item-head">
+              <div>
+                <div class="item-name ltr" style="font-size:15px;">${esc(p.email || 'بدون إيميل')}</div>
+                <div class="small-muted">${esc(p.userName || p.name || '')} • ${esc(p.amount ?? '')} ج.م • ${esc(formatArDate(p.createdAt))}</div>
+              </div>
+              ${statusPill}
+            </div>
+            <div class="meta-pills">
+              ${p.offerTitle ? `<span class="pill pill-gold">عرض: ${esc(p.offerTitle)}</span>` : ''}
+              ${p.discountCode ? `<span class="pill pill-emerald">كود: ${esc(p.discountCode)}</span>` : ''}
+              ${p.senderPhone ? `<span class="pill ltr">من رقم: ${esc(p.senderPhone)}</span>` : ''}
+            </div>
+            ${p.note ? `<div class="small-muted">ملاحظة المستخدم: ${esc(p.note)}</div>` : ''}
+            ${imgSrc ? `<img class="proof-thumb" src="${esc(imgSrc)}" alt="إثبات التحويل" data-zoom-img="${esc(imgSrc)}" />` : ''}
+            ${status !== 'approved' ? `
+              <div class="row" style="margin-top:4px;">
+                <button class="btn btn-emerald btn-sm grow" data-approve-payment="${esc(p.id)}">✅ قبول وتفعيل Pro</button>
+                <button class="btn btn-danger btn-sm" data-reject-payment="${esc(p.id)}">❌ رفض</button>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    // 4. ANNOUNCEMENT TAB
+    function renderAnnouncementTab() {
+      const a = state.announcement || {};
+      $('annActive').checked = Boolean(a.active);
+      $('annStatusText').textContent = a.active ? 'الإعلان مفعّل ويظهر للمستخدمين الآن' : 'الإعلان متوقف حالياً';
+      $('annId').value = a.id || ('ann_' + Date.now());
+      $('annTitle').value = a.title || '';
+      $('annBody').value = a.body || a.message || '';
+      $('annActionLabel').value = a.actionLabel || '';
+      $('annActionUrl').value = a.actionUrl || '';
+    }
+
+    // 5. FEEDBACK TAB
+    function renderFeedbackTab() {
+      const counts = {
+        all: state.feedback.length,
+        new: state.feedback.filter((f) => !f.status || f.status === 'new' || f.status === 'جديد').length,
+        in_progress: state.feedback.filter((f) => f.status === 'in_progress' || f.status === 'جاري العمل').length,
+        done: state.feedback.filter((f) => f.status === 'done' || f.status === 'تم').length
+      };
+      $('badgeFeedback').textContent = counts.new;
+
+      const tabs = [
+        { k: 'all', l: `الكل (${counts.all})` },
+        { k: 'new', l: `جديد (${counts.new})` },
+        { k: 'in_progress', l: `جاري العمل (${counts.in_progress})` },
+        { k: 'done', l: `تم (${counts.done})` }
+      ];
+      $('feedbackFilters').innerHTML = tabs.map((t) =>
+        `<button class="chip ${state.feedbackFilter === t.k ? 'active' : ''}" data-fb-filter="${t.k}">${t.l}</button>`
+      ).join('');
+
+      const list = state.feedback.filter((f) => {
+        const st = f.status || 'new';
+        if (state.feedbackFilter === 'new') return st === 'new' || st === 'جديد';
+        if (state.feedbackFilter === 'in_progress') return st === 'in_progress' || st === 'جاري العمل';
+        if (state.feedbackFilter === 'done') return st === 'done' || st === 'تم';
+        return true;
+      });
+
+      if (!list.length) {
+        $('feedbackList').innerHTML = '<div class="empty-state" style="grid-column:1/-1;">لا توجد رسائل في هذا القسم.</div>';
+        return;
+      }
+
+      $('feedbackList').innerHTML = list.map((f) => {
+        const st = f.status || 'new';
+        const stLabel = (st === 'done' || st === 'تم') ? 'تم' : (st === 'in_progress' || st === 'جاري العمل') ? 'جاري العمل' : 'جديد';
+        const stClass = stLabel === 'تم' ? 'pill-emerald' : stLabel === 'جاري العمل' ? 'pill' : 'pill-gold';
+        return `
+          <div class="item-card">
+            <div class="item-head">
+              <div class="meta-pills">
+                <span class="pill pill-emerald">${esc(f.type || f.category || 'اقتراح ميزة')}</span>
+                <span class="pill ${stClass}">${stLabel}</span>
+              </div>
+              <button class="btn btn-danger btn-sm" data-del-fb="${esc(f.id)}" title="حذف">🗑️</button>
+            </div>
+            <div class="feedback-msg">${esc(f.message || f.text || '')}</div>
+            <div class="meta-pills">
+              ${f.userName ? `<span class="pill">${esc(f.userName)}</span>` : ''}
+              ${f.email ? `<span class="pill ltr">${esc(f.email)}</span>` : ''}
+              <span class="pill ltr">${esc(f.deviceModel || '')} ${esc(f.appVersion || '')}</span>
+              <span class="pill">${esc(formatArDate(f.createdAt))}</span>
+            </div>
+            <div class="row">
+              <button class="btn btn-sm grow ${stLabel === 'جديد' ? 'btn-gold' : 'btn-outline'}" data-set-fb="${esc(f.id)}|new">جديد</button>
+              <button class="btn btn-sm grow ${stLabel === 'جاري العمل' ? 'btn-emerald' : 'btn-outline'}" data-set-fb="${esc(f.id)}|in_progress">جاري العمل</button>
+              <button class="btn btn-sm grow ${stLabel === 'تم' ? 'btn-emerald' : 'btn-outline'}" data-set-fb="${esc(f.id)}|done">تم</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // WRITE OPERATIONS
+    async function grantProToEmail(email, days, note) {
+      const clean = (email || '').trim().toLowerCase();
+      if (!clean || !clean.includes('@')) { toast('أدخل بريداً إلكترونياً صحيحاً', true); return; }
+      const payload = {
+        email: clean,
+        active: true,
+        note: note || (days ? `تجربة ${days} أيام من لوحة اللابتوب` : 'تفعيل مدى الحياة من لوحة اللابتوب'),
+        updatedAt: new Date().toISOString()
+      };
+      if (days) {
+        payload.expiresAt = new Date(Date.now() + days * 86400000).toISOString();
+      } else {
+        payload.expiresAt = null;
+      }
+      if (state.demo) {
+        const idx = state.grants.findIndex((g) => (g.email || g.id).toLowerCase() === clean);
+        if (idx >= 0) state.grants[idx] = { id: clean, ...payload };
+        else state.grants.unshift({ id: clean, ...payload });
+        renderAll();
+        toast('تم التحديث في وضع المعاينة ✓');
+        return;
+      }
+      await setDoc(doc(db, 'pro_grants', clean), payload, { merge: true });
+      const matchedUser = state.users.find((u) => (u.email || '').toLowerCase() === clean);
+      if (matchedUser) {
+        await updateDoc(doc(db, 'users', matchedUser.id), {
+          isPro: true,
+          isProLifetime: !days,
+          isTrial: Boolean(days),
+          proExpiresAt: payload.expiresAt
+        }).catch(() => {});
+      }
+      toast(`تم تفعيل Pro لـ ${clean} ✓`);
+      await loadAllLiveData();
+    }
+
+    async function revokeProFromEmail(email) {
+      const clean = (email || '').trim().toLowerCase();
+      if (!clean) { toast('أدخل البريد الإلكتروني أولاً', true); return; }
+      if (state.demo) {
+        state.grants = state.grants.filter((g) => (g.email || g.id).toLowerCase() !== clean);
+        renderAll();
+        toast('تم الإلغاء في وضع المعاينة');
+        return;
+      }
+      await deleteDoc(doc(db, 'pro_grants', clean));
+      const matchedUser = state.users.find((u) => (u.email || '').toLowerCase() === clean);
+      if (matchedUser) {
+        await updateDoc(doc(db, 'users', matchedUser.id), {
+          isPro: false, isProLifetime: false, isTrial: false, proExpiresAt: null
+        }).catch(() => {});
+      }
+      toast(`تم إلغاء Pro عن ${clean}`);
+      await loadAllLiveData();
+    }
+
+    async function persistPromoCodes() {
+      if (state.demo) { renderProTab(); toast('تم الحفظ (معاينة)'); return; }
+      await setDoc(doc(db, 'app_config', 'promo_codes'), { codes: state.promoCodes, updatedAt: serverTimestamp() }, { merge: true });
+      renderProTab();
+      toast('تم حفظ الأكواد الترويجية ✓');
+    }
+
+    async function persistDiscountCodes() {
+      if (state.demo) { renderProTab(); toast('تم الحفظ (معاينة)'); return; }
+      await setDoc(doc(db, 'app_config', 'discount_codes'), { codes: state.discountCodes, updatedAt: serverTimestamp() }, { merge: true });
+      renderProTab();
+      toast('تم حفظ أكواد الخصم ✓');
+    }
+
+    // Export Generator for Gemini
+    function buildGeminiReport() {
+      const now = new Date().toLocaleString('ar-EG');
+      const newFb = state.feedback.filter((f) => !f.status || f.status === 'new' || f.status === 'جديد');
+      const pendingPay = state.payments.filter((p) => p.status !== 'approved' && p.status !== 'rejected');
+      const lines = [
+        `# تقرير لوحة مطور نظامي (${now})`,
+        `- إجمالي الأجهزة: ${state.users.length}`,
+        `- نشط آخر 24 ساعة: ${$('kpiActive24').textContent} | آخر 7 أيام: ${$('kpiActive7d').textContent}`,
+        `- Pro / مجاني: ${$('kpiProFree').textContent}`,
+        `- طلبات تفعيل قيد المراجعة: ${pendingPay.length}`,
+        `- اقتراحات/مشاكل جديدة: ${newFb.length} (من إجمالي ${state.feedback.length})`,
+        '',
+        '## أبرز الاقتراحات والمشاكل الجديدة:'
+      ];
+      (newFb.length ? newFb : state.feedback.slice(0, 10)).forEach((f, i) => {
+        lines.push(`${i + 1}. [${f.type || 'ملاحظة'}] (${f.userName || f.email || 'مستخدم'} - ${f.appVersion || ''}): ${f.message || ''}`);
+      });
+      return lines.join('\n');
+    }
+
+    // EVENT LISTENERS
+    $('btnGoogleSignIn').addEventListener('click', async () => {
+      $('authError').classList.remove('visible');
+      if (!auth) {
+        $('authError').textContent = 'تعذر تهيئة Firebase. تأكد من إعدادات Config.';
+        $('authError').classList.add('visible');
+        return;
+      }
+      try {
+        const provider = new GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+        const res = await signInWithPopup(auth, provider);
+        const email = (res.user.email || '').toLowerCase();
+        if (!ADMIN_EMAILS.includes(email)) {
+          await signOut(auth);
+          $('authError').textContent = `الحساب (${email}) غير مصرح له بدخول لوحة تحكم المطور.`;
+          $('authError').classList.add('visible');
+          return;
+        }
+        state.demo = false;
+        state.user = res.user;
+        $('modePill').textContent = `متصل: ${email}`;
+        $('modePill').classList.remove('demo');
+        showAppShell();
+        await loadAllLiveData();
+      } catch (err) {
+        console.error(err);
+        let msg = err.message || 'حدث خطأ أثناء تسجيل الدخول.';
+        if (err.code === 'auth/unauthorized-domain') {
+          msg = 'الدومين غير مضاف في Firebase Authentication ← Settings ← Authorized domains (أضف karim-nizamy.github.io).';
+        } else if (err.code === 'auth/api-key-not-valid.-please-pass-a-valid-api-key.') {
+          msg = 'مفتاح apiKey غير مطابق. اضغط «تعديل إعدادات Firebase Config» بالأسفل والصق apiKey و appId الصحيحين.';
+        }
+        $('authError').textContent = msg;
+        $('authError').classList.add('visible');
+      }
+    });
+
+    $('btnDemoMode').addEventListener('click', loadDemoData);
+
+    $('btnSignOut').addEventListener('click', async () => {
+      if (!state.demo && auth) await signOut(auth).catch(() => {});
+      state.demo = false;
+      state.user = null;
+      showAuthScreen();
+    });
+
+    $('btnRefreshAll').addEventListener('click', loadAllLiveData);
+
+    // Tab switching
+    $('tabsBar').addEventListener('click', (e) => {
+      const btn = e.target.closest('.tab-btn');
+      if (!btn) return;
+      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+      document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
+      btn.classList.add('active');
+      $('tab-' + btn.dataset.tab).classList.add('active');
+    });
+
+    // Modal close delegation
+    document.addEventListener('click', (e) => {
+      const closeBtn = e.target.closest('[data-close-modal]');
+      if (closeBtn) closeModal(closeBtn.dataset.closeModal);
+      if (e.target.classList.contains('modal-backdrop')) e.target.classList.remove('open');
+    });
+
+    $('btnConfirmYes').addEventListener('click', async () => {
+      const fn = state.pendingConfirmAction;
+      state.pendingConfirmAction = null;
+      closeModal('confirmModalBackdrop');
+      if (fn) await fn();
+    });
+
+    // Stats search & filters
+    $('userSearch').addEventListener('input', renderStats);
+    $('userFilters').addEventListener('click', (e) => {
+      const c = e.target.closest('[data-user-filter]');
+      if (!c) return;
+      state.userFilter = c.dataset.userFilter;
+      renderStats();
+    });
+
+    // Open user modal
+    $('usersList').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-open-user]');
+      if (!btn) return;
+      const u = state.users.find((x) => x.id === btn.dataset.openUser);
+      if (!u) return;
+      state.selectedUser = u;
+      $('userModalTitle').textContent = `إدارة: ${u.name || u.displayName || 'مستخدم'}`;
+      $('userModalInfo').innerHTML = `
+        <div class="meta-pills">
+          <span class="pill ltr">${esc(u.email || 'بدون إيميل')}</span>
+          <span class="pill pill-emerald ltr">${esc(u.appVersion || u.version || '—')}</span>
+          <span class="pill ltr">${esc(u.deviceModel || '')}</span>
+        </div>
+      `;
+      openModal('userModalBackdrop');
+    });
+
+    $('btnModalGrantLifetime').addEventListener('click', async () => {
+      if (!state.selectedUser?.email) { toast('هذا المستخدم بدون إيميل مسجل', true); return; }
+      closeModal('userModalBackdrop');
+      await grantProToEmail(state.selectedUser.email, null, 'تفعيل فوري من إحصائيات اللابتوب');
+    });
+
+    $('btnModalGrantTrial').addEventListener('click', async () => {
+      if (!state.selectedUser?.email) { toast('هذا المستخدم بدون إيميل مسجل', true); return; }
+      const days = Math.max(1, Number($('modalTrialDays').value) || 7);
+      closeModal('userModalBackdrop');
+      await grantProToEmail(state.selectedUser.email, days, `تجربة ${days} يوم من لوحة اللابتوب`);
+    });
+
+    $('btnModalRevokePro').addEventListener('click', async () => {
+      if (!state.selectedUser?.email) { toast('هذا المستخدم بدون إيميل مسجل', true); return; }
+      closeModal('userModalBackdrop');
+      await revokeProFromEmail(state.selectedUser.email);
+    });
+
+    $('btnModalDeleteUser').addEventListener('click', () => {
+      const u = state.selectedUser;
+      if (!u) return;
+      closeModal('userModalBackdrop');
+      askConfirm('حذف سجل المستخدم', `هل أنت متأكد من حذف سجل (${u.name || u.email || u.id}) من Firestore؟`, async () => {
+        if (state.demo) {
+          state.users = state.users.filter((x) => x.id !== u.id);
+          renderAll();
+          toast('تم الحذف (معاينة)');
+          return;
+        }
+        await deleteDoc(doc(db, 'users', u.id));
+        toast('تم حذف سجل المستخدم ✓');
+        await loadAllLiveData();
+      });
+    });
+
+    // Pro Tab Actions
+    $('btnGrantLifetime').addEventListener('click', () => grantProToEmail($('grantEmail').value, null, $('grantNote').value));
+    $('btnGrantTrial7').addEventListener('click', () => grantProToEmail($('grantEmail').value, 7, $('grantNote').value));
+    $('btnRevokePro').addEventListener('click', () => revokeProFromEmail($('grantEmail').value));
+
+    $('btnAddPromo').addEventListener('click', async () => {
+      const code = ($('promoCodeInput').value || '').trim().toUpperCase();
+      const days = Math.max(1, Number($('promoDaysInput').value) || 3);
+      if (!code) { toast('اكتب الكود أولاً', true); return; }
+      state.promoCodes.unshift({ code, days, active: true, note: $('promoNoteInput').value.trim(), createdAt: new Date().toISOString() });
+      $('promoCodeInput').value = '';
+      $('promoNoteInput').value = '';
+      await persistPromoCodes();
+    });
+
+    $('promoList').addEventListener('change', async (e) => {
+      const cb = e.target.closest('[data-toggle-promo]');
+      if (!cb) return;
+      state.promoCodes[Number(cb.dataset.togglePromo)].active = cb.checked;
+      await persistPromoCodes();
+    });
+
+    $('promoList').addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-del-promo]');
+      if (!btn) return;
+      state.promoCodes.splice(Number(btn.dataset.delPromo), 1);
+      await persistPromoCodes();
+    });
+
+    // Offer controls
+    $('offerOrigPrice').addEventListener('input', updateOfferDiscountPill);
+    $('offerSalePrice').addEventListener('input', updateOfferDiscountPill);
+    $('btnGenOfferId').addEventListener('click', () => { $('offerId').value = 'offer_' + Date.now(); });
+
+    document.querySelectorAll('[data-offer-hours]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const hrs = Number(btn.dataset.offerHours);
+        if (!hrs) { $('offerEndAt').value = ''; return; }
+        const d = new Date(Date.now() + hrs * 3600000);
+        $('offerEndAt').value = new Date(d.getTime() - d.getTimezoneOffset()*60000).toISOString().slice(0, 16);
+      });
+    });
+
+    $('btnSaveOffer').addEventListener('click', async () => {
+      const payload = {
+        active: $('offerActive').checked,
+        title: $('offerTitle').value.trim(),
+        originalPrice: Number($('offerOrigPrice').value) || 250,
+        offerPrice: Number($('offerSalePrice').value) || 100,
+        offerId: $('offerId').value.trim() || ('offer_' + Date.now()),
+        endAt: $('offerEndAt').value ? new Date($('offerEndAt').value).toISOString() : null,
+        sendNotification: $('offerNotify').checked,
+        maxNotifications: Number($('offerMaxNotif').value) || 1,
+        updatedAt: new Date().toISOString()
+      };
+      state.offer = payload;
+      if (state.demo) { toast('تم حفظ العرض (معاينة) ✓'); return; }
+      await setDoc(doc(db, 'app_config', 'offer'), payload, { merge: true });
+      toast('تم حفظ ونشر العرض بنجاح 🔥');
+    });
+
+    // Discount codes
+    $('btnAddDiscount').addEventListener('click', async () => {
+      const code = ($('discCode').value || '').trim().toUpperCase();
+      const value = Number($('discValue').value) || 0;
+      if (!code || value <= 0) { toast('أدخل كود وقيمة خصم صحيحة', true); return; }
+      state.discountCodes.unshift({
+        code, value, type: $('discType').value, active: true,
+        expiresAt: $('discExpiry').value || null, note: $('discNote').value.trim(),
+        createdAt: new Date().toISOString()
+      });
+      $('discCode').value = '';
+      $('discNote').value = '';
+      await persistDiscountCodes();
+    });
+
+    $('discountList').addEventListener('change', async (e) => {
+      const cb = e.target.closest('[data-toggle-disc]');
+      if (!cb) return;
+      state.discountCodes[Number(cb.dataset.toggleDisc)].active = cb.checked;
+      await persistDiscountCodes();
+    });
+
+    $('discountList').addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-del-disc]');
+      if (!btn) return;
+      state.discountCodes.splice(Number(btn.dataset.delDisc), 1);
+      await persistDiscountCodes();
+    });
+
+    $('grantsList').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-revoke-grant]');
+      if (!btn) return;
+      const email = btn.dataset.revokeGrant;
+      askConfirm('إلغاء اشتراك Pro', `هل تريد إلغاء Pro للحساب ${email}؟`, () => revokeProFromEmail(email));
+    });
+
+    // Payments actions
+    $('btnSavePaymentConfig').addEventListener('click', async () => {
+      const payload = {
+        price: Number($('payPrice').value) || 250,
+        walletNumber: $('payWallet').value.trim(),
+        methodDescription: $('payMethodDesc').value.trim(),
+        updatedAt: new Date().toISOString()
+      };
+      state.paymentConfig = payload;
+      if (state.demo) { toast('تم حفظ إعدادات المحفظة (معاينة) ✓'); return; }
+      await setDoc(doc(db, 'app_config', 'payment'), payload, { merge: true });
+      toast('تم حفظ إعدادات رقم المحفظة والسعر ✓');
+    });
+
+    $('paymentsList').addEventListener('click', async (e) => {
+      const zoom = e.target.closest('[data-zoom-img]');
+      if (zoom) {
+        $('previewModalTitle').textContent = 'صورة إثبات التحويل';
+        $('previewModalBody').innerHTML = `<img src="${esc(zoom.dataset.zoomImg)}" style="width:100%; border-radius:14px;" />`;
+        openModal('previewModalBackdrop');
+        return;
+      }
+      const approve = e.target.closest('[data-approve-payment]');
+      if (approve) {
+        const p = state.payments.find((x) => x.id === approve.dataset.approvePayment);
+        if (!p) return;
+        if (state.demo) { p.status = 'approved'; renderAll(); toast('تم تفعيل الطلب (معاينة) ✓'); return; }
+        await updateDoc(doc(db, 'payment_requests', p.id), { status: 'approved', reviewedAt: new Date().toISOString() });
+        if (p.email) await grantProToEmail(p.email, null, `موافقة على طلب دفع (${p.amount || ''} ج.م)`);
+        else await loadAllLiveData();
+        return;
+      }
+      const reject = e.target.closest('[data-reject-payment]');
+      if (reject) {
+        const p = state.payments.find((x) => x.id === reject.dataset.rejectPayment);
+        if (!p) return;
+        if (state.demo) { p.status = 'rejected'; renderAll(); toast('تم رفض الطلب (معاينة)'); return; }
+        await updateDoc(doc(db, 'payment_requests', p.id), { status: 'rejected', reviewedAt: new Date().toISOString() });
+        toast('تم تحديث حالة الطلب إلى مرفوض');
+        await loadAllLiveData();
+      }
+    });
+
+    // Announcement actions
+    $('btnGenAnnId').addEventListener('click', () => { $('annId').value = 'ann_' + Date.now(); });
+    $('annActive').addEventListener('change', () => {
+      $('annStatusText').textContent = $('annActive').checked ? 'الإعلان مفعّل ويظهر للمستخدمين الآن' : 'الإعلان متوقف حالياً';
+    });
+
+    $('btnSaveAnn').addEventListener('click', async () => {
+      const payload = {
+        active: $('annActive').checked,
+        id: $('annId').value.trim() || ('ann_' + Date.now()),
+        title: $('annTitle').value.trim(),
+        body: $('annBody').value.trim(),
+        message: $('annBody').value.trim(),
+        actionLabel: $('annActionLabel').value.trim(),
+        actionUrl: $('annActionUrl').value.trim(),
+        updatedAt: new Date().toISOString()
+      };
+      state.announcement = payload;
+      if (state.demo) { toast('تم حفظ الإعلان (معاينة) ✓'); return; }
+      await setDoc(doc(db, 'app_config', 'announcement'), payload, { merge: true });
+      toast('تم حفظ ونشر الإعلان ✓');
+    });
+
+    $('btnStopAnn').addEventListener('click', async () => {
+      $('annActive').checked = false;
+      $('annStatusText').textContent = 'الإعلان متوقف حالياً';
+      if (state.demo) { state.announcement.active = false; toast('تم إيقاف الإعلان (معاينة)'); return; }
+      await setDoc(doc(db, 'app_config', 'announcement'), { active: false, updatedAt: new Date().toISOString() }, { merge: true });
+      toast('تم إيقاف الإعلان ✓');
+    });
+
+    $('btnPreviewAnn').addEventListener('click', () => {
+      $('previewModalTitle').textContent = $('annTitle').value || 'معاينة الإعلان';
+      const lbl = $('annActionLabel').value.trim();
+      $('previewModalBody').innerHTML = `
+        <div class="feedback-msg" style="margin-bottom:14px;">${esc($('annBody').value || 'لا يوجد نص')}</div>
+        ${lbl ? `<div class="btn btn-emerald btn-full">${esc(lbl)}</div>` : ''}
+      `;
+      openModal('previewModalBackdrop');
+    });
+
+    // Feedback actions
+    $('feedbackFilters').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-fb-filter]');
+      if (!btn) return;
+      state.feedbackFilter = btn.dataset.fbFilter;
+      renderFeedbackTab();
+    });
+
+    $('feedbackList').addEventListener('click', async (e) => {
+      const setBtn = e.target.closest('[data-set-fb]');
+      if (setBtn) {
+        const [id, status] = setBtn.dataset.setFb.split('|');
+        const item = state.feedback.find((f) => f.id === id);
+        if (!item) return;
+        item.status = status;
+        renderFeedbackTab();
+        if (!state.demo) {
+          await updateDoc(doc(db, 'feedback', id), { status });
+          toast('تم تحديث حالة الرسالة ✓');
+        }
+        return;
+      }
+      const delBtn = e.target.closest('[data-del-fb]');
+      if (delBtn) {
+        const id = delBtn.dataset.delFb;
+        askConfirm('حذف الرسالة', 'هل تريد حذف هذا الاقتراح/المشكلة نهائياً؟', async () => {
+          state.feedback = state.feedback.filter((f) => f.id !== id);
+          renderFeedbackTab();
+          if (!state.demo) {
+            await deleteDoc(doc(db, 'feedback', id));
+            toast('تم حذف الرسالة ✓');
+          }
+        });
+      }
+    });
+
+    // Export modal
+    $('btnOpenExport').addEventListener('click', () => {
+      $('exportPreviewText').value = buildGeminiReport();
+      openModal('exportModalBackdrop');
+    });
+
+    $('btnCopyExport').addEventListener('click', async () => {
+      const text = $('exportPreviewText').value;
+      try {
+        await navigator.clipboard.writeText(text);
+        toast('تم نسخ التقرير — الصقه مباشرة في الشات ✓');
+      } catch (_) {
+        $('exportPreviewText').select();
+        document.execCommand('copy');
+        toast('تم نسخ التقرير ✓');
+      }
+    });
+
+    $('btnDownloadJson').addEventListener('click', () => {
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        summary: {
+          totalUsers: state.users.length,
+          grants: state.grants.length,
+          payments: state.payments.length,
+          feedback: state.feedback.length
+        },
+        users: state.users,
+        grants: state.grants,
+        payments: state.payments,
+        feedback: state.feedback
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `nizamy_admin_report_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast('تم تحميل ملف JSON ✓');
+    });
+
+    // Config override modal
+    $('btnOpenConfigModal').addEventListener('click', () => {
+      $('cfgApiKey').value = activeConfig.apiKey;
+      $('cfgAppId').value = activeConfig.appId;
+      openModal('configModalBackdrop');
+    });
+
+    $('btnSaveConfigOverride').addEventListener('click', () => {
+      try {
+        localStorage.setItem('nizamy_admin_cfg_override', JSON.stringify({
+          apiKey: $('cfgApiKey').value.trim(),
+          appId: $('cfgAppId').value.trim()
+        }));
+        location.reload();
+      } catch (_) {
+        toast('تعذر الحفظ في المتصفح', true);
+      }
+    });
+
+    $('btnResetConfigOverride').addEventListener('click', () => {
+      try { localStorage.removeItem('nizamy_admin_cfg_override'); } catch (_) {}
+      location.reload();
+    });
+
+    // Auto-restore session if already logged in as Admin
+    if (auth) {
+      onAuthStateChanged(auth, async (u) => {
+        if (u && ADMIN_EMAILS.includes((u.email || '').toLowerCase())) {
+          state.demo = false;
+          state.user = u;
+          $('modePill').textContent = `متصل: ${u.email}`;
+          $('modePill').classList.remove('demo');
+          showAppShell();
+          await loadAllLiveData();
+        }
+      });
+    }
+  </script>
+</body>
+</html>
