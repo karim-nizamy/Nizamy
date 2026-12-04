@@ -604,6 +604,49 @@
 
     .ltr { direction: ltr; unicode-bidi: embed; }
     .small-muted { font-size: 12px; color: var(--muted); }
+    .weekly-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (max-width: 820px) {
+      .weekly-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .mini-stat {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      text-align: center;
+    }
+    .mini-stat .val { font-size: 22px; font-weight: 800; color: var(--emerald); line-height: 1.25; }
+    .mini-stat.gold .val { color: var(--gold); }
+    .mini-stat.pink .val { color: var(--pink); }
+    .mini-stat .lbl { font-size: 12px; color: var(--muted); margin-top: 3px; }
+    .mini-stat .sub { font-size: 11px; color: var(--muted); opacity: 0.85; margin-top: 2px; }
+    .fb-select-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      background: var(--card);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      padding: 12px 16px;
+      margin-bottom: 16px;
+    }
+    .fb-check {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--emerald);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .item-card.selected-card {
+      border-color: var(--emerald);
+      box-shadow: 0 0 0 2px rgba(46, 232, 165, 0.16);
+    }
   </style>
 </head>
 <body>
@@ -682,6 +725,35 @@
             <div class="kpi-icon">🏅</div>
             <div class="kpi-val" id="kpiProFree">0 / 0</div>
             <div class="kpi-label">Pro / مجاني</div>
+          </div>
+        </div>
+
+        <div class="card card-gold">
+          <div class="card-title gold">
+            <span>📈 المؤشرات الأسبوعية الـ 4 (تلقائي)</span>
+            <button id="btnCopyWeeklyKpis" class="btn btn-outline btn-sm">📋 نسخ ملخص الأسبوع</button>
+          </div>
+          <div class="weekly-grid">
+            <div class="mini-stat">
+              <div class="val" id="wkNewUsers">0</div>
+              <div class="lbl">جدد آخر 7 أيام</div>
+              <div class="sub">أول دخول خلال الأسبوع</div>
+            </div>
+            <div class="mini-stat pink">
+              <div class="val" id="wkReturning3d">0</div>
+              <div class="lbl">الراجعين (بعد 3+ أيام)</div>
+              <div class="sub">فتحوا التطبيق بعد 3 أيام من التسجيل</div>
+            </div>
+            <div class="mini-stat">
+              <div class="val" id="wkTrialClaims">0</div>
+              <div class="lbl">مفعّلو NIZAMY3 / التجربة</div>
+              <div class="sub" id="wkTrialSub">إجمالي التفعيلات</div>
+            </div>
+            <div class="mini-stat gold">
+              <div class="val" id="wkProPaid">0</div>
+              <div class="lbl">مشتركو Pro مدى الحياة</div>
+              <div class="sub" id="wkProSub">حسابات مفعّلة</div>
+            </div>
           </div>
         </div>
 
@@ -868,9 +940,37 @@
           <button id="btnSavePaymentConfig" class="btn btn-gold btn-full">💾 حفظ الإعدادات</button>
         </div>
 
-        <div class="card-title" style="margin-top:10px;">
-          <span>طلبات التفعيل الواردة</span>
-          <span class="pill pill-emerald" id="paymentsListCount">0</span>
+        <div class="card card-gold" style="margin-top:10px;">
+          <div class="card-title gold">
+            <span>💰 ملخص الحسابات والإيرادات (حسب الفلتر المختار)</span>
+            <span class="pill pill-emerald" id="paymentsListCount">0</span>
+          </div>
+          <div class="weekly-grid" style="margin-bottom:16px;">
+            <div class="mini-stat gold">
+              <div class="val" id="payRevTotal">0 ج.م</div>
+              <div class="lbl">إجمالي الإيرادات المعتمدة</div>
+              <div class="sub" id="payRevScope">كل العروض والأسعار</div>
+            </div>
+            <div class="mini-stat">
+              <div class="val" id="payApprovedCount">0</div>
+              <div class="lbl">تم التفعيل بالفعل ✅</div>
+              <div class="sub">مشترك دفع وتم قبوله</div>
+            </div>
+            <div class="mini-stat pink">
+              <div class="val" id="payPendingCount">0</div>
+              <div class="lbl">طلبات واردة ⏳</div>
+              <div class="sub">بانتظار المراجعة</div>
+            </div>
+            <div class="mini-stat">
+              <div class="val" id="payRejectedCount">0</div>
+              <div class="lbl">مرفوضة ❌</div>
+              <div class="sub">طلبات غير مقبولة</div>
+            </div>
+          </div>
+          <div class="small-muted" style="margin-bottom:6px;">فلتر الحالة:</div>
+          <div id="paymentStatusFilters" class="chips" style="margin-bottom:10px;"></div>
+          <div class="small-muted" style="margin-bottom:6px;">فلتر العرض / كود الخصم (يتحدث تلقائياً عند إضافة أي عرض أو كود):</div>
+          <div id="paymentOfferFilters" class="chips" style="margin-bottom:0;"></div>
         </div>
         <div id="paymentsList" class="list-grid"></div>
       </section>
@@ -924,6 +1024,20 @@
       <!-- TAB 5: FEEDBACK -->
       <section id="tab-feedback" class="tab-panel">
         <div id="feedbackFilters" class="chips"></div>
+        <div class="fb-select-bar">
+          <div class="row">
+            <label class="row" style="cursor:pointer; gap:8px;">
+              <input id="fbSelectAll" class="fb-check" type="checkbox" />
+              <span style="font-size:13px; font-weight:700;">تحديد كل المعروض</span>
+            </label>
+            <span class="pill pill-emerald" id="fbSelectedCount">تم تحديد: 0</span>
+          </div>
+          <div class="row">
+            <button id="btnExportFbPdf" class="btn btn-gold btn-sm">📄 تصدير المحدد PDF بالصور (لـ Gemini)</button>
+            <button id="btnCopyFbSelected" class="btn btn-outline btn-sm">📋 نسخ المحدد</button>
+            <button id="btnClearFbImages" class="btn btn-danger btn-sm">🧹 حذف الصور فقط للمحدد</button>
+          </div>
+        </div>
         <div id="feedbackList" class="list-grid"></div>
       </section>
 
@@ -1078,7 +1192,10 @@
       paymentConfig: {},
       announcement: {},
       userFilter: 'all',
+      paymentStatusFilter: 'all',
+      paymentOfferFilter: 'all',
       feedbackFilter: 'all',
+      selectedFeedbackIds: new Set(),
       selectedUser: null,
       pendingConfirmAction: null
     };
@@ -1329,6 +1446,27 @@
       $('kpiProFree').textContent = `${totalPro} / ${freeCnt}`;
       $('badgeStats').textContent = state.users.length;
 
+      // Weekly 4 KPIs computation
+      let newLast7d = 0, returning3d = 0;
+      state.users.forEach((u) => {
+        const first = toDate(u.firstSeenAt || u.createdAt)?.getTime() || 0;
+        const last = toDate(u.lastSeenAt || u.lastSeen || u.updatedAt || u.firstSeenAt)?.getTime() || 0;
+        if (first && (now - first <= 7 * dayMs)) newLast7d++;
+        if (first && last && (last - first >= 3 * dayMs)) returning3d++;
+      });
+      const nizamy3Claims = state.trialClaims.filter((c) => String(c.code || c.promoCode || '').toUpperCase() === 'NIZAMY3').length;
+      const trialTotal = Math.max(state.trialClaims.length, trialCnt);
+      const nonAdminLifetime = state.users.filter((u) => {
+        const email = (u.email || '').trim().toLowerCase();
+        return !ADMIN_EMAILS.includes(email) && normalizeUserPro(u).isLifetime;
+      }).length;
+      $('wkNewUsers').textContent = newLast7d;
+      $('wkReturning3d').textContent = returning3d;
+      $('wkTrialClaims').textContent = trialTotal;
+      $('wkTrialSub').textContent = nizamy3Claims ? `منهم ${nizamy3Claims} بكود NIZAMY3` : `تجربة نشطة الآن: ${trialCnt}`;
+      $('wkProPaid').textContent = lifetimeCnt;
+      $('wkProSub').textContent = `بدون حسابات الأدمن: ${nonAdminLifetime}`;
+
       $('versionDist').innerHTML = Object.entries(verMap)
         .sort((a, b) => b[0].localeCompare(a[0], undefined, { numeric: true }))
         .map(([v, c]) => `<span class="pill pill-emerald ltr">${esc(v)}: ${c}</span>`)
@@ -1488,40 +1626,109 @@
     }
 
     // 3. PAYMENTS TAB
+    function getPaymentOfferKey(p) {
+      const code = (p.discountCode || '').trim().toUpperCase();
+      if (code) return 'code:' + code;
+      const offer = (p.appliedOfferTitle || p.offerTitle || '').trim();
+      if (offer) return 'offer:' + offer;
+      return 'regular';
+    }
+
     function renderPaymentsTab() {
       const cfg = state.paymentConfig || {};
       $('payPrice').value = cfg.price ?? 250;
       $('payWallet').value = cfg.walletNumber || cfg.phone || '';
       $('payMethodDesc').value = cfg.methodDescription || cfg.description || '';
 
-      const pendingCount = state.payments.filter((p) => p.status !== 'approved' && p.status !== 'rejected').length;
-      $('badgePayments').textContent = pendingCount || state.payments.length;
-      $('paymentsListCount').textContent = state.payments.length;
+      const normStatus = (p) => (p.status === 'approved' ? 'approved' : p.status === 'rejected' ? 'rejected' : 'pending');
+      const allPending = state.payments.filter((p) => normStatus(p) === 'pending').length;
+      $('badgePayments').textContent = allPending || state.payments.length;
 
-      if (!state.payments.length) {
-        $('paymentsList').innerHTML = '<div class="empty-state" style="grid-column:1/-1;">لا توجد طلبات تفعيل واردة حتى الآن.</div>';
+      // Build dynamic offer / discount code filter options from live requests + configured offers/codes
+      const offerMap = new Map();
+      offerMap.set('all', { label: 'كل العروض والأسعار', count: state.payments.length });
+      const regCount = state.payments.filter((p) => getPaymentOfferKey(p) === 'regular').length;
+      offerMap.set('regular', { label: 'السعر العادي (بدون خصم)', count: regCount });
+
+      if (state.offer && state.offer.title) {
+        const k = 'offer:' + state.offer.title.trim();
+        if (!offerMap.has(k)) offerMap.set(k, { label: `🔥 ${state.offer.title.trim()}`, count: 0 });
+      }
+      state.discountCodes.forEach((d) => {
+        if (!d.code) return;
+        const k = 'code:' + String(d.code).trim().toUpperCase();
+        if (!offerMap.has(k)) offerMap.set(k, { label: `🏷️ كود ${String(d.code).trim().toUpperCase()}`, count: 0 });
+      });
+      state.payments.forEach((p) => {
+        const k = getPaymentOfferKey(p);
+        if (k === 'regular') return;
+        if (!offerMap.has(k)) {
+          const lbl = k.startsWith('code:') ? `🏷️ كود ${k.slice(5)}` : `🔥 ${k.slice(6)}`;
+          offerMap.set(k, { label: lbl, count: 0 });
+        }
+        offerMap.get(k).count++;
+      });
+
+      if (!offerMap.has(state.paymentOfferFilter)) state.paymentOfferFilter = 'all';
+
+      // Filter by offer first for accurate accounting numbers
+      const byOffer = state.payments.filter((p) => state.paymentOfferFilter === 'all' || getPaymentOfferKey(p) === state.paymentOfferFilter);
+      const approvedList = byOffer.filter((p) => normStatus(p) === 'approved');
+      const pendingList = byOffer.filter((p) => normStatus(p) === 'pending');
+      const rejectedList = byOffer.filter((p) => normStatus(p) === 'rejected');
+      const totalRev = approvedList.reduce((sum, p) => sum + (Number(p.amountEgp ?? p.amount) || 0), 0);
+
+      $('payRevTotal').textContent = `${totalRev.toLocaleString('ar-EG')} ج.م`;
+      $('payRevScope').textContent = offerMap.get(state.paymentOfferFilter)?.label || 'كل العروض';
+      $('payApprovedCount').textContent = approvedList.length;
+      $('payPendingCount').textContent = pendingList.length;
+      $('payRejectedCount').textContent = rejectedList.length;
+
+      const statusTabs = [
+        { k: 'all', l: `الكل (${byOffer.length})` },
+        { k: 'pending', l: `⏳ واردة قيد المراجعة (${pendingList.length})` },
+        { k: 'approved', l: `✅ تم التفعيل (${approvedList.length})` },
+        { k: 'rejected', l: `❌ مرفوضة (${rejectedList.length})` }
+      ];
+      $('paymentStatusFilters').innerHTML = statusTabs.map((t) =>
+        `<button class="chip ${state.paymentStatusFilter === t.k ? 'active' : ''}" data-pay-status="${t.k}">${t.l}</button>`
+      ).join('');
+
+      $('paymentOfferFilters').innerHTML = Array.from(offerMap.entries()).map(([k, info]) =>
+        `<button class="chip ${state.paymentOfferFilter === k ? 'active' : ''}" data-pay-offer="${esc(k)}">${esc(info.label)} (${info.count})</button>`
+      ).join('');
+
+      const filtered = byOffer.filter((p) => state.paymentStatusFilter === 'all' || normStatus(p) === state.paymentStatusFilter);
+      $('paymentsListCount').textContent = `${filtered.length} من ${state.payments.length}`;
+
+      if (!filtered.length) {
+        $('paymentsList').innerHTML = '<div class="empty-state" style="grid-column:1/-1;">لا توجد طلبات تفعيل مطابقة لهذا الفلتر.</div>';
         return;
       }
 
-      $('paymentsList').innerHTML = state.payments.map((p) => {
-        const status = p.status || 'pending';
+      $('paymentsList').innerHTML = filtered.map((p) => {
+        const status = normStatus(p);
         const statusPill = status === 'approved'
           ? '<span class="pill pill-emerald">✅ تم التفعيل</span>'
           : status === 'rejected'
             ? '<span class="pill pill-danger">❌ مرفوض</span>'
             : '<span class="pill pill-gold">⏳ قيد المراجعة</span>';
         const imgSrc = p.screenshotUrl || p.receiptUrl || p.proofUrl || (p.screenshotBase64 ? `data:image/jpeg;base64,${p.screenshotBase64}` : '');
+        const amt = Number(p.amountEgp ?? p.amount ?? 0);
         return `
           <div class="item-card ${status === 'pending' ? 'pro-card' : ''}">
             <div class="item-head">
               <div>
                 <div class="item-name ltr" style="font-size:15px;">${esc(p.email || 'بدون إيميل')}</div>
-                <div class="small-muted">${esc(p.displayName || p.userName || p.name || '')} • ${esc(p.amountEgp ?? p.amount ?? '')} ج.م • ${esc(formatArDate(p.createdAt))}</div>
+                <div class="small-muted">${esc(p.displayName || p.userName || p.name || '')} • <strong>${esc(amt)} ج.م</strong> • ${esc(formatArDate(p.createdAt))}</div>
               </div>
-              ${statusPill}
+              <div class="row" style="gap:6px;">
+                ${statusPill}
+                <button class="btn btn-danger btn-sm" data-del-payment="${esc(p.id)}" title="حذف الطلب من النظام">🗑️</button>
+              </div>
             </div>
             <div class="meta-pills">
-              ${(p.originalAmountEgp && p.amountEgp && p.amountEgp < p.originalAmountEgp) ? `<span class="pill pill-emerald">السعر بعد الخصم: ${esc(p.amountEgp)} ج.م (بدل ${esc(p.originalAmountEgp)} ج.م)</span>` : ''}
+              ${(p.originalAmountEgp && amt && amt < p.originalAmountEgp) ? `<span class="pill pill-emerald">بعد الخصم: ${esc(amt)} ج.م (بدل ${esc(p.originalAmountEgp)} ج.م)</span>` : ''}
               ${(p.appliedOfferTitle || p.offerTitle) ? `<span class="pill pill-gold">عرض: ${esc(p.appliedOfferTitle || p.offerTitle)}</span>` : ''}
               ${p.discountCode ? `<span class="pill pill-emerald">كود: ${esc(p.discountCode)}</span>` : ''}
               ${p.senderPhone ? `<span class="pill ltr">من رقم: ${esc(p.senderPhone)}</span>` : ''}
@@ -1585,6 +1792,11 @@
         return;
       }
 
+      const visibleIds = list.map((f) => f.id);
+      const selectedVisible = visibleIds.filter((id) => state.selectedFeedbackIds.has(id)).length;
+      $('fbSelectAll').checked = visibleIds.length > 0 && selectedVisible === visibleIds.length;
+      $('fbSelectedCount').textContent = `تم تحديد: ${state.selectedFeedbackIds.size}`;
+
       $('feedbackList').innerHTML = list.map((f) => {
         const st = f.status || 'pending';
         const stLabel = (st === 'done' || st === 'تم') ? 'تم' : (st === 'in_progress' || st === 'جاري العمل') ? 'جاري العمل' : 'جديد';
@@ -1592,16 +1804,20 @@
         const catMap = { feature_request: 'اقتراح ميزة', bug: 'مشكلة تقنية', general: 'رسالة عامة' };
         const catLabel = catMap[f.category] || f.type || f.category || 'اقتراح ميزة';
         const fbName = f.displayName || f.userName || '';
+        const isSel = state.selectedFeedbackIds.has(f.id);
+        const fbImg = f.imageUrl || f.screenshotUrl || (f.imageBase64 ? (f.imageBase64.startsWith('data:') ? f.imageBase64 : `data:image/jpeg;base64,${f.imageBase64}`) : '') || (f.screenshotBase64 ? (f.screenshotBase64.startsWith('data:') ? f.screenshotBase64 : `data:image/jpeg;base64,${f.screenshotBase64}`) : '');
         return `
-          <div class="item-card">
+          <div class="item-card ${isSel ? 'selected-card' : ''}">
             <div class="item-head">
-              <div class="meta-pills">
+              <div class="meta-pills" style="align-items:center;">
+                <input type="checkbox" class="fb-check" data-select-fb="${esc(f.id)}" ${isSel ? 'checked' : ''} title="تحديد للتصدير" />
                 <span class="pill pill-emerald">${esc(catLabel)}</span>
                 <span class="pill ${stClass}">${stLabel}</span>
               </div>
               <button class="btn btn-danger btn-sm" data-del-fb="${esc(f.id)}" title="حذف">🗑️</button>
             </div>
             <div class="feedback-msg">${esc(f.message || f.text || '')}</div>
+            ${fbImg ? `<img class="proof-thumb" src="${esc(fbImg)}" alt="صورة مرفقة" data-zoom-fb-img="${esc(fbImg)}" />` : ''}
             <div class="meta-pills">
               ${fbName ? `<span class="pill">${esc(fbName)}</span>` : ''}
               ${f.email ? `<span class="pill ltr">${esc(f.email)}</span>` : ''}
@@ -1697,7 +1913,8 @@
         `- إجمالي الأجهزة: ${state.users.length}`,
         `- نشط آخر 24 ساعة: ${$('kpiActive24').textContent} | آخر 7 أيام: ${$('kpiActive7d').textContent}`,
         `- Pro / مجاني: ${$('kpiProFree').textContent}`,
-        `- طلبات تفعيل قيد المراجعة: ${pendingPay.length}`,
+        `- مؤشرات الأسبوع الـ 4: جدد (${$('wkNewUsers').textContent}) | راجعين بعد 3+ أيام (${$('wkReturning3d').textContent}) | تجربة/NIZAMY3 (${$('wkTrialClaims').textContent}) | Pro مدى الحياة (${$('wkProPaid').textContent})`,
+        `- إجمالي الإيرادات المعتمدة: ${$('payRevTotal').textContent} | طلبات قيد المراجعة: ${pendingPay.length}`,
         `- اقتراحات/مشاكل جديدة: ${newFb.length} (من إجمالي ${state.feedback.length})`,
         '',
         '## أبرز الاقتراحات والمشاكل الجديدة:'
@@ -1941,6 +2158,41 @@
       askConfirm('إلغاء اشتراك Pro', `هل تريد إلغاء Pro للحساب ${email}؟`, () => revokeProFromEmail(email));
     });
 
+    // Copy Weekly 4 KPIs
+    $('btnCopyWeeklyKpis').addEventListener('click', async () => {
+      const txt = [
+        `📊 ملخص أسبوعي — تطبيق نظامي (${new Date().toLocaleDateString('ar-EG')}):`,
+        `1. جدد آخر 7 أيام: ${$('wkNewUsers').textContent}`,
+        `2. الراجعين (بعد 3+ أيام): ${$('wkReturning3d').textContent}`,
+        `3. مفعّلو NIZAMY3 / التجربة: ${$('wkTrialClaims').textContent} (${$('wkTrialSub').textContent})`,
+        `4. مشتركو Pro مدى الحياة: ${$('wkProPaid').textContent} (${$('wkProSub').textContent})`,
+        `5. إجمالي الإيرادات المعتمدة: ${$('payRevTotal').textContent}`
+      ].join('\n');
+      try {
+        await navigator.clipboard.writeText(txt);
+        toast('تم نسخ ملخص الأسبوع الـ 4 بنجاح ✓');
+      } catch (_) {
+        const ta = document.createElement('textarea');
+        ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+        toast('تم نسخ ملخص الأسبوع ✓');
+      }
+    });
+
+    // Payment Status & Offer Filters
+    $('paymentStatusFilters').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-pay-status]');
+      if (!btn) return;
+      state.paymentStatusFilter = btn.dataset.payStatus;
+      renderPaymentsTab();
+    });
+
+    $('paymentOfferFilters').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-pay-offer]');
+      if (!btn) return;
+      state.paymentOfferFilter = btn.dataset.payOffer;
+      renderPaymentsTab();
+    });
+
     // Payments actions
     $('btnSavePaymentConfig').addEventListener('click', async () => {
       const payload = {
@@ -1981,6 +2233,22 @@
         await updateDoc(doc(db, 'payment_requests', p.id), { status: 'rejected', reviewedAt: new Date().toISOString() });
         toast('تم تحديث حالة الطلب إلى مرفوض');
         await loadAllLiveData();
+        return;
+      }
+      const delPay = e.target.closest('[data-del-payment]');
+      if (delPay) {
+        const p = state.payments.find((x) => x.id === delPay.dataset.delPayment);
+        if (!p) return;
+        askConfirm('حذف طلب التفعيل', `هل تريد حذف طلب التفعيل الخاص بـ (${p.email || p.displayName || p.id}) نهائياً من النظام؟`, async () => {
+          state.payments = state.payments.filter((x) => x.id !== p.id);
+          renderPaymentsTab();
+          if (!state.demo) {
+            await deleteDoc(doc(db, 'payment_requests', p.id));
+            toast('تم حذف طلب التفعيل من النظام ✓');
+          } else {
+            toast('تم الحذف (معاينة)');
+          }
+        });
       }
     });
 
@@ -2026,6 +2294,22 @@
     });
 
     // Feedback actions
+    function getFilteredFeedbackList() {
+      const isPendingFb = (f) => !f.status || f.status === 'pending' || f.status === 'new' || f.status === 'جديد';
+      return state.feedback.filter((f) => {
+        const st = f.status || 'pending';
+        if (state.feedbackFilter === 'new') return isPendingFb(f);
+        if (state.feedbackFilter === 'in_progress') return st === 'in_progress' || st === 'جاري العمل';
+        if (state.feedbackFilter === 'done') return st === 'done' || st === 'تم';
+        return true;
+      });
+    }
+
+    function getSelectedFeedbackItems() {
+      const selected = state.feedback.filter((f) => state.selectedFeedbackIds.has(f.id));
+      return selected.length ? selected : getFilteredFeedbackList();
+    }
+
     $('feedbackFilters').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-fb-filter]');
       if (!btn) return;
@@ -2033,7 +2317,85 @@
       renderFeedbackTab();
     });
 
+    $('fbSelectAll').addEventListener('change', (e) => {
+      const visible = getFilteredFeedbackList();
+      if (e.target.checked) visible.forEach((f) => state.selectedFeedbackIds.add(f.id));
+      else visible.forEach((f) => state.selectedFeedbackIds.delete(f.id));
+      renderFeedbackTab();
+    });
+
+    $('feedbackList').addEventListener('change', (e) => {
+      const cb = e.target.closest('[data-select-fb]');
+      if (!cb) return;
+      if (cb.checked) state.selectedFeedbackIds.add(cb.dataset.selectFb);
+      else state.selectedFeedbackIds.delete(cb.dataset.selectFb);
+      renderFeedbackTab();
+    });
+
+    $('btnCopyFbSelected').addEventListener('click', async () => {
+      const items = getSelectedFeedbackItems();
+      if (!items.length) { toast('لا توجد رسائل للنسخ', true); return; }
+      const txt = items.map((f, i) =>
+        `${i + 1}. [${f.category || f.type || 'ملاحظة'}] (${f.displayName || f.userName || f.email || 'مستخدم'} • V${f.appVersion || '?'} • ${formatArDate(f.createdAt)}):\n${f.message || f.text || ''}`
+      ).join('\n\n');
+      try {
+        await navigator.clipboard.writeText(txt);
+        toast(`تم نسخ ${items.length} رسالة بنجاح ✓`);
+      } catch (_) {
+        const ta = document.createElement('textarea');
+        ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+        toast(`تم نسخ ${items.length} رسالة ✓`);
+      }
+    });
+
+    $('btnExportFbPdf').addEventListener('click', () => {
+      const items = getSelectedFeedbackItems();
+      if (!items.length) { toast('لا توجد رسائل للتصدير', true); return; }
+      const cardsHtml = items.map((f, i) => {
+        const fbImg = f.imageUrl || f.screenshotUrl || (f.imageBase64 ? (f.imageBase64.startsWith('data:') ? f.imageBase64 : `data:image/jpeg;base64,${f.imageBase64}`) : '') || (f.screenshotBase64 ? (f.screenshotBase64.startsWith('data:') ? f.screenshotBase64 : `data:image/jpeg;base64,${f.screenshotBase64}`) : '');
+        return `
+          <div style="border:1px solid #d1d5db; border-radius:12px; padding:14px 16px; margin-bottom:14px; page-break-inside:avoid;">
+            <div style="display:flex; justify-content:space-between; font-size:12px; color:#4b5563; margin-bottom:8px;">
+              <strong>#${i + 1} • ${esc(f.displayName || f.userName || 'مستخدم')} (${esc(f.email || 'بدون إيميل')})</strong>
+              <span dir="ltr">${esc(f.deviceModel || '')} • V${esc(f.appVersion || '')} • ${esc(formatArDate(f.createdAt))}</span>
+            </div>
+            <div style="font-size:15px; line-height:1.7; white-space:pre-wrap; color:#111827;">${esc(f.message || f.text || '')}</div>
+            ${fbImg ? `<div style="margin-top:10px;"><img src="${esc(fbImg)}" style="max-width:100%; max-height:380px; border-radius:8px; border:1px solid #e5e7eb;" /></div>` : ''}
+          </div>
+        `;
+      }).join('');
+      const win = window.open('', '_blank', 'width=900,height=700');
+      if (!win) { toast('اسمح بفتح النوافذ المنبثقة لحفظ الـ PDF', true); return; }
+      win.document.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>تقرير اقتراحات ومشاكل نظامي</title><style>body{font-family:Cairo,Tahoma,sans-serif;padding:24px;color:#111827;background:#fff;}h1{font-size:20px;margin-bottom:4px;color:#065f46;}p.meta{font-size:12px;color:#6b7280;margin-bottom:20px;}@media print{.no-print{display:none;}}</style></head><body><div class="no-print" style="margin-bottom:16px;padding:10px 14px;background:#ecfdf5;border:1px solid #10b981;border-radius:10px;font-size:13px;">اضغط <strong>Save as PDF</strong> من نافذة الطباعة لحفظ الملف بالصور وإرساله لـ Gemini. <button onclick="window.print()" style="margin-right:10px;padding:6px 12px;background:#059669;color:#fff;border:none;border-radius:8px;cursor:pointer;font-weight:bold;">طباعة / حفظ PDF</button></div><h1>تقرير اقتراحات ومشاكل تطبيق نظامي</h1><p class="meta">التاريخ: ${esc(new Date().toLocaleString('ar-EG'))} • عدد الرسائل: ${items.length}</p>${cardsHtml}</body></html>`);
+      win.document.close();
+      setTimeout(() => { try { win.focus(); win.print(); } catch (_) {} }, 350);
+    });
+
+    $('btnClearFbImages').addEventListener('click', () => {
+      const items = getSelectedFeedbackItems().filter((f) => f.imageUrl || f.screenshotUrl || f.imageBase64 || f.screenshotBase64);
+      if (!items.length) { toast('لا توجد صور مرفقة في الرسائل المحددة', true); return; }
+      askConfirm('حذف الصور المرفقة فقط', `سيتم حذف الصور المرفقة من (${items.length}) رسالة لتوفير مساحة Firebase، مع الإبقاء التام على نص الاقتراحات وحالتها. هل تريد المتابعة؟`, async () => {
+        for (const f of items) {
+          f.imageUrl = null; f.screenshotUrl = null; f.imageBase64 = null; f.screenshotBase64 = null;
+          if (!state.demo) {
+            await updateDoc(doc(db, 'feedback', f.id), {
+              imageUrl: null, screenshotUrl: null, imageBase64: null, screenshotBase64: null
+            }).catch(() => {});
+          }
+        }
+        renderFeedbackTab();
+        toast(`تم حذف الصور فقط من ${items.length} رسالة مع الإبقاء على النصوص ✓`);
+      });
+    });
+
     $('feedbackList').addEventListener('click', async (e) => {
+      const zoomFb = e.target.closest('[data-zoom-fb-img]');
+      if (zoomFb) {
+        $('previewModalTitle').textContent = 'الصورة المرفقة مع الرسالة';
+        $('previewModalBody').innerHTML = `<img src="${esc(zoomFb.dataset.zoomFbImg)}" style="width:100%; border-radius:14px;" />`;
+        openModal('previewModalBackdrop');
+        return;
+      }
       const setBtn = e.target.closest('[data-set-fb]');
       if (setBtn) {
         const [id, status] = setBtn.dataset.setFb.split('|');
