@@ -1517,15 +1517,48 @@
     }
 
     // 1. STATS TAB
+    function getDeduplicatedUsers() {
+      const seenEmail = new Map();
+      const seenDevice = new Map();
+      const unique = [];
+      const duplicateIds = [];
+
+      // state.users is already sorted newest lastSeenAt first
+      for (const u of state.users) {
+        const emailKey = (u.email || '').trim().toLowerCase();
+        const devKey = (u.deviceId || u.androidId || '').trim();
+
+        let primary = null;
+        if (emailKey && seenEmail.has(emailKey)) {
+          primary = seenEmail.get(emailKey);
+        } else if (devKey && seenDevice.has(devKey)) {
+          primary = seenDevice.get(devKey);
+        }
+
+        if (primary) {
+          primary._dupCount = (primary._dupCount || 1) + 1;
+          duplicateIds.push(u.id);
+          continue;
+        }
+
+        const copy = { ...u, _dupCount: 1 };
+        unique.push(copy);
+        if (emailKey) seenEmail.set(emailKey, copy);
+        if (devKey) seenDevice.set(devKey, copy);
+      }
+      return { unique, duplicateIds };
+    }
+
     function renderStats() {
       const now = Date.now();
       const dayMs = 86400000;
       const latestVer = getLatestVersion();
 
+      const { unique: activeUsers, duplicateIds } = getDeduplicatedUsers();
       let active24 = 0, active7d = 0, lifetimeCnt = 0, trialCnt = 0, noEmailCnt = 0, latestCnt = 0;
       const verMap = {};
 
-      state.users.forEach((u) => {
+      activeUsers.forEach((u) => {
         const last = toDate(u.lastSeenAt || u.lastSeen || u.updatedAt || u.firstSeenAt || u.createdAt)?.getTime() || 0;
         if (now - last <= dayMs) active24++;
         if (now - last <= 7 * dayMs) active7d++;
@@ -1539,17 +1572,17 @@
       });
 
       const totalPro = lifetimeCnt + trialCnt;
-      const freeCnt = Math.max(0, state.users.length - totalPro);
+      const freeCnt = Math.max(0, activeUsers.length - totalPro);
 
-      $('kpiTotal').textContent = state.users.length;
+      $('kpiTotal').textContent = activeUsers.length;
       $('kpiActive24').textContent = active24;
       $('kpiActive7d').textContent = active7d;
       $('kpiProFree').textContent = `${totalPro} / ${freeCnt}`;
-      $('badgeStats').textContent = state.users.length;
+      $('badgeStats').textContent = activeUsers.length;
 
       // Weekly 4 KPIs computation
       let newLast7d = 0, returning3d = 0;
-      state.users.forEach((u) => {
+      activeUsers.forEach((u) => {
         const first = toDate(u.firstSeenAt || u.createdAt)?.getTime() || 0;
         const last = toDate(u.lastSeenAt || u.lastSeen || u.updatedAt || u.firstSeenAt)?.getTime() || 0;
         if (first && (now - first <= 7 * dayMs)) newLast7d++;
@@ -1557,7 +1590,7 @@
       });
       const nizamy3Claims = state.trialClaims.filter((c) => String(c.code || c.promoCode || '').toUpperCase() === 'NIZAMY3').length;
       const trialTotal = Math.max(state.trialClaims.length, trialCnt);
-      const nonAdminLifetime = state.users.filter((u) => {
+      const nonAdminLifetime = activeUsers.filter((u) => {
         const email = (u.email || '').trim().toLowerCase();
         return !ADMIN_EMAILS.includes(email) && normalizeUserPro(u).isLifetime;
       }).length;
@@ -1574,7 +1607,7 @@
         .join('') || '<span class="small-muted">لا توجد بيانات إصدارات</span>';
 
       const filters = [
-        { key: 'all', label: `الكل (${state.users.length})` },
+        { key: 'all', label: `الكل (${activeUsers.length})` },
         { key: 'lifetime', label: `Pro مدى الحياة 👑 (${lifetimeCnt})` },
         { key: 'trial', label: `تجربة Pro ⏳ (${trialCnt})` },
         { key: 'today', label: `نشط اليوم ⚡ (${active24})` },
@@ -1582,12 +1615,40 @@
         { key: 'no_email', label: `بدون إيميل (${noEmailCnt})` }
       ];
 
+      const cleanupBtnHtml = duplicateIds.length > 0
+        ? `<button class="chip" id="btnCleanDupUsers" style="border-color:rgba(245,158,11,.55); color:#fcd34d; background:rgba(245,158,11,.12);">🧹 حذف المكررين تلقائياً (${duplicateIds.length})</button>`
+        : '';
       $('userFilters').innerHTML = filters.map((f) =>
         `<button class="chip ${state.userFilter === f.key ? 'active' : ''}" data-user-filter="${f.key}">${f.label}</button>`
-      ).join('');
+      ).join('') + cleanupBtnHtml;
+
+      const cleanBtn = $('btnCleanDupUsers');
+      if (cleanBtn) {
+        cleanBtn.addEventListener('click', () => {
+          askConfirm(
+            'تنظيف السجلات المكررة',
+            `تم اكتشاف ${duplicateIds.length} سجل مكرر (لنفس الإيميل أو نفس الجهاز). سيتم الإبقاء على أحدث سجل نشط لكل مستخدم وحذف النسخ القديمة المكررة فقط. هل تريد المتابعة؟`,
+            async () => {
+              if (state.demo) {
+                state.users = state.users.filter((x) => !duplicateIds.includes(x.id));
+                renderAll();
+                toast(`تم تنظيف ${duplicateIds.length} سجل مكرر (معاينة) ✓`);
+                return;
+              }
+              try {
+                await Promise.all(duplicateIds.map((id) => deleteDoc(doc(db, 'users', id))));
+                toast(`تم حذف ${duplicateIds.length} سجل مكرر بنجاح 🧹`);
+                await loadAllLiveData();
+              } catch (err) {
+                toast('تعذّر حذف بعض السجلات: ' + (err?.message || err), true);
+              }
+            }
+          );
+        });
+      }
 
       const q = ($('userSearch').value || '').trim().toLowerCase();
-      const filtered = state.users.filter((u) => {
+      const filtered = activeUsers.filter((u) => {
         const pro = normalizeUserPro(u);
         const last = toDate(u.lastSeenAt || u.lastSeen || u.updatedAt || u.firstSeenAt || u.createdAt)?.getTime() || 0;
         const v = u.appVersion || u.version || '';
