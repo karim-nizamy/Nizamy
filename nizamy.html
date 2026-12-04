@@ -1517,9 +1517,28 @@
     }
 
     // 1. STATS TAB
+    function normVer(v) {
+      return String(v || '').trim().replace(/^[vV]/, '');
+    }
+
+    function getUserUpdateStatus(u, latestVer) {
+      const cur = normVer(u.appVersion || u.version);
+      const lat = normVer(latestVer);
+      if (!cur || !lat) return { code: 'unknown', label: '', cls: '' };
+      if (cur !== lat) return { code: 'outdated', label: '⏳ لم يحدّث', cls: 'pill-danger' };
+      const prev = normVer(u.previousAppVersion);
+      const first = normVer(u.firstAppVersion);
+      if ((prev && prev !== cur) || (first && first !== cur)) {
+        const fromV = prev || first;
+        return { code: 'upgraded', label: `🔄 محدّث (V${fromV} ← V${cur})`, cls: 'pill-emerald' };
+      }
+      return { code: 'fresh', label: '✨ جديد على الأحدث', cls: 'pill-gold' };
+    }
+
     function getDeduplicatedUsers() {
       const seenEmail = new Map();
       const seenDevice = new Map();
+      const groupsByPrimaryId = new Map();
       const unique = [];
       const duplicateIds = [];
 
@@ -1538,15 +1557,24 @@
         if (primary) {
           primary._dupCount = (primary._dupCount || 1) + 1;
           duplicateIds.push(u.id);
+          const grp = groupsByPrimaryId.get(primary.id);
+          if (grp) grp.items.push(u);
           continue;
         }
 
         const copy = { ...u, _dupCount: 1 };
         unique.push(copy);
+        groupsByPrimaryId.set(u.id, {
+          key: emailKey || devKey || u.id,
+          label: u.email ? `📧 ${u.email}` : `📱 ${u.deviceModel || 'جهاز مكرر'}`,
+          items: [u]
+        });
         if (emailKey) seenEmail.set(emailKey, copy);
         if (devKey) seenDevice.set(devKey, copy);
       }
-      return { unique, duplicateIds };
+
+      const duplicateGroups = Array.from(groupsByPrimaryId.values()).filter((g) => g.items.length > 1);
+      return { unique, duplicateIds, duplicateGroups };
     }
 
     function renderStats() {
@@ -1554,8 +1582,9 @@
       const dayMs = 86400000;
       const latestVer = getLatestVersion();
 
-      const { unique: activeUsers, duplicateIds } = getDeduplicatedUsers();
+      const { unique: activeUsers, duplicateIds, duplicateGroups } = getDeduplicatedUsers();
       let active24 = 0, active7d = 0, lifetimeCnt = 0, trialCnt = 0, noEmailCnt = 0, latestCnt = 0;
+      let upgradedCnt = 0, freshCnt = 0, outdatedCnt = 0;
       const verMap = {};
 
       activeUsers.forEach((u) => {
@@ -1568,7 +1597,11 @@
         if (!u.email) noEmailCnt++;
         const v = u.appVersion || u.version || 'غير معروف';
         verMap[v] = (verMap[v] || 0) + 1;
-        if (latestVer && v === latestVer) latestCnt++;
+        if (latestVer && normVer(v) === normVer(latestVer)) latestCnt++;
+        const upSt = getUserUpdateStatus(u, latestVer);
+        if (upSt.code === 'upgraded') upgradedCnt++;
+        else if (upSt.code === 'fresh') freshCnt++;
+        else if (upSt.code === 'outdated') outdatedCnt++;
       });
 
       const totalPro = lifetimeCnt + trialCnt;
@@ -1612,32 +1645,126 @@
         { key: 'trial', label: `تجربة Pro ⏳ (${trialCnt})` },
         { key: 'today', label: `نشط اليوم ⚡ (${active24})` },
         { key: 'latest', label: `أحدث إصدار 🆕 (${latestCnt})` },
-        { key: 'no_email', label: `بدون إيميل (${noEmailCnt})` }
+        { key: 'upgraded', label: `🔄 حدّثوا بأنفسهم (${upgradedCnt})` },
+        { key: 'fresh', label: `✨ جداد على الأحدث (${freshCnt})` },
+        { key: 'outdated', label: `⏳ لم يحدّثوا (${outdatedCnt})` },
+        { key: 'no_email', label: `بدون إيميل (${noEmailCnt})` },
+        { key: 'duplicates', label: `👥 المكررين (${duplicateGroups.length})` }
       ];
 
-      const cleanupBtnHtml = duplicateIds.length > 0
-        ? `<button class="chip" id="btnCleanDupUsers" style="border-color:rgba(245,158,11,.55); color:#fcd34d; background:rgba(245,158,11,.12);">🧹 حذف المكررين تلقائياً (${duplicateIds.length})</button>`
-        : '';
       $('userFilters').innerHTML = filters.map((f) =>
-        `<button class="chip ${state.userFilter === f.key ? 'active' : ''}" data-user-filter="${f.key}">${f.label}</button>`
-      ).join('') + cleanupBtnHtml;
+        `<button class="chip ${state.userFilter === f.key ? 'active' : ''}" data-user-filter="${f.key}" ${f.key === 'duplicates' && duplicateGroups.length ? 'style="border-color:rgba(245,158,11,.55); color:#fcd34d;"' : ''}>${f.label}</button>`
+      ).join('');
 
-      const cleanBtn = $('btnCleanDupUsers');
-      if (cleanBtn) {
-        cleanBtn.addEventListener('click', () => {
+      // Special interactive safe view for DUPLICATES filter
+      if (state.userFilter === 'duplicates') {
+        if (!duplicateGroups.length) {
+          $('usersList').innerHTML = '<div class="empty-state" style="grid-column:1/-1;">ممتاز! لا توجد أي حسابات مكررة حالياً ✅</div>';
+          return;
+        }
+        const toolbarHtml = `
+          <div class="card" style="grid-column:1/-1; margin-bottom:4px; border-color:rgba(245,158,11,.35); background:rgba(245,158,11,.06);">
+            <div class="row" style="justify-content:space-between; flex-wrap:wrap; gap:10px;">
+              <div>
+                <div style="font-weight:800; color:#fcd34d;">👥 إدارة الحسابات المكررة بأمان (${duplicateGroups.length} مجموعات • ${duplicateIds.length} نسخة قديمة)</div>
+                <div class="small-muted">نظام الحماية مفعّل: مستحيل تحذف كل نسخ نفس المستخدم بالغلط — آخر نسخة بتتقفل تلقائياً.</div>
+              </div>
+              <div class="row" style="gap:8px; flex-wrap:wrap;">
+                <button type="button" class="btn btn-outline btn-sm" id="btnAutoSelectOldDups">✨ تحديد النسخ القديمة تلقائياً</button>
+                <button type="button" class="btn btn-danger btn-sm" id="btnDeleteSelectedDups" disabled>🗑️ تأكيد حذف المحدد (0)</button>
+                <button type="button" class="btn btn-gold btn-sm" id="btnAutoCleanAllDups">🧹 تنقية تلقائية فورية (${duplicateIds.length})</button>
+              </div>
+            </div>
+          </div>
+        `;
+
+        const groupsHtml = duplicateGroups.map((grp, gIdx) => {
+          const rows = grp.items.map((u, iIdx) => {
+            const isNewest = iIdx === 0;
+            const ver = u.appVersion ? (String(u.appVersion).startsWith('V') ? u.appVersion : 'V' + u.appVersion) : (u.version || '—');
+            const dev = u.deviceModel || u.device || 'جهاز غير محدد';
+            const pro = normalizeUserPro(u);
+            return `
+              <label class="switch-row" style="margin:6px 0; padding:10px 12px; cursor:pointer; border-color:${isNewest ? 'rgba(16,185,129,.35)' : 'rgba(245,158,11,.28)'};">
+                <div class="row" style="gap:10px; align-items:flex-start;">
+                  <input type="checkbox" class="dup-chk" data-dup-id="${esc(u.id)}" data-dup-group="${gIdx}" data-dup-old="${isNewest ? '0' : '1'}" style="width:18px; height:18px; margin-top:3px; accent-color:#ef4444;" />
+                  <div>
+                    <div class="row" style="gap:6px; flex-wrap:wrap;">
+                      <strong>${esc(u.displayName || u.name || 'بدون اسم')}</strong>
+                      ${isNewest ? '<span class="pill pill-emerald">✅ الأحدث (يُحتفظ به)</span>' : '<span class="pill pill-gold">🕒 أقدم (مرشح للحذف)</span>'}
+                      <span class="pill ltr">${esc(ver)}</span>
+                      ${pro.isLifetime ? '<span class="pill pill-gold">👑 Pro</span>' : ''}
+                    </div>
+                    <div class="small-muted" style="margin-top:4px;">آخر ظهور: ${esc(formatArDate(u.lastSeenAt || u.lastSeen || u.updatedAt || u.firstSeenAt))} • ${esc(dev)} • <span class="ltr">${esc(u.id.slice(0,10))}…</span></div>
+                  </div>
+                </div>
+              </label>
+            `;
+          }).join('');
+          return `
+            <div class="item-card" style="grid-column:1/-1; border-color:rgba(245,158,11,.28);">
+              <div class="item-head" style="margin-bottom:6px;">
+                <div class="item-name">${esc(grp.label)} <span class="pill pill-gold">${grp.items.length} نسخ</span></div>
+              </div>
+              ${rows}
+            </div>
+          `;
+        }).join('');
+
+        $('usersList').innerHTML = toolbarHtml + groupsHtml;
+
+        const syncDupGuards = () => {
+          duplicateGroups.forEach((_, gIdx) => {
+            const chks = Array.from(document.querySelectorAll(`.dup-chk[data-dup-group="${gIdx}"]`));
+            const checkedCnt = chks.filter((c) => c.checked).length;
+            const maxAllowed = chks.length - 1;
+            chks.forEach((c) => {
+              if (!c.checked && checkedCnt >= maxAllowed) {
+                c.disabled = true;
+                c.parentElement.parentElement.style.opacity = '0.65';
+                c.title = 'محمي — لا يمكن حذف كل نسخ نفس المستخدم';
+              } else {
+                c.disabled = false;
+                c.parentElement.parentElement.style.opacity = '1';
+                c.title = '';
+              }
+            });
+          });
+          const totalChecked = document.querySelectorAll('.dup-chk:checked').length;
+          const delBtn = $('btnDeleteSelectedDups');
+          if (delBtn) {
+            delBtn.disabled = totalChecked === 0;
+            delBtn.textContent = `🗑️ تأكيد حذف المحدد (${totalChecked})`;
+          }
+        };
+
+        document.querySelectorAll('.dup-chk').forEach((c) => c.addEventListener('change', syncDupGuards));
+
+        $('btnAutoSelectOldDups')?.addEventListener('click', () => {
+          document.querySelectorAll('.dup-chk').forEach((c) => {
+            c.disabled = false;
+            c.checked = c.dataset.dupOld === '1';
+          });
+          syncDupGuards();
+          toast('تم تحديد النسخ القديمة فقط — راجعها ثم اضغط «تأكيد حذف المحدد» ✓');
+        });
+
+        $('btnDeleteSelectedDups')?.addEventListener('click', () => {
+          const ids = Array.from(document.querySelectorAll('.dup-chk:checked')).map((c) => c.dataset.dupId);
+          if (!ids.length) return;
           askConfirm(
-            'تنظيف السجلات المكررة',
-            `تم اكتشاف ${duplicateIds.length} سجل مكرر (لنفس الإيميل أو نفس الجهاز). سيتم الإبقاء على أحدث سجل نشط لكل مستخدم وحذف النسخ القديمة المكررة فقط. هل تريد المتابعة؟`,
+            'تأكيد حذف النسخ المحددة',
+            `سيتم حذف ${ids.length} سجل مكرر محدد نهائياً مع الإبقاء على النسخة الأحدث لكل مستخدم (اشتراك Pro المحفوظ بالإيميل لن يتأثر). هل تريد المتابعة؟`,
             async () => {
               if (state.demo) {
-                state.users = state.users.filter((x) => !duplicateIds.includes(x.id));
+                state.users = state.users.filter((x) => !ids.includes(x.id));
                 renderAll();
-                toast(`تم تنظيف ${duplicateIds.length} سجل مكرر (معاينة) ✓`);
+                toast(`تم حذف ${ids.length} سجل مكرر (معاينة) ✓`);
                 return;
               }
               try {
-                await Promise.all(duplicateIds.map((id) => deleteDoc(doc(db, 'users', id))));
-                toast(`تم حذف ${duplicateIds.length} سجل مكرر بنجاح 🧹`);
+                await Promise.all(ids.map((id) => deleteDoc(doc(db, 'users', id))));
+                toast(`تم حذف ${ids.length} سجل مكرر بأمان ✓`);
                 await loadAllLiveData();
               } catch (err) {
                 toast('تعذّر حذف بعض السجلات: ' + (err?.message || err), true);
@@ -1645,6 +1772,29 @@
             }
           );
         });
+
+        $('btnAutoCleanAllDups')?.addEventListener('click', () => {
+          askConfirm(
+            'تنقية تلقائية فورية',
+            `سيتم الإبقاء على أحدث سجل نشط لكل مستخدم وحذف ${duplicateIds.length} نسخة قديمة مكررة فقط (اشتراك Pro المحفوظ بالإيميل لن يتأثر). هل تريد المتابعة؟`,
+            async () => {
+              if (state.demo) {
+                state.users = state.users.filter((x) => !duplicateIds.includes(x.id));
+                renderAll();
+                toast(`تمت التنقية التلقائية (${duplicateIds.length} سجل) ✓`);
+                return;
+              }
+              try {
+                await Promise.all(duplicateIds.map((id) => deleteDoc(doc(db, 'users', id))));
+                toast(`تمت التنقية التلقائية وحذف ${duplicateIds.length} نسخة قديمة 🧹`);
+                await loadAllLiveData();
+              } catch (err) {
+                toast('تعذّر الحذف: ' + (err?.message || err), true);
+              }
+            }
+          );
+        });
+        return;
       }
 
       const q = ($('userSearch').value || '').trim().toLowerCase();
@@ -1652,10 +1802,14 @@
         const pro = normalizeUserPro(u);
         const last = toDate(u.lastSeenAt || u.lastSeen || u.updatedAt || u.firstSeenAt || u.createdAt)?.getTime() || 0;
         const v = u.appVersion || u.version || '';
+        const upSt = getUserUpdateStatus(u, latestVer);
         if (state.userFilter === 'lifetime' && !pro.isLifetime) return false;
         if (state.userFilter === 'trial' && !pro.isTrial) return false;
         if (state.userFilter === 'today' && now - last > dayMs) return false;
-        if (state.userFilter === 'latest' && (!latestVer || v !== latestVer)) return false;
+        if (state.userFilter === 'latest' && (!latestVer || normVer(v) !== normVer(latestVer))) return false;
+        if (state.userFilter === 'upgraded' && upSt.code !== 'upgraded') return false;
+        if (state.userFilter === 'fresh' && upSt.code !== 'fresh') return false;
+        if (state.userFilter === 'outdated' && upSt.code !== 'outdated') return false;
         if (state.userFilter === 'no_email' && u.email) return false;
         if (q) {
           const hay = `${u.name || ''} ${u.displayName || ''} ${u.email || ''} ${u.deviceModel || ''} ${v}`.toLowerCase();
@@ -1678,6 +1832,8 @@
             : '<span class="pill">مجاني</span>';
         const name = u.displayName || u.name || 'بدون اسم';
         const ver = u.appVersion ? (String(u.appVersion).startsWith('V') ? u.appVersion : 'V' + u.appVersion) : (u.version || '—');
+        const upSt = getUserUpdateStatus(u, latestVer);
+        const upPill = upSt.label ? `<span class="pill ${upSt.cls}">${esc(upSt.label)}</span>` : '';
         const devBase = u.deviceModel || u.device || 'جهاز غير محدد';
         const dev = u.androidVersion ? `${devBase} (Android ${u.androidVersion})` : devBase;
         return `
@@ -1692,6 +1848,7 @@
             <div class="meta-pills">
               ${badge}
               <span class="pill pill-emerald ltr">${esc(ver)}</span>
+              ${upPill}
               <span class="pill ltr">${esc(dev)}</span>
             </div>
             <div class="small-muted">آخر ظهور: ${esc(formatArDate(u.lastSeenAt || u.lastSeen || u.updatedAt || u.firstSeenAt))}</div>
@@ -1804,14 +1961,39 @@
       $('payWallet').value = cfg.walletNumber || cfg.phone || '';
       $('payMethodDesc').value = cfg.methodDescription || cfg.description || '';
 
+      const now = Date.now();
+      const sevenDaysMs = 7 * 86400000;
       const normStatus = (p) => (p.status === 'approved' ? 'approved' : p.status === 'rejected' ? 'rejected' : 'pending');
-      const allPending = state.payments.filter((p) => normStatus(p) === 'pending').length;
-      $('badgePayments').textContent = allPending || state.payments.length;
 
-      // Build dynamic offer / discount code filter options from live requests + configured offers/codes
+      // Auto-purge expired deleted payment requests (> 7 days) to keep Firestore light
+      const expiredTrash = state.payments.filter((p) => {
+        if (!p.deletedAt) return false;
+        const d = toDate(p.deletedAt);
+        return d && (now - d.getTime() > sevenDaysMs);
+      });
+      if (expiredTrash.length && !state.demo && !state._purgedTrashOnce) {
+        state._purgedTrashOnce = true;
+        Promise.all(expiredTrash.map((p) => deleteDoc(doc(db, 'payment_requests', p.id)).catch(() => {})))
+          .then(() => {
+            const expIds = new Set(expiredTrash.map((p) => p.id));
+            state.payments = state.payments.filter((p) => !expIds.has(p.id));
+          });
+      }
+
+      const activePayments = state.payments.filter((p) => !p.deletedAt);
+      const trashPayments = state.payments.filter((p) => {
+        if (!p.deletedAt) return false;
+        const d = toDate(p.deletedAt);
+        return !d || (now - d.getTime() <= sevenDaysMs);
+      });
+
+      const allPending = activePayments.filter((p) => normStatus(p) === 'pending').length;
+      $('badgePayments').textContent = allPending || activePayments.length;
+
+      // Build dynamic offer / discount code filter options from active requests + configured offers/codes
       const offerMap = new Map();
-      offerMap.set('all', { label: 'كل العروض والأسعار', count: state.payments.length });
-      const regCount = state.payments.filter((p) => getPaymentOfferKey(p) === 'regular').length;
+      offerMap.set('all', { label: 'كل العروض والأسعار', count: activePayments.length });
+      const regCount = activePayments.filter((p) => getPaymentOfferKey(p) === 'regular').length;
       offerMap.set('regular', { label: 'السعر العادي (بدون خصم)', count: regCount });
 
       if (state.offer && state.offer.title) {
@@ -1823,7 +2005,7 @@
         const k = 'code:' + String(d.code).trim().toUpperCase();
         if (!offerMap.has(k)) offerMap.set(k, { label: `🏷️ كود ${String(d.code).trim().toUpperCase()}`, count: 0 });
       });
-      state.payments.forEach((p) => {
+      activePayments.forEach((p) => {
         const k = getPaymentOfferKey(p);
         if (k === 'regular') return;
         if (!offerMap.has(k)) {
@@ -1836,7 +2018,7 @@
       if (!offerMap.has(state.paymentOfferFilter)) state.paymentOfferFilter = 'all';
 
       // Filter by offer first for accurate accounting numbers
-      const byOffer = state.payments.filter((p) => state.paymentOfferFilter === 'all' || getPaymentOfferKey(p) === state.paymentOfferFilter);
+      const byOffer = activePayments.filter((p) => state.paymentOfferFilter === 'all' || getPaymentOfferKey(p) === state.paymentOfferFilter);
       const approvedList = byOffer.filter((p) => normStatus(p) === 'approved');
       const pendingList = byOffer.filter((p) => normStatus(p) === 'pending');
       const rejectedList = byOffer.filter((p) => normStatus(p) === 'rejected');
@@ -1852,35 +2034,45 @@
         { k: 'all', l: `الكل (${byOffer.length})` },
         { k: 'pending', l: `⏳ واردة قيد المراجعة (${pendingList.length})` },
         { k: 'approved', l: `✅ تم التفعيل (${approvedList.length})` },
-        { k: 'rejected', l: `❌ مرفوضة (${rejectedList.length})` }
+        { k: 'rejected', l: `❌ مرفوضة (${rejectedList.length})` },
+        { k: 'trash', l: `🗑️ سجل المحذوفات - آخر 7 أيام (${trashPayments.length})` }
       ];
       $('paymentStatusFilters').innerHTML = statusTabs.map((t) =>
-        `<button class="chip ${state.paymentStatusFilter === t.k ? 'active' : ''}" data-pay-status="${t.k}">${t.l}</button>`
+        `<button class="chip ${state.paymentStatusFilter === t.k ? 'active' : ''}" data-pay-status="${t.k}" ${t.k === 'trash' && trashPayments.length ? 'style="border-color:rgba(245,158,11,.5); color:#fcd34d;"' : ''}>${t.l}</button>`
       ).join('');
 
       $('paymentOfferFilters').innerHTML = Array.from(offerMap.entries()).map(([k, info]) =>
         `<button class="chip ${state.paymentOfferFilter === k ? 'active' : ''}" data-pay-offer="${esc(k)}">${esc(info.label)} (${info.count})</button>`
       ).join('');
 
-      const filtered = byOffer.filter((p) => state.paymentStatusFilter === 'all' || normStatus(p) === state.paymentStatusFilter);
-      $('paymentsListCount').textContent = `${filtered.length} من ${state.payments.length}`;
+      const isTrash = state.paymentStatusFilter === 'trash';
+      const filtered = isTrash
+        ? trashPayments
+        : byOffer.filter((p) => state.paymentStatusFilter === 'all' || normStatus(p) === state.paymentStatusFilter);
+      $('paymentsListCount').textContent = isTrash
+        ? `${filtered.length} في سلة المحذوفات (تُحذف تلقائياً بعد 7 أيام)`
+        : `${filtered.length} من ${activePayments.length}`;
 
       if (!filtered.length) {
-        $('paymentsList').innerHTML = '<div class="empty-state" style="grid-column:1/-1;">لا توجد طلبات تفعيل مطابقة لهذا الفلتر.</div>';
+        $('paymentsList').innerHTML = `<div class="empty-state" style="grid-column:1/-1;">${isTrash ? 'سجل محذوفات التحويلات (آخر 7 أيام) فارغ حالياً.' : 'لا توجد طلبات تفعيل مطابقة لهذا الفلتر.'}</div>`;
         return;
       }
 
       $('paymentsList').innerHTML = filtered.map((p) => {
         const status = normStatus(p);
-        const statusPill = status === 'approved'
-          ? '<span class="pill pill-emerald">✅ تم التفعيل</span>'
-          : status === 'rejected'
-            ? '<span class="pill pill-danger">❌ مرفوض</span>'
-            : '<span class="pill pill-gold">⏳ قيد المراجعة</span>';
+        const statusPill = isTrash
+          ? '<span class="pill pill-gold">🗑️ محذوف مؤقتاً</span>'
+          : status === 'approved'
+            ? '<span class="pill pill-emerald">✅ تم التفعيل</span>'
+            : status === 'rejected'
+              ? '<span class="pill pill-danger">❌ مرفوض</span>'
+              : '<span class="pill pill-gold">⏳ قيد المراجعة</span>';
         const imgSrc = p.screenshotUrl || p.receiptUrl || p.proofUrl || (p.screenshotBase64 ? `data:image/jpeg;base64,${p.screenshotBase64}` : '');
         const amt = Number(p.amountEgp ?? p.amount ?? 0);
+        const delDate = toDate(p.deletedAt);
+        const daysLeft = delDate ? Math.max(1, Math.ceil((sevenDaysMs - (now - delDate.getTime())) / 86400000)) : 7;
         return `
-          <div class="item-card ${status === 'pending' ? 'pro-card' : ''}">
+          <div class="item-card ${!isTrash && status === 'pending' ? 'pro-card' : ''}">
             <div class="item-head">
               <div>
                 <div class="item-name ltr" style="font-size:15px;">${esc(p.email || 'بدون إيميل')}</div>
@@ -1888,10 +2080,11 @@
               </div>
               <div class="row" style="gap:6px;">
                 ${statusPill}
-                <button class="btn btn-danger btn-sm" data-del-payment="${esc(p.id)}" title="حذف الطلب من النظام">🗑️</button>
+                ${!isTrash ? `<button class="btn btn-danger btn-sm" data-del-payment="${esc(p.id)}" title="نقل إلى سجل المحذوفات (7 أيام)">🗑️</button>` : ''}
               </div>
             </div>
             <div class="meta-pills">
+              ${isTrash ? `<span class="pill pill-danger">⏳ يُحذف نهائياً بعد ${daysLeft} يوم</span>` : ''}
               ${(p.originalAmountEgp && amt && amt < p.originalAmountEgp) ? `<span class="pill pill-emerald">بعد الخصم: ${esc(amt)} ج.م (بدل ${esc(p.originalAmountEgp)} ج.م)</span>` : ''}
               ${(p.appliedOfferTitle || p.offerTitle) ? `<span class="pill pill-gold">عرض: ${esc(p.appliedOfferTitle || p.offerTitle)}</span>` : ''}
               ${p.discountCode ? `<span class="pill pill-emerald">كود: ${esc(p.discountCode)}</span>` : ''}
@@ -1899,12 +2092,17 @@
             </div>
             ${(p.senderNote || p.note) ? `<div class="small-muted">ملاحظة المستخدم: ${esc(p.senderNote || p.note)}</div>` : ''}
             ${imgSrc ? `<img class="proof-thumb" src="${esc(imgSrc)}" alt="إثبات التحويل" data-zoom-img="${esc(imgSrc)}" />` : ''}
-            ${status !== 'approved' ? `
+            ${isTrash ? `
+              <div class="row" style="margin-top:6px;">
+                <button class="btn btn-emerald btn-sm grow" data-restore-payment="${esc(p.id)}">♻️ استعادة الطلب</button>
+                <button class="btn btn-danger btn-sm" data-perm-del-payment="${esc(p.id)}">❌ حذف نهائي الآن</button>
+              </div>
+            ` : (status !== 'approved' ? `
               <div class="row" style="margin-top:4px;">
                 <button class="btn btn-emerald btn-sm grow" data-approve-payment="${esc(p.id)}">✅ قبول وتفعيل Pro</button>
                 <button class="btn btn-danger btn-sm" data-reject-payment="${esc(p.id)}">❌ رفض</button>
               </div>
-            ` : ''}
+            ` : '')}
           </div>
         `;
       }).join('');
@@ -2496,14 +2694,45 @@
       if (delPay) {
         const p = state.payments.find((x) => x.id === delPay.dataset.delPayment);
         if (!p) return;
-        askConfirm('حذف طلب التفعيل', `هل تريد حذف طلب التفعيل الخاص بـ (${p.email || p.displayName || p.id}) نهائياً من النظام؟`, async () => {
+        askConfirm('نقل إلى سجل المحذوفات (7 أيام)', `سيتم نقل طلب التفعيل الخاص بـ (${p.email || p.displayName || p.id}) وصورة الإيصال إلى «سجل المحذوفات» لمدة 7 أيام كإثبات احتياطي ثم يُحذف تلقائياً.`, async () => {
+          const iso = new Date().toISOString();
+          p.deletedAt = iso;
+          renderPaymentsTab();
+          if (!state.demo) {
+            await updateDoc(doc(db, 'payment_requests', p.id), { deletedAt: iso });
+            toast('تم النقل إلى سجل المحذوفات لمدة 7 أيام 🗑️');
+          } else {
+            toast('تم النقل لسجل المحذوفات (معاينة)');
+          }
+        });
+        return;
+      }
+      const restorePay = e.target.closest('[data-restore-payment]');
+      if (restorePay) {
+        const p = state.payments.find((x) => x.id === restorePay.dataset.restorePayment);
+        if (!p) return;
+        p.deletedAt = null;
+        renderPaymentsTab();
+        if (!state.demo) {
+          await updateDoc(doc(db, 'payment_requests', p.id), { deletedAt: null });
+          toast('تمت استعادة طلب التحويل وصورة الإيصال بنجاح ♻️');
+        } else {
+          toast('تمت الاستعادة (معاينة)');
+        }
+        return;
+      }
+      const permDelPay = e.target.closest('[data-perm-del-payment]');
+      if (permDelPay) {
+        const p = state.payments.find((x) => x.id === permDelPay.dataset.permDelPayment);
+        if (!p) return;
+        askConfirm('حذف نهائي فوراً', `هل تريد حذف طلب (${p.email || p.displayName || p.id}) وصورة الإيصال نهائياً من قاعدة البيانات؟ لا يمكن التراجع.`, async () => {
           state.payments = state.payments.filter((x) => x.id !== p.id);
           renderPaymentsTab();
           if (!state.demo) {
             await deleteDoc(doc(db, 'payment_requests', p.id));
-            toast('تم حذف طلب التفعيل من النظام ✓');
+            toast('تم الحذف النهائي ✓');
           } else {
-            toast('تم الحذف (معاينة)');
+            toast('تم الحذف النهائي (معاينة)');
           }
         });
       }
