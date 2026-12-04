@@ -694,9 +694,10 @@
 
       <nav class="tabs-bar" id="tabsBar">
         <button class="tab-btn active" data-tab="stats">📊 الإحصائيات <span class="tab-badge" id="badgeStats">0</span></button>
-        <button class="tab-btn" data-tab="pro">👑 إدارة Pro <span class="tab-badge" id="badgePro">0</span></button>
-        <button class="tab-btn" data-tab="payments">💳 طلبات التفعيل <span class="tab-badge" id="badgePayments">0</span></button>
-        <button class="tab-btn" data-tab="announcements">📢 الإعلانات</button>
+        <button class="tab-btn" data-tab="pro">👑 الاشتراكات <span class="tab-badge" id="badgePro">0</span></button>
+        <button class="tab-btn" data-tab="offers">🎁 العروض والأكواد</button>
+        <button class="tab-btn" data-tab="payments">💳 الدفع والحسابات <span class="tab-badge" id="badgePayments">0</span></button>
+        <button class="tab-btn" data-tab="announcements">📢 الإعلانات والرسائل</button>
         <button class="tab-btn" data-tab="feedback">💬 الاقتراحات والمشاكل <span class="tab-badge" id="badgeFeedback">0</span></button>
       </nav>
     </header>
@@ -770,40 +771,115 @@
         <div id="usersList" class="list-grid"></div>
       </section>
 
-      <!-- TAB 2: PRO MANAGEMENT -->
+      <!-- TAB 2: SUBSCRIPTIONS (PRO ACCOUNTS ONLY) -->
       <section id="tab-pro" class="tab-panel">
-        <div class="grid-2">
-          <!-- Direct Pro Grant -->
-          <div class="card card-gold">
-            <div class="card-title gold">👑 تفعيل أو تعديل اشتراك Pro لأي إيميل</div>
-            <div class="field">
-              <label>البريد الإلكتروني (حتى لو لسه ما فتحش التطبيق)</label>
-              <input id="grantEmail" class="input ltr" type="email" placeholder="example@gmail.com" />
-            </div>
-            <div class="field">
-              <label>ملاحظة اختيارية</label>
-              <input id="grantNote" class="input" type="text" placeholder="مثال: تفعيل فوري من لوحة اللابتوب" />
-            </div>
-            <div style="display:flex; flex-direction:column; gap:10px;">
-              <button id="btnGrantLifetime" class="btn btn-gold btn-full">🏅 تفعيل Pro مدى الحياة</button>
-              <div class="row">
-                <button id="btnGrantTrial7" class="btn btn-outline grow">⏱️ تجربة 7 أيام</button>
-                <button id="btnRevokePro" class="btn btn-danger grow">🚫 إلغاء Pro</button>
-              </div>
+        <div class="card card-gold" style="max-width:680px; margin:0 auto 18px;">
+          <div class="card-title gold">👑 تفعيل أو إلغاء اشتراك Pro لأي إيميل</div>
+          <p class="small-muted" style="margin-bottom:14px;">اكتب إيميل أي شخص لتفعيل Pro مدى الحياة أو تجربة 7 أيام فوراً — حتى لو لسه ما فتحش التطبيق.</p>
+          <div class="field">
+            <label>البريد الإلكتروني</label>
+            <input id="grantEmail" class="input ltr" type="email" placeholder="example@gmail.com" />
+          </div>
+          <div class="field">
+            <label>ملاحظة اختيارية (تظهر لك فقط)</label>
+            <input id="grantNote" class="input" type="text" placeholder="مثال: تفعيل فوري من لوحة اللابتوب" />
+          </div>
+          <div style="display:flex; flex-direction:column; gap:10px;">
+            <button id="btnGrantLifetime" class="btn btn-gold btn-full">🏅 تفعيل Pro مدى الحياة</button>
+            <div class="row">
+              <button id="btnGrantTrial7" class="btn btn-outline grow">⏱️ تجربة 7 أيام</button>
+              <button id="btnRevokePro" class="btn btn-danger grow">🚫 إلغاء Pro</button>
             </div>
           </div>
+        </div>
 
-          <!-- Promo Codes -->
+        <div class="card">
+          <div class="card-title">👑 الحسابات المفعّلة حالياً <span class="pill pill-gold" id="grantsCount">0</span></div>
+          <div id="grantsList" class="list-grid"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: OFFERS & CODES -->
+      <section id="tab-offers" class="tab-panel">
+        <div class="card card-gold">
+          <div class="card-title gold">
+            <span>🔥 العرض الموسمي المباشر (يظهر تلقائياً في شاشة Pro بعدّاد تنازلي)</span>
+            <span class="pill pill-emerald" id="offerDiscountPill">خصم 0%</span>
+          </div>
+          <div class="switch-row">
+            <div>
+              <div style="font-weight:700;">تشغيل العرض الآن</div>
+              <div class="small-muted">يعرض السعر المخفّض للجميع بدون الحاجة لكتابة كود، ويعود للسعر الأصلي تلقائياً عند انتهاء الوقت</div>
+            </div>
+            <label class="switch"><input id="offerActive" type="checkbox" /><span class="slider"></span></label>
+          </div>
+          <div class="grid-2">
+            <div>
+              <div class="field">
+                <label>اسم المناسبة أو العرض</label>
+                <input id="offerTitle" class="input" placeholder="مثال: عرض الإطلاق" />
+              </div>
+              <div class="row">
+                <div class="field grow">
+                  <label>السعر الأصلي (ج.م)</label>
+                  <input id="offerOrigPrice" class="input ltr" type="number" value="250" />
+                </div>
+                <div class="field grow">
+                  <label>سعر العرض (ج.م)</label>
+                  <input id="offerSalePrice" class="input ltr" type="number" value="100" />
+                </div>
+              </div>
+              <div class="field">
+                <label>موعد انتهاء العرض</label>
+                <input id="offerEndAt" class="input ltr" type="datetime-local" />
+                <div class="chips" style="margin-top:8px; margin-bottom:0;">
+                  <button type="button" class="chip" data-offer-hours="24">+24 ساعة</button>
+                  <button type="button" class="chip" data-offer-hours="72">+3 أيام</button>
+                  <button type="button" class="chip" data-offer-hours="168">+7 أيام</button>
+                  <button type="button" class="chip" data-offer-hours="0">بدون وقت</button>
+                </div>
+              </div>
+            </div>
+            <div>
+              <div class="row">
+                <div class="field grow">
+                  <label>رقم تعريف العرض (اضغط «جديد» فقط لو عايز تبعت إشعار من تاني)</label>
+                  <input id="offerId" class="input ltr" placeholder="offer_..." />
+                </div>
+                <button id="btnGenOfferId" class="btn btn-outline btn-sm" style="margin-top:10px;">🔄 رقم جديد</button>
+              </div>
+              <div class="switch-row">
+                <div>
+                  <div style="font-weight:700;">إرسال إشعار للمستخدمين المجانيين فقط</div>
+                  <div class="small-muted">لو مقفول: العرض يظهر في شاشة Pro بدون أي إشعار خارجي</div>
+                </div>
+                <label class="switch"><input id="offerNotify" type="checkbox" /><span class="slider"></span></label>
+              </div>
+              <div class="field">
+                <label>عدد مرات إظهار الإشعار لكل مستخدم</label>
+                <select id="offerMaxNotif" class="select">
+                  <option value="1">مرة واحدة</option>
+                  <option value="2">مرتين</option>
+                  <option value="3">3 مرات</option>
+                </select>
+              </div>
+              <button id="btnSaveOffer" class="btn btn-gold btn-full" style="margin-top:6px;">🔥 حفظ ونشر العرض الآن</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <!-- Free Trial Promo Codes -->
           <div class="card">
-            <div class="card-title emerald">🎁 أكواد التفعيل الترويجية <span class="pill pill-emerald" id="promoCount">0</span></div>
-            <p class="small-muted" style="margin-bottom:12px;">تحكم في كود الترحيب NIZAMY3 أو أنشئ أكواد ترويجية جديدة بعدد أيام مخصص.</p>
+            <div class="card-title emerald">🎁 أكواد التجربة المجانية (تعطي أيام مجانية) <span class="pill pill-emerald" id="promoCount">0</span></div>
+            <p class="small-muted" style="margin-bottom:12px;">مثل كود الترحيب <strong>NIZAMY3</strong> — المستخدم يكتبه ليجرب مميزات Pro مجاناً لعدد محدد من الأيام بدون دفع.</p>
             <div class="row">
               <div class="field grow">
-                <label>الكود</label>
+                <label>اسم الكود</label>
                 <input id="promoCodeInput" class="input ltr" placeholder="NIZAMY3" />
               </div>
               <div class="field" style="width:110px;">
-                <label>الأيام</label>
+                <label>عدد الأيام</label>
                 <input id="promoDaysInput" class="input ltr" type="number" min="1" value="3" />
               </div>
             </div>
@@ -811,83 +887,21 @@
               <label>ملاحظة (اختياري)</label>
               <input id="promoNoteInput" class="input" placeholder="مثال: كود الترحيب" />
             </div>
-            <button id="btnAddPromo" class="btn btn-emerald btn-full">➕ إضافة وحفظ الكود</button>
+            <button id="btnAddPromo" class="btn btn-emerald btn-full">➕ إضافة كود تجربة مجانية</button>
             <div id="promoList" style="margin-top:14px; display:flex; flex-direction:column; gap:8px;"></div>
           </div>
-        </div>
 
-        <!-- Offers & Discount Codes -->
-        <div class="grid-2">
-          <div class="card card-gold">
-            <div class="card-title gold">
-              <span>🔥 إدارة العروض والمناسبات (app_config/offer)</span>
-              <span class="pill pill-emerald" id="offerDiscountPill">خصم 0%</span>
-            </div>
-            <div class="switch-row">
-              <div>
-                <div style="font-weight:700;">تفعيل العرض الموسمي المباشر</div>
-                <div class="small-muted">العرض يظهر في شاشة Pro بالعدّاد التنازلي</div>
-              </div>
-              <label class="switch"><input id="offerActive" type="checkbox" /><span class="slider"></span></label>
-            </div>
-            <div class="field">
-              <label>اسم المناسبة / العرض</label>
-              <input id="offerTitle" class="input" placeholder="عرض إطلاق V5.0.2" />
-            </div>
-            <div class="row">
-              <div class="field grow">
-                <label>السعر الأصلي (ج.م)</label>
-                <input id="offerOrigPrice" class="input ltr" type="number" value="250" />
-              </div>
-              <div class="field grow">
-                <label>سعر العرض (ج.م)</label>
-                <input id="offerSalePrice" class="input ltr" type="number" value="100" />
-              </div>
-            </div>
-            <div class="row">
-              <div class="field grow">
-                <label>معرّف العرض (offerId)</label>
-                <input id="offerId" class="input ltr" placeholder="offer_..." />
-              </div>
-              <button id="btnGenOfferId" class="btn btn-outline btn-sm" style="margin-top:10px;">توليد ID جديد</button>
-            </div>
-            <div class="field">
-              <label>موعد انتهاء العرض</label>
-              <input id="offerEndAt" class="input ltr" type="datetime-local" />
-              <div class="chips" style="margin-top:8px; margin-bottom:0;">
-                <button type="button" class="chip" data-offer-hours="24">+24 ساعة</button>
-                <button type="button" class="chip" data-offer-hours="72">+3 أيام</button>
-                <button type="button" class="chip" data-offer-hours="168">+7 أيام</button>
-                <button type="button" class="chip" data-offer-hours="0">بدون وقت</button>
-              </div>
-            </div>
-            <div class="switch-row">
-              <div>
-                <div style="font-weight:700;">إرسال إشعار خارجي للمستخدمين المجانيين فقط</div>
-                <div class="small-muted">لا يزعج مشتركي Pro</div>
-              </div>
-              <label class="switch"><input id="offerNotify" type="checkbox" /><span class="slider"></span></label>
-            </div>
-            <div class="field">
-              <label>أقصى عدد مرات إظهار الإشعار</label>
-              <select id="offerMaxNotif" class="select">
-                <option value="1">مرة واحدة</option>
-                <option value="2">مرتين</option>
-                <option value="3">3 مرات</option>
-              </select>
-            </div>
-            <button id="btnSaveOffer" class="btn btn-gold btn-full">🔥 حفظ ونشر العرض الآن</button>
-          </div>
-
+          <!-- Price Discount Codes -->
           <div class="card">
-            <div class="card-title emerald">🏷️ مولّد أكواد الخصم على السعر (discount_codes)</div>
+            <div class="card-title emerald">🏷️ أكواد الخصم على السعر (تخصم من مبلغ الاشتراك)</div>
+            <p class="small-muted" style="margin-bottom:12px;">مثل <strong>LAUNCH30</strong> — كود خاص تعطيـه لمتابعيك يكتبونه عند الدفع ليحصلوا على خصم إضافي من السعر الأساسي.</p>
             <div class="row">
               <div class="field grow">
                 <label>كود الخصم</label>
                 <input id="discCode" class="input ltr" placeholder="LAUNCH30" />
               </div>
               <div class="field" style="width:120px;">
-                <label>القيمة</label>
+                <label>قيمة الخصم</label>
                 <input id="discValue" class="input ltr" type="number" value="30" />
               </div>
             </div>
@@ -908,21 +922,16 @@
               <label>ملاحظة (اختياري)</label>
               <input id="discNote" class="input" placeholder="مثال: خصم المتابعين" />
             </div>
-            <button id="btnAddDiscount" class="btn btn-emerald btn-full">🏷️ إضافة وحفظ كود الخصم</button>
+            <button id="btnAddDiscount" class="btn btn-emerald btn-full">🏷️ إضافة كود خصم على السعر</button>
             <div id="discountList" style="margin-top:14px; display:flex; flex-direction:column; gap:8px;"></div>
           </div>
-        </div>
-
-        <div class="card">
-          <div class="card-title">الحسابات المسجلة في pro_grants <span class="pill pill-gold" id="grantsCount">0</span></div>
-          <div id="grantsList" class="list-grid"></div>
         </div>
       </section>
 
       <!-- TAB 3: PAYMENTS -->
       <section id="tab-payments" class="tab-panel">
         <div class="card card-gold">
-          <div class="card-title gold">⚙️ إعدادات رقم المحفظة والسعر (app_config/payment)</div>
+          <div class="card-title gold">⚙️ إعدادات السعر الأساسي ورقم المحفظة</div>
           <div class="grid-2">
             <div class="field">
               <label>سعر التفعيل مدى الحياة (بالجنيه المصري)</label>
@@ -979,7 +988,7 @@
       <section id="tab-announcements" class="tab-panel">
         <div class="grid-2">
         <div class="card">
-          <div class="card-title emerald">📢 الإعلان داخل التطبيق (app_config/announcement)</div>
+          <div class="card-title emerald">📢 إعلان عام لكل مستخدمي التطبيق</div>
           <div class="switch-row">
             <div>
               <div style="font-weight:700;">تفعيل الإعلان داخل التطبيق</div>
@@ -989,7 +998,7 @@
           </div>
           <div class="row">
             <div class="field grow">
-              <label>معرّف الإعلان (id)</label>
+              <label>رقم الإعلان (اضغط «جديد» لإعادة إظهاره للجميع)</label>
               <input id="annId" class="input ltr" placeholder="ann_..." />
             </div>
             <button id="btnGenAnnId" class="btn btn-outline btn-sm" style="margin-top:10px;">معرّف جديد</button>
@@ -1004,11 +1013,11 @@
           </div>
           <div class="grid-2">
             <div class="field">
-              <label>نص الزر الاختياري (actionLabel)</label>
+              <label>نص الزر الاختياري</label>
               <input id="annActionLabel" class="input" placeholder="مثال: حدّث الآن" />
             </div>
             <div class="field">
-              <label>رابط الزر الاختياري (actionUrl)</label>
+              <label>رابط الزر الاختياري</label>
               <input id="annActionUrl" class="input ltr" placeholder="https://..." />
             </div>
           </div>
