@@ -1664,16 +1664,18 @@
         `).join('')
         : '<div class="small-muted">لا توجد أكواد ترويجية حالياً.</div>';
 
-      // Offer form populate
+      // Offer form populate (auto-detects exact Flutter Firestore keys)
       const o = state.offer || {};
-      $('offerActive').checked = Boolean(o.active);
-      $('offerTitle').value = o.title || '';
-      $('offerOrigPrice').value = o.originalPrice ?? 250;
-      $('offerSalePrice').value = o.offerPrice ?? 100;
-      $('offerId').value = o.offerId || ('offer_' + Date.now());
-      $('offerNotify').checked = Boolean(o.sendNotification);
-      $('offerMaxNotif').value = String(o.maxNotifications || 1);
-      const endD = toDate(o.endAt || o.expiresAt);
+      $('offerActive').checked = Boolean(o.active ?? o.isActive ?? o.enabled);
+      $('offerTitle').value = o.title || o.name || o.offerTitle || '';
+      const origVal = o.originalPrice ?? o.originalPriceEgp ?? o.basePrice ?? o.regularPrice ?? o.oldPrice ?? 250;
+      const saleVal = o.discountedPrice ?? o.salePrice ?? o.offerPrice ?? o.offerPriceEgp ?? o.discountPrice ?? o.newPrice ?? o.price ?? 100;
+      $('offerOrigPrice').value = origVal;
+      $('offerSalePrice').value = saleVal;
+      $('offerId').value = o.offerId || o.id || ('offer_' + Date.now());
+      $('offerNotify').checked = Boolean(o.sendNotification ?? o.notifyFreeUsers ?? o.notify);
+      $('offerMaxNotif').value = String(o.maxNotifications ?? o.maxNotifCount ?? 1);
+      const endD = toDate(o.endAt || o.endsAt || o.expiresAt || o.endDate || o.expiryDate);
       $('offerEndAt').value = endD ? new Date(endD.getTime() - endD.getTimezoneOffset()*60000).toISOString().slice(0,16) : '';
       updateOfferDiscountPill();
 
@@ -2230,28 +2232,90 @@
     document.querySelectorAll('[data-offer-hours]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const hrs = Number(btn.dataset.offerHours);
-        if (!hrs) { $('offerEndAt').value = ''; return; }
-        const d = new Date(Date.now() + hrs * 3600000);
+        if (!hrs) {
+          $('offerEndAt').value = '';
+          toast('تم إلغاء الوقت المحدد — اضغط «حفظ ونشر العرض» للتطبيق');
+          return;
+        }
+        const curVal = $('offerEndAt').value;
+        const curDate = curVal ? new Date(curVal) : null;
+        const baseMs = (curDate && !isNaN(curDate.getTime()) && curDate.getTime() > Date.now())
+          ? curDate.getTime()
+          : Date.now();
+        const d = new Date(baseMs + hrs * 3600000);
         $('offerEndAt').value = new Date(d.getTime() - d.getTimezoneOffset()*60000).toISOString().slice(0, 16);
+        const label = hrs === 24 ? '24 ساعة' : hrs === 72 ? '3 أيام' : '7 أيام';
+        toast(`تمت إضافة ${label} إلى موعد الانتهاء — اضغط «حفظ ونشر العرض» للتأكيد`);
       });
     });
 
     $('btnSaveOffer').addEventListener('click', async () => {
-      const payload = {
-        active: $('offerActive').checked,
-        title: $('offerTitle').value.trim(),
-        originalPrice: Number($('offerOrigPrice').value) || 250,
-        offerPrice: Number($('offerSalePrice').value) || 100,
-        offerId: $('offerId').value.trim() || ('offer_' + Date.now()),
-        endAt: $('offerEndAt').value ? new Date($('offerEndAt').value).toISOString() : null,
-        sendNotification: $('offerNotify').checked,
-        maxNotifications: Number($('offerMaxNotif').value) || 1,
-        updatedAt: new Date().toISOString()
-      };
-      state.offer = payload;
-      if (state.demo) { toast('تم حفظ العرض (معاينة) ✓'); return; }
-      await setDoc(doc(db, 'app_config', 'offer'), payload, { merge: true });
-      toast('تم حفظ ونشر العرض بنجاح 🔥');
+      try {
+        const prev = state.offer || {};
+        const origNum = Number($('offerOrigPrice').value);
+        const saleNum = Number($('offerSalePrice').value);
+        const origPrice = (!isNaN(origNum) && origNum > 0) ? origNum : 250;
+        const salePrice = (!isNaN(saleNum) && saleNum > 0) ? saleNum : 100;
+        const endVal = $('offerEndAt').value;
+        const endDateObj = endVal ? new Date(endVal) : null;
+        const endTs = (endDateObj && !isNaN(endDateObj.getTime())) ? Timestamp.fromDate(endDateObj) : null;
+        const endIso = (endDateObj && !isNaN(endDateObj.getTime())) ? endDateObj.toISOString() : null;
+        const activeBool = $('offerActive').checked;
+        const titleStr = $('offerTitle').value.trim();
+        const offerIdStr = $('offerId').value.trim() || ('offer_' + Date.now());
+        const notifyBool = $('offerNotify').checked;
+        const maxNotifNum = Number($('offerMaxNotif').value) || 1;
+        const discountPct = origPrice > 0 && salePrice < origPrice ? Math.round(((origPrice - salePrice) / origPrice) * 100) : 0;
+
+        // Sync both standard keys AND any existing Flutter keys present in Firestore
+        const payload = {
+          active: activeBool,
+          title: titleStr,
+          originalPrice: origPrice,
+          offerPrice: salePrice,
+          discountedPrice: salePrice,
+          salePrice: salePrice,
+          discountPercent: discountPct,
+          offerId: offerIdStr,
+          endAt: endTs,
+          endsAt: endTs,
+          expiresAt: endTs,
+          sendNotification: notifyBool,
+          maxNotifications: maxNotifNum,
+          updatedAt: serverTimestamp()
+        };
+
+        // Preserve any alternate key names already used by the mobile app
+        if ('isActive' in prev) payload.isActive = activeBool;
+        if ('enabled' in prev) payload.enabled = activeBool;
+        if ('name' in prev) payload.name = titleStr;
+        if ('offerTitle' in prev) payload.offerTitle = titleStr;
+        if ('originalPriceEgp' in prev) payload.originalPriceEgp = origPrice;
+        if ('basePrice' in prev) payload.basePrice = origPrice;
+        if ('regularPrice' in prev) payload.regularPrice = origPrice;
+        if ('oldPrice' in prev) payload.oldPrice = origPrice;
+        if ('offerPriceEgp' in prev) payload.offerPriceEgp = salePrice;
+        if ('discountPrice' in prev) payload.discountPrice = salePrice;
+        if ('newPrice' in prev) payload.newPrice = salePrice;
+        if ('price' in prev) payload.price = salePrice;
+        if ('endDate' in prev) payload.endDate = (typeof prev.endDate === 'string') ? endIso : endTs;
+        if ('expiryDate' in prev) payload.expiryDate = (typeof prev.expiryDate === 'string') ? endIso : endTs;
+        if (typeof prev.endAt === 'string') payload.endAt = endIso;
+        if (typeof prev.endsAt === 'string') payload.endsAt = endIso;
+        if (typeof prev.expiresAt === 'string') payload.expiresAt = endIso;
+        if ('notifyFreeUsers' in prev) payload.notifyFreeUsers = notifyBool;
+        if ('notify' in prev) payload.notify = notifyBool;
+        if ('maxNotifCount' in prev) payload.maxNotifCount = maxNotifNum;
+
+        state.offer = { ...prev, ...payload };
+        updateOfferDiscountPill();
+        if (state.demo) { toast('تم حفظ العرض (معاينة) ✓'); return; }
+        await setDoc(doc(db, 'app_config', 'offer'), payload, { merge: true });
+        toast('تم حفظ ونشر العرض بنجاح 🔥');
+      } catch (err) {
+        console.error(err);
+        toast('تعذّر حفظ العرض: ' + (err?.message || err), true);
+      }
     });
 
     // Discount codes
