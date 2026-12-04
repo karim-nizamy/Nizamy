@@ -1583,7 +1583,7 @@
       const latestVer = getLatestVersion();
 
       const { unique: activeUsers, duplicateIds, duplicateGroups } = getDeduplicatedUsers();
-      let active24 = 0, active7d = 0, lifetimeCnt = 0, trialCnt = 0, noEmailCnt = 0, latestCnt = 0;
+      let active24 = 0, active7d = 0, inactive7dCnt = 0, lifetimeCnt = 0, trialCnt = 0, noEmailCnt = 0, latestCnt = 0;
       let upgradedCnt = 0, freshCnt = 0, outdatedCnt = 0;
       const verMap = {};
 
@@ -1591,6 +1591,7 @@
         const last = toDate(u.lastSeenAt || u.lastSeen || u.updatedAt || u.firstSeenAt || u.createdAt)?.getTime() || 0;
         if (now - last <= dayMs) active24++;
         if (now - last <= 7 * dayMs) active7d++;
+        else inactive7dCnt++;
         const pro = normalizeUserPro(u);
         if (pro.isLifetime) lifetimeCnt++;
         else if (pro.isTrial) trialCnt++;
@@ -1644,6 +1645,7 @@
         { key: 'lifetime', label: `Pro مدى الحياة 👑 (${lifetimeCnt})` },
         { key: 'trial', label: `تجربة Pro ⏳ (${trialCnt})` },
         { key: 'today', label: `نشط اليوم ⚡ (${active24})` },
+        { key: 'inactive7d', label: `😴 غير نشط (+7 أيام) (${inactive7dCnt})` },
         { key: 'latest', label: `أحدث إصدار 🆕 (${latestCnt})` },
         { key: 'upgraded', label: `🔄 حدّثوا بأنفسهم (${upgradedCnt})` },
         { key: 'fresh', label: `✨ جداد على الأحدث (${freshCnt})` },
@@ -1806,6 +1808,7 @@
         if (state.userFilter === 'lifetime' && !pro.isLifetime) return false;
         if (state.userFilter === 'trial' && !pro.isTrial) return false;
         if (state.userFilter === 'today' && now - last > dayMs) return false;
+        if (state.userFilter === 'inactive7d' && now - last <= 7 * dayMs) return false;
         if (state.userFilter === 'latest' && (!latestVer || normVer(v) !== normVer(latestVer))) return false;
         if (state.userFilter === 'upgraded' && upSt.code !== 'upgraded') return false;
         if (state.userFilter === 'fresh' && upSt.code !== 'fresh') return false;
