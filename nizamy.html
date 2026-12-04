@@ -977,7 +977,8 @@
 
       <!-- TAB 4: ANNOUNCEMENTS -->
       <section id="tab-announcements" class="tab-panel">
-        <div class="card" style="max-width:720px; margin:0 auto;">
+        <div class="grid-2">
+        <div class="card">
           <div class="card-title emerald">📢 الإعلان داخل التطبيق (app_config/announcement)</div>
           <div class="switch-row">
             <div>
@@ -1019,6 +1020,66 @@
             </div>
           </div>
         </div>
+
+        <!-- Targeted Segmented Messages (V5.0.3+) -->
+        <div class="card card-gold">
+          <div class="card-title gold">🎯 رسائل موجّهة حسب الفئة (V5.0.3+)</div>
+          <p class="small-muted" style="margin-bottom:10px;">تظهر كنافذة أنيقة في منتصف الشاشة للفئة المختارة فقط (تختفي فور الضغط على حسناً). استخدم <code>{الاسم}</code> لإظهار اسم المستخدم تلقائياً.</p>
+          <div class="small-muted" style="margin-bottom:6px;">قوالب جاهزة بضغطة واحدة:</div>
+          <div class="chips" style="margin-bottom:12px;">
+            <button type="button" class="chip" data-seg-tpl="no_email">☁️ ربط حساب Google</button>
+            <button type="button" class="chip" data-seg-tpl="free_trial">🎁 دعوة تجربة NIZAMY3</button>
+            <button type="button" class="chip" data-seg-tpl="trial_upgrade">👑 ترقية مستخدمي التجربة</button>
+            <button type="button" class="chip" data-seg-tpl="offer">🔥 تنبيه عرض Pro</button>
+          </div>
+          <div class="row">
+            <div class="field grow">
+              <label>الفئة المستهدفة</label>
+              <select id="segTarget" class="select">
+                <option value="free">المستخدمون المجانيون (Free)</option>
+                <option value="no_email">المستخدمون بدون إيميل</option>
+                <option value="pro_trial">مستخدمو تجربة Pro</option>
+                <option value="pro_lifetime">مشتركو Pro مدى الحياة</option>
+                <option value="all">جميع المستخدمين</option>
+              </select>
+            </div>
+            <div class="field grow">
+              <label>وجهة الزر الاختياري</label>
+              <select id="segRoute" class="select">
+                <option value="none">بدون زر إضافي (حسناً فقط)</option>
+                <option value="open_google_link">ربط حساب Google</option>
+                <option value="open_pro_screen">شاشة الاشتراك وتجربة Pro</option>
+                <option value="open_update">شاشة التحديثات</option>
+                <option value="open_url">فتح رابط خارجي</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label>عنوان الرسالة</label>
+            <input id="segTitle" class="input" placeholder="مثال: يا {الاسم}، احفظ بياناتك مجاناً ☁️" />
+          </div>
+          <div class="field">
+            <label>نص الرسالة</label>
+            <textarea id="segBody" class="textarea" placeholder="اكتب رسالتك هنا ويمكنك استخدام {الاسم}..."></textarea>
+          </div>
+          <div class="row">
+            <div class="field grow">
+              <label>نص الزر الاختياري</label>
+              <input id="segActionLabel" class="input" placeholder="مثال: اربط حسابك الآن" />
+            </div>
+            <div class="field grow">
+              <label>الرابط الخارجي (عند اختيار رابط فقط)</label>
+              <input id="segActionUrl" class="input ltr" placeholder="https://..." />
+            </div>
+          </div>
+          <div class="row" style="margin-bottom:14px;">
+            <button id="btnPreviewSeg" class="btn btn-outline grow">👁️ معاينة النافذة</button>
+            <button id="btnPublishSeg" class="btn btn-gold grow">🚀 إرسال للفئة المختارة</button>
+          </div>
+          <div class="small-muted" style="margin-bottom:6px;">الحملات الموجهة المسجلة حالياً:</div>
+          <div id="segCampaignsList" style="display:flex; flex-direction:column; gap:8px;"></div>
+        </div>
+        </div>
       </section>
 
       <!-- TAB 5: FEEDBACK -->
@@ -1059,6 +1120,34 @@
           <button id="btnModalGrantTrial" class="btn btn-emerald">تفعيل تجربة</button>
         </div>
       </div>
+      <div style="border-top:1px solid var(--border); padding-top:14px; margin-top:14px; margin-bottom:14px;">
+        <div style="font-size:14px; font-weight:800; color:var(--gold); margin-bottom:8px;">💌 إرسال رسالة خاصة لهذا المستخدم فقط (V5.0.3+)</div>
+        <div class="chips" style="margin-bottom:8px;">
+          <button type="button" class="chip" data-dm-tpl="link_email">☁️ اربط إيميلك</button>
+          <button type="button" class="chip" data-dm-tpl="try_pro">🎁 جرّب NIZAMY3</button>
+          <button type="button" class="chip" data-dm-tpl="thanks">🤍 رسالة شكر</button>
+        </div>
+        <div class="field" style="margin-bottom:8px;">
+          <input id="dmTitle" class="input" placeholder="عنوان الرسالة (يمكن استخدام {الاسم})" />
+        </div>
+        <div class="field" style="margin-bottom:8px;">
+          <textarea id="dmBody" class="textarea" style="min-height:68px;" placeholder="نص الرسالة الخاصة لهذا المستخدم..."></textarea>
+        </div>
+        <div class="row" style="margin-bottom:8px;">
+          <select id="dmRoute" class="select grow">
+            <option value="none">بدون زر إضافي</option>
+            <option value="open_google_link">زر: ربط حساب Google</option>
+            <option value="open_pro_screen">زر: شاشة Pro / التجربة</option>
+            <option value="open_update">زر: التحديثات</option>
+          </select>
+          <input id="dmActionLabel" class="input grow" placeholder="نص الزر (اختياري)" />
+        </div>
+        <div class="row">
+          <button id="btnPreviewDm" class="btn btn-outline btn-sm grow">👁️ معاينة</button>
+          <button id="btnSendDm" class="btn btn-emerald btn-sm grow">📨 إرسال لهذا المستخدم</button>
+        </div>
+      </div>
+
       <div style="display:flex; flex-direction:column; gap:10px; margin-top:14px;">
         <button id="btnModalGrantLifetime" class="btn btn-gold btn-full">👑 تفعيل Pro مدى الحياة</button>
         <button id="btnModalRevokePro" class="btn btn-outline btn-full">🚫 إلغاء Pro (إرجاع لمجاني)</button>
@@ -1191,6 +1280,7 @@
       offer: {},
       paymentConfig: {},
       announcement: {},
+      targetedCampaigns: [],
       userFilter: 'all',
       paymentStatusFilter: 'all',
       paymentOfferFilter: 'all',
@@ -1360,7 +1450,7 @@
     async function loadAllLiveData() {
       if (state.demo) { renderAll(); return; }
       try {
-        const [usersSnap, grantsSnap, trialsSnap, paymentsSnap, fbSnap, promoDoc, discDoc, offerDoc, payCfgDoc, annDoc] = await Promise.all([
+        const [usersSnap, grantsSnap, trialsSnap, paymentsSnap, fbSnap, promoDoc, discDoc, offerDoc, payCfgDoc, annDoc, segDoc] = await Promise.all([
           getDocs(collection(db, 'users')),
           getDocs(collection(db, 'pro_grants')),
           getDocs(collection(db, 'trial_claims')).catch(() => ({ docs: [] })),
@@ -1370,7 +1460,8 @@
           getDoc(doc(db, 'app_config', 'discount_codes')),
           getDoc(doc(db, 'app_config', 'offer')),
           getDoc(doc(db, 'app_config', 'payment')),
-          getDoc(doc(db, 'app_config', 'announcement'))
+          getDoc(doc(db, 'app_config', 'announcement')),
+          getDoc(doc(db, 'app_config', 'targeted_announcements')).catch(() => ({ exists: () => false }))
         ]);
 
         state.users = usersSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
@@ -1387,6 +1478,7 @@
         state.offer = offerDoc.exists() ? offerDoc.data() : {};
         state.paymentConfig = payCfgDoc.exists() ? payCfgDoc.data() : {};
         state.announcement = annDoc.exists() ? annDoc.data() : {};
+        state.targetedCampaigns = segDoc.exists() ? (segDoc.data().campaigns || []) : [];
 
         renderAll();
         toast('تم تحديث البيانات من Firebase بنجاح ✓');
@@ -1756,9 +1848,40 @@
       $('annBody').value = a.body || a.message || '';
       $('annActionLabel').value = a.actionLabel || '';
       $('annActionUrl').value = a.actionUrl || '';
+
+      const segLabels = { all: 'الكل', free: 'مجاني Free', pro_lifetime: 'Pro مدى الحياة', pro_trial: 'تجربة Pro', no_email: 'بدون إيميل' };
+      $('segCampaignsList').innerHTML = state.targetedCampaigns.length
+        ? state.targetedCampaigns.map((c, idx) => `
+          <div class="item-card" style="padding:12px;">
+            <div class="item-head">
+              <div>
+                <div class="item-name" style="font-size:14px;">${esc(c.title || 'بدون عنوان')}</div>
+                <div class="small-muted">${esc((c.body || '').slice(0, 80))}${(c.body || '').length > 80 ? '...' : ''}</div>
+              </div>
+              <div class="row" style="gap:6px;">
+                <span class="pill pill-gold">${esc(segLabels[c.segment] || c.segment)}</span>
+                <label class="switch"><input type="checkbox" data-toggle-seg="${idx}" ${c.active !== false ? 'checked' : ''} /><span class="slider"></span></label>
+                <button class="btn btn-danger btn-sm" data-del-seg="${idx}">🗑️</button>
+              </div>
+            </div>
+          </div>
+        `).join('')
+        : '<div class="small-muted">لا توجد رسائل فئات مرسلة حالياً.</div>';
     }
 
     // 5. FEEDBACK TAB
+    function getFeedbackImages(f) {
+      const out = [];
+      const norm = (s) => (!s ? '' : (s.startsWith('http') || s.startsWith('data:') ? s : `data:image/jpeg;base64,${s}`));
+      if (Array.isArray(f.imagesBase64)) f.imagesBase64.forEach((x) => { const n = norm(x); if (n) out.push(n); });
+      if (Array.isArray(f.imageUrls)) f.imageUrls.forEach((x) => { const n = norm(x); if (n) out.push(n); });
+      [f.imageUrl, f.screenshotUrl, f.imageBase64, f.screenshotBase64].forEach((x) => {
+        const n = norm(x);
+        if (n && !out.includes(n)) out.push(n);
+      });
+      return out;
+    }
+
     function renderFeedbackTab() {
       const isPendingFb = (f) => !f.status || f.status === 'pending' || f.status === 'new' || f.status === 'جديد';
       const counts = {
@@ -1805,7 +1928,7 @@
         const catLabel = catMap[f.category] || f.type || f.category || 'اقتراح ميزة';
         const fbName = f.displayName || f.userName || '';
         const isSel = state.selectedFeedbackIds.has(f.id);
-        const fbImg = f.imageUrl || f.screenshotUrl || (f.imageBase64 ? (f.imageBase64.startsWith('data:') ? f.imageBase64 : `data:image/jpeg;base64,${f.imageBase64}`) : '') || (f.screenshotBase64 ? (f.screenshotBase64.startsWith('data:') ? f.screenshotBase64 : `data:image/jpeg;base64,${f.screenshotBase64}`) : '');
+        const fbImgs = getFeedbackImages(f);
         return `
           <div class="item-card ${isSel ? 'selected-card' : ''}">
             <div class="item-head">
@@ -1817,7 +1940,7 @@
               <button class="btn btn-danger btn-sm" data-del-fb="${esc(f.id)}" title="حذف">🗑️</button>
             </div>
             <div class="feedback-msg">${esc(f.message || f.text || '')}</div>
-            ${fbImg ? `<img class="proof-thumb" src="${esc(fbImg)}" alt="صورة مرفقة" data-zoom-fb-img="${esc(fbImg)}" />` : ''}
+            ${fbImgs.length ? `<div class="row" style="gap:6px;">${fbImgs.map((src, i) => `<img class="proof-thumb" style="width:${fbImgs.length > 1 ? '48%' : '100%'}; max-height:140px;" src="${esc(src)}" alt="صورة ${i + 1}" data-zoom-fb-img="${esc(src)}" />`).join('')}</div>` : ''}
             <div class="meta-pills">
               ${fbName ? `<span class="pill">${esc(fbName)}</span>` : ''}
               ${f.email ? `<span class="pill ltr">${esc(f.email)}</span>` : ''}
@@ -2283,6 +2406,171 @@
       toast('تم إيقاف الإعلان ✓');
     });
 
+    // Targeted Messages Templates & Actions (V5.0.3+)
+    const SEG_TEMPLATES = {
+      no_email: {
+        segment: 'no_email', route: 'open_google_link',
+        title: 'احفظ عاداتك يا {الاسم} ☁️',
+        body: 'أهلاً يا {الاسم}! اربط حسابك بحساب Google دلوقتي في ثانية عشان عاداتك وأذكارك تتحفظ للأبد، وكمان تقدر تجرب Nizamy Pro 3 أيام مجاناً بكود NIZAMY3.',
+        actionLabel: 'اربط حسابك الآن'
+      },
+      free_trial: {
+        segment: 'free', route: 'open_pro_screen',
+        title: 'هدية 3 أيام Pro مجاناً يا {الاسم} 🎁',
+        body: 'يا {الاسم}، جرّب حاسبة السعرات وحديقة التركيز الـ 2.5D والثيمات الـ 5 مجاناً لمدة 3 أيام باستخدام كود الترحيب NIZAMY3!',
+        actionLabel: 'فعّل التجربة المجانية'
+      },
+      trial_upgrade: {
+        segment: 'pro_trial', route: 'open_pro_screen',
+        title: 'عجبتك تجربة Pro يا {الاسم}؟ 👑',
+        body: 'لو أدوات Nizamy Pro فرقت في يومك، تقدر تفعّل الاشتراك مدى الحياة مرة واحدة بدون أي اشتراك شهري!',
+        actionLabel: 'اشترك مدى الحياة'
+      },
+      offer: {
+        segment: 'free', route: 'open_pro_screen',
+        title: 'عرض خاص لفترة محدودة يا {الاسم} 🔥',
+        body: 'خصم حصري على اشتراك Nizamy Pro مدى الحياة متاح الآن لفترة محدودة داخل شاشة الاشتراك.',
+        actionLabel: 'شوف العرض الآن'
+      }
+    };
+
+    const DM_TEMPLATES = {
+      link_email: {
+        route: 'open_google_link',
+        title: 'رسالة خاصة لك يا {الاسم} ☁️',
+        body: 'يا {الاسم}، اربط حسابك بجوجل عشان بياناتك تتحفظ وتقدر تستفيد بتجربة الـ 3 أيام المجانية!',
+        actionLabel: 'اربط حسابك الآن'
+      },
+      try_pro: {
+        route: 'open_pro_screen',
+        title: 'هدية لك يا {الاسم} 🎁',
+        body: 'استخدم كود NIZAMY3 في شاشة Pro وجرّب كل المميزات الاحترافية مجاناً لمدة 3 أيام.',
+        actionLabel: 'افتح شاشة Pro'
+      },
+      thanks: {
+        route: 'none',
+        title: 'شكراً لك يا {الاسم} 🤍',
+        body: 'شكراً على استخدامك لتطبيق نظامي وملاحظاتك الجميلة! بنجهزلك تحديثات قوية قريب جداً.',
+        actionLabel: ''
+      }
+    };
+
+    function showTargetedPreview(title, body, actionLabel, sampleName) {
+      const nm = sampleName || 'كريم';
+      $('previewModalTitle').textContent = (title || 'معاينة الرسالة').replaceAll('{الاسم}', nm);
+      $('previewModalBody').innerHTML = `
+        <div class="feedback-msg" style="margin-bottom:16px;">${esc((body || 'لا يوجد نص').replaceAll('{الاسم}', nm))}</div>
+        <div class="row">
+          ${actionLabel ? `<div class="btn btn-emerald grow">${esc(actionLabel)}</div>` : ''}
+          <div class="btn btn-outline grow">حسناً</div>
+        </div>
+      `;
+      openModal('previewModalBackdrop');
+    }
+
+    document.querySelectorAll('[data-seg-tpl]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const t = SEG_TEMPLATES[btn.dataset.segTpl];
+        if (!t) return;
+        $('segTarget').value = t.segment;
+        $('segRoute').value = t.route;
+        $('segTitle').value = t.title;
+        $('segBody').value = t.body;
+        $('segActionLabel').value = t.actionLabel;
+        $('segActionUrl').value = '';
+      });
+    });
+
+    document.querySelectorAll('[data-dm-tpl]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const t = DM_TEMPLATES[btn.dataset.dmTpl];
+        if (!t) return;
+        $('dmRoute').value = t.route;
+        $('dmTitle').value = t.title;
+        $('dmBody').value = t.body;
+        $('dmActionLabel').value = t.actionLabel;
+      });
+    });
+
+    $('btnPreviewSeg').addEventListener('click', () => {
+      showTargetedPreview($('segTitle').value, $('segBody').value, $('segActionLabel').value.trim(), 'أحمد');
+    });
+
+    $('btnPreviewDm').addEventListener('click', () => {
+      const nm = state.selectedUser?.displayName || state.selectedUser?.name || 'أحمد';
+      showTargetedPreview($('dmTitle').value, $('dmBody').value, $('dmActionLabel').value.trim(), nm);
+    });
+
+    async function persistTargetedCampaigns() {
+      if (state.demo) { renderAnnouncementTab(); toast('تم الحفظ (معاينة) ✓'); return; }
+      await setDoc(doc(db, 'app_config', 'targeted_announcements'), {
+        campaigns: state.targetedCampaigns,
+        updatedAt: new Date().toISOString()
+      }, { merge: true });
+      renderAnnouncementTab();
+      toast('تم حفظ رسائل الفئات في Firebase ✓');
+    }
+
+    $('btnPublishSeg').addEventListener('click', async () => {
+      const title = $('segTitle').value.trim();
+      const body = $('segBody').value.trim();
+      if (!title || !body) { toast('اكتب عنوان ونص الرسالة أولاً', true); return; }
+      state.targetedCampaigns.unshift({
+        id: 'seg_' + Date.now(),
+        active: true,
+        segment: $('segTarget').value,
+        title,
+        body,
+        actionLabel: $('segActionLabel').value.trim(),
+        actionRoute: $('segRoute').value,
+        actionUrl: $('segActionUrl').value.trim(),
+        createdAt: new Date().toISOString()
+      });
+      await persistTargetedCampaigns();
+    });
+
+    $('segCampaignsList').addEventListener('change', async (e) => {
+      const cb = e.target.closest('[data-toggle-seg]');
+      if (!cb) return;
+      state.targetedCampaigns[Number(cb.dataset.toggleSeg)].active = cb.checked;
+      await persistTargetedCampaigns();
+    });
+
+    $('segCampaignsList').addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-del-seg]');
+      if (!btn) return;
+      state.targetedCampaigns.splice(Number(btn.dataset.delSeg), 1);
+      await persistTargetedCampaigns();
+    });
+
+    $('btnSendDm').addEventListener('click', async () => {
+      const u = state.selectedUser;
+      if (!u) return;
+      const title = $('dmTitle').value.trim();
+      const body = $('dmBody').value.trim();
+      if (!title || !body) { toast('اكتب عنوان ونص الرسالة الخاصة أولاً', true); return; }
+      const dm = {
+        id: 'dm_' + Date.now(),
+        active: true,
+        title,
+        body,
+        actionLabel: $('dmActionLabel').value.trim(),
+        actionRoute: $('dmRoute').value,
+        actionUrl: '',
+        createdAt: new Date().toISOString()
+      };
+      if (state.demo) {
+        u.directMessage = dm;
+        toast('تم إرسال الرسالة الخاصة (معاينة) ✓');
+        closeModal('userModalBackdrop');
+        return;
+      }
+      await updateDoc(doc(db, 'users', u.id), { directMessage: dm });
+      u.directMessage = dm;
+      toast(`تم إرسال الرسالة الخاصة لـ ${u.displayName || u.name || u.email} ✓`);
+      closeModal('userModalBackdrop');
+    });
+
     $('btnPreviewAnn').addEventListener('click', () => {
       $('previewModalTitle').textContent = $('annTitle').value || 'معاينة الإعلان';
       const lbl = $('annActionLabel').value.trim();
@@ -2352,7 +2640,7 @@
       const items = getSelectedFeedbackItems();
       if (!items.length) { toast('لا توجد رسائل للتصدير', true); return; }
       const cardsHtml = items.map((f, i) => {
-        const fbImg = f.imageUrl || f.screenshotUrl || (f.imageBase64 ? (f.imageBase64.startsWith('data:') ? f.imageBase64 : `data:image/jpeg;base64,${f.imageBase64}`) : '') || (f.screenshotBase64 ? (f.screenshotBase64.startsWith('data:') ? f.screenshotBase64 : `data:image/jpeg;base64,${f.screenshotBase64}`) : '');
+        const fbImgs = getFeedbackImages(f);
         return `
           <div style="border:1px solid #d1d5db; border-radius:12px; padding:14px 16px; margin-bottom:14px; page-break-inside:avoid;">
             <div style="display:flex; justify-content:space-between; font-size:12px; color:#4b5563; margin-bottom:8px;">
@@ -2360,7 +2648,7 @@
               <span dir="ltr">${esc(f.deviceModel || '')} • V${esc(f.appVersion || '')} • ${esc(formatArDate(f.createdAt))}</span>
             </div>
             <div style="font-size:15px; line-height:1.7; white-space:pre-wrap; color:#111827;">${esc(f.message || f.text || '')}</div>
-            ${fbImg ? `<div style="margin-top:10px;"><img src="${esc(fbImg)}" style="max-width:100%; max-height:380px; border-radius:8px; border:1px solid #e5e7eb;" /></div>` : ''}
+            ${fbImgs.length ? `<div style="margin-top:10px; display:flex; flex-wrap:wrap; gap:8px;">${fbImgs.map((src) => `<img src="${esc(src)}" style="max-width:48%; max-height:320px; border-radius:8px; border:1px solid #e5e7eb;" />`).join('')}</div>` : ''}
           </div>
         `;
       }).join('');
@@ -2372,14 +2660,14 @@
     });
 
     $('btnClearFbImages').addEventListener('click', () => {
-      const items = getSelectedFeedbackItems().filter((f) => f.imageUrl || f.screenshotUrl || f.imageBase64 || f.screenshotBase64);
+      const items = getSelectedFeedbackItems().filter((f) => getFeedbackImages(f).length > 0);
       if (!items.length) { toast('لا توجد صور مرفقة في الرسائل المحددة', true); return; }
       askConfirm('حذف الصور المرفقة فقط', `سيتم حذف الصور المرفقة من (${items.length}) رسالة لتوفير مساحة Firebase، مع الإبقاء التام على نص الاقتراحات وحالتها. هل تريد المتابعة؟`, async () => {
         for (const f of items) {
-          f.imageUrl = null; f.screenshotUrl = null; f.imageBase64 = null; f.screenshotBase64 = null;
+          f.imageUrl = null; f.screenshotUrl = null; f.imageBase64 = null; f.screenshotBase64 = null; f.imagesBase64 = []; f.imageUrls = [];
           if (!state.demo) {
             await updateDoc(doc(db, 'feedback', f.id), {
-              imageUrl: null, screenshotUrl: null, imageBase64: null, screenshotBase64: null
+              imageUrl: null, screenshotUrl: null, imageBase64: null, screenshotBase64: null, imagesBase64: [], imageUrls: []
             }).catch(() => {});
           }
         }
