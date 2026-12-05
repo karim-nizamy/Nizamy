@@ -2915,15 +2915,18 @@
       const title = $('dmTitle').value.trim();
       const body = $('dmBody').value.trim();
       if (!title || !body) { toast('اكتب عنوان ونص الرسالة الخاصة أولاً', true); return; }
+      const nowIso = new Date().toISOString();
       const dm = {
         id: 'dm_' + Date.now(),
         active: true,
         title,
+        message: body,
         body,
         actionLabel: $('dmActionLabel').value.trim(),
         actionRoute: $('dmRoute').value,
         actionUrl: '',
-        createdAt: new Date().toISOString()
+        createdAt: nowIso,
+        updatedAt: nowIso
       };
       if (state.demo) {
         u.directMessage = dm;
