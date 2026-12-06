@@ -706,6 +706,20 @@
 
       <!-- TAB 1: STATS -->
       <section id="tab-stats" class="tab-panel active">
+        <div class="card" style="padding:12px 16px; margin-bottom:14px;">
+          <div class="row" style="justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <label class="row" style="cursor:pointer; gap:8px; font-weight:700; font-size:13.5px;">
+              <input id="chkHideTestDevices" type="checkbox" style="width:18px; height:18px; accent-color:#34d399; cursor:pointer;" />
+              <span>🙈 إخفاء أجهزتي التجريبية وحسابات الأدمن</span>
+              <span id="hiddenTestCount" class="pill" style="font-size:11px;"></span>
+            </label>
+            <div class="row" style="flex-wrap:wrap; gap:8px;">
+              <span class="pill pill-emerald" id="kpiPctLatest">🆕 أحدث إصدار: 0%</span>
+              <span class="pill pill-emerald" id="kpiPct48h">⚡ نشط 48س: 0%</span>
+              <span class="pill pill-gold" id="kpiPctPro">👑 تحويل Pro: 0%</span>
+            </div>
+          </div>
+        </div>
         <div class="kpi-grid">
           <div class="kpi-card emerald">
             <div class="kpi-icon">📱</div>
@@ -759,12 +773,30 @@
         </div>
 
         <div class="card">
-          <div class="card-title">توزيع إصدارات التطبيق</div>
+          <div class="row" style="justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <div class="card-title" style="margin-bottom:0;">📈 نمو المستخدمين الجدد (آخر 14 يوم)</div>
+            <span class="small-muted" id="growth14Total"></span>
+          </div>
+          <div id="growthChart14" style="display:flex; align-items:flex-end; gap:6px; height:128px; padding:10px 4px 2px; border-bottom:1px solid var(--border); overflow-x:auto;"></div>
+        </div>
+
+        <div class="card">
+          <div class="row" style="justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
+            <div class="card-title" style="margin-bottom:0;">🔢 توزيع وفلتر إصدارات التطبيق <span class="small-muted" style="font-weight:400;">(اضغط على أي إصدار لعرض مستخدميه)</span></div>
+            <div id="versionFilterBanner" class="small-muted"></div>
+          </div>
           <div id="versionDist" class="chips" style="margin-bottom:0;"></div>
         </div>
 
-        <div class="field">
-          <input id="userSearch" class="input" type="search" placeholder="🔍 ابحث بالاسم أو الإيميل أو نوع الموبايل أو الإصدار..." />
+        <div class="row" style="gap:10px; margin-bottom:12px; flex-wrap:wrap;">
+          <input id="userSearch" class="input grow" style="min-width:220px;" type="search" placeholder="🔍 ابحث بالاسم أو الإيميل أو نوع الموبايل أو الإصدار أو الملاحظة..." />
+          <select id="userSort" class="select" style="width:auto; min-width:190px;">
+            <option value="last_seen">↕️ الترتيب: آخر ظهور (الأحدث)</option>
+            <option value="newest">🆕 تاريخ الانضمام (الأجدد)</option>
+            <option value="oldest_seen">😴 الأطول غياباً</option>
+            <option value="version">🔢 الإصدار (الأحدث أولاً)</option>
+          </select>
+          <button id="btnCopyFilteredEmails" class="btn btn-outline btn-sm" title="نسخ إيميلات المستخدمين الظاهرين حالياً">📋 نسخ الإيميلات المفلترة</button>
         </div>
 
         <div id="userFilters" class="chips"></div>
@@ -1089,6 +1121,17 @@
           <div id="segCampaignsList" style="display:flex; flex-direction:column; gap:8px;"></div>
         </div>
         </div>
+
+        <div class="card" style="margin-top:16px;">
+          <div class="row" style="justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <div>
+              <div class="card-title" style="margin-bottom:2px;">📨 سجل الرسائل الفردية المرسلة للمستخدمين</div>
+              <div class="small-muted">يوضح لمن أرسلت ومتى، وهل فتح التطبيق بعد الإرسال (ومع V5.1 تظهر علامة ✓✓ بتوقيت القراءة الدقيق).</div>
+            </div>
+            <div id="dmLogFilters" class="chips" style="margin-bottom:0;"></div>
+          </div>
+          <div id="dmSentLogList" class="list-grid"></div>
+        </div>
       </section>
 
       <!-- TAB 5: FEEDBACK -->
@@ -1105,7 +1148,8 @@
           <div class="row">
             <button id="btnExportFbPdf" class="btn btn-gold btn-sm">📄 تصدير المحدد PDF بالصور (لـ Gemini)</button>
             <button id="btnCopyFbSelected" class="btn btn-outline btn-sm">📋 نسخ المحدد</button>
-            <button id="btnClearFbImages" class="btn btn-danger btn-sm">🧹 حذف الصور فقط للمحدد</button>
+            <button id="btnClearFbImages" class="btn btn-outline btn-sm">🧹 حذف الصور فقط للمحدد</button>
+            <button id="btnDeleteFbSelected" class="btn btn-danger btn-sm">🗑️ حذف المحدد نهائياً</button>
           </div>
         </div>
         <div id="feedbackList" class="list-grid"></div>
@@ -1122,6 +1166,17 @@
         <button class="btn btn-outline btn-sm" data-close-modal="userModalBackdrop">✕</button>
       </div>
       <div id="userModalInfo" style="margin-bottom:16px;"></div>
+      <div class="field" style="background:rgba(250,190,35,.06); border:1px solid rgba(250,190,35,.25); border-radius:12px; padding:10px 12px; margin-bottom:12px;">
+        <label style="color:#fcd34d; margin-bottom:6px;">📝 ملاحظة خاصة للمطور (تظهر لك فقط)</label>
+        <div class="row" style="gap:8px;">
+          <input id="modalAdminNote" class="input grow" placeholder="مثال: بلّغ عن مشكلة الماكروز / دفع فودافون كاش..." />
+          <button id="btnSaveAdminNote" class="btn btn-gold btn-sm">حفظ</button>
+        </div>
+        <label class="row" style="cursor:pointer; gap:8px; margin-top:8px; font-size:12.5px; color:var(--muted);">
+          <input id="chkModalTestDevice" type="checkbox" style="width:16px; height:16px; accent-color:#f59e0b; cursor:pointer;" />
+          <span>🧪 وسم هذا الحساب كـ «جهاز تجريبي/اختبار» (يختفي عند تفعيل إخفاء أجهزتي)</span>
+        </label>
+      </div>
       <div class="field">
         <label>أيام تجربة مخصصة</label>
         <div class="row">
@@ -1291,6 +1346,10 @@
       announcement: {},
       targetedCampaigns: [],
       userFilter: 'all',
+      versionFilter: 'all',
+      dmLogFilter: 'all',
+      hideTestDevices: false,
+      userSort: 'last_seen',
       paymentStatusFilter: 'all',
       paymentOfferFilter: 'all',
       feedbackFilter: 'all',
@@ -1508,11 +1567,129 @@
     }
 
     // Render All Tabs
+    function getDirectMessageReadStatus(u, dm) {
+      if (!dm) return { code: 'unseen', label: '⏳ لم تُقرأ بعد', detail: '', cls: 'pill-gold' };
+      const seenDate = toDate(dm.seenAt);
+      if (dm.seen === true || seenDate) {
+        return {
+          code: 'seen',
+          label: '✓✓ تمّت القراءة',
+          detail: seenDate ? formatArDate(seenDate) : '',
+          cls: 'pill-emerald'
+        };
+      }
+      const sentDate = toDate(dm.createdAt || dm.updatedAt);
+      const lastDate = toDate(u?.lastSeenAt || u?.lastSeen || u?.updatedAt);
+      if (sentDate && lastDate && lastDate.getTime() > sentDate.getTime() + 15000) {
+        return {
+          code: 'seen',
+          label: '👀 فتح التطبيق بعد الإرسال',
+          detail: formatArDate(lastDate),
+          cls: 'pill-emerald'
+        };
+      }
+      return { code: 'unseen', label: '⏳ لم يفتح التطبيق بعد', detail: '', cls: 'pill-gold' };
+    }
+
+    function collectUserDirectMessages(u) {
+      const list = [];
+      const seenIds = new Set();
+      const hist = Array.isArray(u.directMessagesHistory) ? u.directMessagesHistory : [];
+      for (const m of hist) {
+        if (!m || (!m.title && !m.body && !m.message)) continue;
+        const key = m.id || `${m.createdAt || ''}_${m.title || ''}`;
+        if (!seenIds.has(key)) {
+          seenIds.add(key);
+          list.push(m);
+        }
+      }
+      if (u.directMessage && (u.directMessage.title || u.directMessage.body || u.directMessage.message)) {
+        const dm = u.directMessage;
+        const key = dm.id || `${dm.createdAt || ''}_${dm.title || ''}`;
+        if (!seenIds.has(key)) {
+          seenIds.add(key);
+          list.push(dm);
+        } else {
+          // Merge seenAt/seen from active directMessage if newer
+          const idx = list.findIndex((x) => (x.id || `${x.createdAt || ''}_${x.title || ''}`) === key);
+          if (idx >= 0 && (dm.seen || dm.seenAt)) {
+            list[idx] = { ...list[idx], seen: dm.seen, seenAt: dm.seenAt };
+          }
+        }
+      }
+      list.sort((a, b) => {
+        const ta = toDate(a.createdAt || a.updatedAt)?.getTime() || 0;
+        const tb = toDate(b.createdAt || b.updatedAt)?.getTime() || 0;
+        return tb - ta;
+      });
+      return list;
+    }
+
+    function renderDirectMessagesLog() {
+      const container = $('dmSentLogList');
+      const filterBox = $('dmLogFilters');
+      if (!container || !filterBox) return;
+
+      const entries = [];
+      for (const u of (state.users || [])) {
+        const msgs = collectUserDirectMessages(u);
+        for (const dm of msgs) {
+          entries.push({ u, dm, st: getDirectMessageReadStatus(u, dm) });
+        }
+      }
+      entries.sort((a, b) => {
+        const ta = toDate(a.dm.createdAt || a.dm.updatedAt)?.getTime() || 0;
+        const tb = toDate(b.dm.createdAt || b.dm.updatedAt)?.getTime() || 0;
+        return tb - ta;
+      });
+
+      const seenCnt = entries.filter((e) => e.st.code === 'seen').length;
+      const unseenCnt = entries.length - seenCnt;
+      const chips = [
+        { key: 'all', label: `الكل (${entries.length})` },
+        { key: 'seen', label: `✓✓ شافها / فتح التطبيق (${seenCnt})` },
+        { key: 'unseen', label: `⏳ لم يفتح بعد (${unseenCnt})` }
+      ];
+      filterBox.innerHTML = chips.map((c) =>
+        `<button class="chip ${state.dmLogFilter === c.key ? 'active' : ''}" data-dm-log-filter="${c.key}">${c.label}</button>`
+      ).join('');
+
+      const visible = entries.filter((e) => state.dmLogFilter === 'all' || e.st.code === state.dmLogFilter);
+      if (!visible.length) {
+        container.innerHTML = '<div class="empty-state" style="grid-column:1/-1;">لا توجد رسائل فردية مرسلة في هذا الفلتر حالياً.</div>';
+        return;
+      }
+      container.innerHTML = visible.map(({ u, dm, st }) => {
+        const name = u.displayName || u.name || 'مستخدم بدون اسم';
+        const ver = u.appVersion ? (String(u.appVersion).toUpperCase().startsWith('V') ? u.appVersion : 'V' + u.appVersion) : (u.version || '—');
+        const sentAt = formatArDate(dm.createdAt || dm.updatedAt);
+        const bodyTxt = dm.body || dm.message || '';
+        return `
+          <div class="item-card">
+            <div class="row" style="justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:6px;">
+              <div>
+                <div style="font-weight:800; font-size:15px;">${esc(name)}</div>
+                <div class="small-muted ltr">${esc(u.email || 'بدون إيميل')} • ${esc(ver)}</div>
+              </div>
+              <span class="pill ${st.cls}">${esc(st.label)}</span>
+            </div>
+            <div style="font-weight:700; color:#fff; margin-bottom:4px;">${esc(dm.title || 'رسالة خاصة')}</div>
+            <div class="small-muted" style="white-space:pre-wrap; line-height:1.6; margin-bottom:8px;">${esc(bodyTxt)}</div>
+            <div class="row" style="justify-content:space-between; flex-wrap:wrap; gap:6px; font-size:12px; color:var(--muted);">
+              <span>🕒 أُرسلت: ${esc(sentAt || '—')}</span>
+              ${st.detail ? `<span>${st.label.startsWith('✓✓') ? 'قُرئت' : 'آخر ظهور'}: ${esc(st.detail)}</span>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
     function renderAll() {
       renderStats();
       renderProTab();
       renderPaymentsTab();
       renderAnnouncementTab();
+      renderDirectMessagesLog();
       renderFeedbackTab();
     }
 
@@ -1582,14 +1759,25 @@
       const dayMs = 86400000;
       const latestVer = getLatestVersion();
 
-      const { unique: activeUsers, duplicateIds, duplicateGroups } = getDeduplicatedUsers();
-      let active24 = 0, active7d = 0, inactive7dCnt = 0, lifetimeCnt = 0, trialCnt = 0, noEmailCnt = 0, latestCnt = 0;
+      const isTestOrAdminUser = (u) => {
+        if (u.isTestDevice === true) return true;
+        const em = String(u.email || '').trim().toLowerCase();
+        return ADMIN_EMAILS.includes(em);
+      };
+      const { unique: allDedupUsers, duplicateIds, duplicateGroups } = getDeduplicatedUsers();
+      const testDevicesCnt = allDedupUsers.filter(isTestOrAdminUser).length;
+      if ($('hiddenTestCount')) {
+        $('hiddenTestCount').textContent = state.hideTestDevices ? `مخفي: ${testDevicesCnt}` : `أجهزتك/اختبار: ${testDevicesCnt}`;
+      }
+      const activeUsers = state.hideTestDevices ? allDedupUsers.filter((u) => !isTestOrAdminUser(u)) : allDedupUsers;
+      let active24 = 0, active48 = 0, active7d = 0, inactive7dCnt = 0, lifetimeCnt = 0, trialCnt = 0, noEmailCnt = 0, latestCnt = 0;
       let upgradedCnt = 0, freshCnt = 0, outdatedCnt = 0;
       const verMap = {};
 
       activeUsers.forEach((u) => {
         const last = toDate(u.lastSeenAt || u.lastSeen || u.updatedAt || u.firstSeenAt || u.createdAt)?.getTime() || 0;
         if (now - last <= dayMs) active24++;
+        if (now - last <= 2 * dayMs) active48++;
         if (now - last <= 7 * dayMs) active7d++;
         else inactive7dCnt++;
         const pro = normalizeUserPro(u);
@@ -1614,6 +1802,50 @@
       $('kpiProFree').textContent = `${totalPro} / ${freeCnt}`;
       $('badgeStats').textContent = activeUsers.length;
 
+      // Founder KPIs %
+      const denom = activeUsers.length || 1;
+      const pctLatest = Math.round((latestCnt / denom) * 100);
+      const pct48h = Math.round((active48 / denom) * 100);
+      const pctPro = Math.round((totalPro / denom) * 100);
+      if ($('kpiPctLatest')) $('kpiPctLatest').textContent = `🆕 أحدث إصدار: ${pctLatest}% (${latestCnt}/${activeUsers.length})`;
+      if ($('kpiPct48h')) $('kpiPct48h').textContent = `⚡ نشط 48س: ${pct48h}% (${active48})`;
+      if ($('kpiPctPro')) $('kpiPctPro').textContent = `👑 تحويل Pro: ${pctPro}% (${totalPro})`;
+
+      // 14-day Daily New Users Growth Chart
+      const chartBox = $('growthChart14');
+      if (chartBox) {
+        const days = [];
+        const todayStart = new Date();
+        todayStart.setHours(0, 0, 0, 0);
+        for (let d = 13; d >= 0; d--) {
+          const dt = new Date(todayStart.getTime() - d * dayMs);
+          const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+          days.push({ key, label: `${dt.getDate()}/${dt.getMonth() + 1}`, count: 0 });
+        }
+        const dayMap = new Map(days.map((x) => [x.key, x]));
+        let total14 = 0;
+        activeUsers.forEach((u) => {
+          const fd = toDate(u.firstSeenAt || u.createdAt);
+          if (!fd) return;
+          const key = `${fd.getFullYear()}-${String(fd.getMonth() + 1).padStart(2, '0')}-${String(fd.getDate()).padStart(2, '0')}`;
+          const bucket = dayMap.get(key);
+          if (bucket) { bucket.count++; total14++; }
+        });
+        const maxVal = Math.max(1, ...days.map((x) => x.count));
+        if ($('growth14Total')) $('growth14Total').textContent = `إجمالي الجدد في 14 يوم: ${total14} مستخدم`;
+        chartBox.innerHTML = days.map((x) => {
+          const hPct = Math.max(6, Math.round((x.count / maxVal) * 78));
+          const barBg = x.count > 0 ? 'linear-gradient(180deg,#34d399,#059669)' : 'rgba(148,163,184,0.18)';
+          return `
+            <div style="flex:1; min-width:34px; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%;" title="${esc(x.label)}: ${x.count} مستخدم جديد">
+              <div style="font-size:11px; font-weight:800; color:${x.count ? '#6ee7b7' : 'var(--muted)'}; margin-bottom:4px;">${x.count || ''}</div>
+              <div style="width:100%; max-width:26px; height:${hPct}px; border-radius:7px 7px 3px 3px; background:${barBg}; transition:height .2s;"></div>
+              <div style="font-size:10px; color:var(--muted); margin-top:5px;" class="ltr">${esc(x.label)}</div>
+            </div>
+          `;
+        }).join('');
+      }
+
       // Weekly 4 KPIs computation
       let newLast7d = 0, returning3d = 0;
       activeUsers.forEach((u) => {
@@ -1635,10 +1867,35 @@
       $('wkProPaid').textContent = lifetimeCnt;
       $('wkProSub').textContent = `بدون حسابات الأدمن: ${nonAdminLifetime}`;
 
-      $('versionDist').innerHTML = Object.entries(verMap)
-        .sort((a, b) => b[0].localeCompare(a[0], undefined, { numeric: true }))
-        .map(([v, c]) => `<span class="pill pill-emerald ltr">${esc(v)}: ${c}</span>`)
-        .join('') || '<span class="small-muted">لا توجد بيانات إصدارات</span>';
+      const sortedVers = Object.entries(verMap)
+        .sort((a, b) => {
+          if (a[0] === 'غير معروف') return 1;
+          if (b[0] === 'غير معروف') return -1;
+          return b[0].localeCompare(a[0], undefined, { numeric: true });
+        });
+      if (state.versionFilter !== 'all' && !verMap[state.versionFilter]) {
+        state.versionFilter = 'all';
+      }
+      const verChips = [
+        `<button class="chip ${state.versionFilter === 'all' ? 'active' : ''}" data-ver-filter="all">كل الإصدارات (${activeUsers.length})</button>`,
+        ...sortedVers.map(([v, c]) => {
+          const isAct = state.versionFilter === v;
+          const label = v === 'غير معروف' ? `غير معروف (${c})` : `${String(v).toUpperCase().startsWith('V') ? v : 'V' + v} (${c})`;
+          return `<button class="chip ltr ${isAct ? 'active' : ''}" data-ver-filter="${esc(v)}">${esc(label)}</button>`;
+        })
+      ];
+      $('versionDist').innerHTML = sortedVers.length ? verChips.join('') : '<span class="small-muted">لا توجد بيانات إصدارات</span>';
+      if ($('versionFilterBanner')) {
+        if (state.versionFilter !== 'all') {
+          const cnt = verMap[state.versionFilter] || 0;
+          const vDisp = state.versionFilter === 'غير معروف' ? 'غير معروف' : (String(state.versionFilter).toUpperCase().startsWith('V') ? state.versionFilter : 'V' + state.versionFilter);
+          $('versionFilterBanner').innerHTML = `<span class="pill pill-gold">مفلتر على ${esc(vDisp)}: ${cnt} مستخدم</span> <button class="btn btn-outline btn-sm" id="btnResetVerFilter" style="margin-right:6px;">✕ إلغاء</button>`;
+          const rb = $('btnResetVerFilter');
+          if (rb) rb.onclick = () => { state.versionFilter = 'all'; renderStats(); };
+        } else {
+          $('versionFilterBanner').textContent = `إجمالي الإصدارات: ${sortedVers.length}`;
+        }
+      }
 
       const filters = [
         { key: 'all', label: `الكل (${activeUsers.length})` },
@@ -1814,12 +2071,36 @@
         if (state.userFilter === 'fresh' && upSt.code !== 'fresh') return false;
         if (state.userFilter === 'outdated' && upSt.code !== 'outdated') return false;
         if (state.userFilter === 'no_email' && u.email) return false;
+        if (state.versionFilter !== 'all') {
+          const uVerKey = u.appVersion || u.version || 'غير معروف';
+          if (uVerKey !== state.versionFilter) return false;
+        }
         if (q) {
-          const hay = `${u.name || ''} ${u.displayName || ''} ${u.email || ''} ${u.deviceModel || ''} ${v}`.toLowerCase();
+          const hay = `${u.name || ''} ${u.displayName || ''} ${u.email || ''} ${u.deviceModel || ''} ${v} ${u.adminNote || ''}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
       });
+
+      filtered.sort((a, b) => {
+        if (state.userSort === 'newest') {
+          const fa = toDate(a.firstSeenAt || a.createdAt)?.getTime() || 0;
+          const fb = toDate(b.firstSeenAt || b.createdAt)?.getTime() || 0;
+          return fb - fa;
+        }
+        if (state.userSort === 'oldest_seen') {
+          const la = toDate(a.lastSeenAt || a.lastSeen || a.updatedAt || a.firstSeenAt)?.getTime() || 0;
+          const lb = toDate(b.lastSeenAt || b.lastSeen || b.updatedAt || b.firstSeenAt)?.getTime() || 0;
+          return la - lb;
+        }
+        if (state.userSort === 'version') {
+          return normVer(b.appVersion || b.version).localeCompare(normVer(a.appVersion || a.version), undefined, { numeric: true });
+        }
+        const la = toDate(a.lastSeenAt || a.lastSeen || a.updatedAt || a.firstSeenAt)?.getTime() || 0;
+        const lb = toDate(b.lastSeenAt || b.lastSeen || b.updatedAt || b.firstSeenAt)?.getTime() || 0;
+        return lb - la;
+      });
+      state._lastFilteredUsers = filtered;
 
       if (!filtered.length) {
         $('usersList').innerHTML = '<div class="empty-state" style="grid-column:1/-1;">لا يوجد مستخدمون مطابقون لهذا الفلتر.</div>';
@@ -1854,7 +2135,8 @@
               ${upPill}
               <span class="pill ltr">${esc(dev)}</span>
             </div>
-            <div class="small-muted">آخر ظهور: ${esc(formatArDate(u.lastSeenAt || u.lastSeen || u.updatedAt || u.firstSeenAt))}</div>
+            ${u.adminNote ? `<div style="margin:6px 0 4px; padding:5px 9px; border-radius:8px; background:rgba(250,190,35,.1); border:1px solid rgba(250,190,35,.28); font-size:12px; color:#fde68a;">📝 ${esc(u.adminNote)}</div>` : ''}
+            <div class="small-muted">آخر ظهور: ${esc(formatArDate(u.lastSeenAt || u.lastSeen || u.updatedAt || u.firstSeenAt))} ${u.isTestDevice ? '<span class="pill" style="font-size:10px; margin-right:6px;">🧪 اختبار</span>' : ''}</div>
           </div>
         `;
       }).join('');
@@ -2191,6 +2473,10 @@
       const visibleIds = list.map((f) => f.id);
       const selectedVisible = visibleIds.filter((id) => state.selectedFeedbackIds.has(id)).length;
       $('fbSelectAll').checked = visibleIds.length > 0 && selectedVisible === visibleIds.length;
+      const validFbIds = new Set(state.feedback.map((f) => f.id));
+      for (const id of Array.from(state.selectedFeedbackIds)) {
+        if (!validFbIds.has(id)) state.selectedFeedbackIds.delete(id);
+      }
       $('fbSelectedCount').textContent = `تم تحديد: ${state.selectedFeedbackIds.size}`;
 
       $('feedbackList').innerHTML = list.map((f) => {
@@ -2402,6 +2688,14 @@
       state.userFilter = c.dataset.userFilter;
       renderStats();
     });
+    $('versionDist').addEventListener('click', (e) => {
+      const c = e.target.closest('[data-ver-filter]');
+      if (!c) return;
+      const picked = c.dataset.verFilter;
+      state.versionFilter = (state.versionFilter === picked && picked !== 'all') ? 'all' : picked;
+      if (state.userFilter === 'duplicates') state.userFilter = 'all';
+      renderStats();
+    });
 
     // Open user modal
     $('usersList').addEventListener('click', (e) => {
@@ -2411,13 +2705,29 @@
       if (!u) return;
       state.selectedUser = u;
       $('userModalTitle').textContent = `إدارة: ${u.name || u.displayName || 'مستخدم'}`;
+      const prevDms = collectUserDirectMessages(u);
+      const lastDm = prevDms[0];
+      const lastDmSt = lastDm ? getDirectMessageReadStatus(u, lastDm) : null;
+      const lastDmHtml = lastDm ? `
+        <div style="margin-top:10px; padding:10px 12px; border-radius:12px; background:rgba(52,211,153,.08); border:1px solid rgba(52,211,153,.3); font-size:12.5px;">
+          <div class="row" style="justify-content:space-between; gap:6px; margin-bottom:4px;">
+            <strong style="color:#6ee7b7;">📨 آخر رسالة بعتّهاله (${prevDms.length}):</strong>
+            <span class="pill ${lastDmSt.cls}" style="font-size:11px;">${esc(lastDmSt.label)}</span>
+          </div>
+          <div style="font-weight:700; color:#fff;">${esc(lastDm.title || '')}</div>
+          <div class="small-muted" style="margin-top:2px;">🕒 ${esc(formatArDate(lastDm.createdAt || lastDm.updatedAt) || '—')}</div>
+        </div>
+      ` : '';
       $('userModalInfo').innerHTML = `
         <div class="meta-pills">
           <span class="pill ltr">${esc(u.email || 'بدون إيميل')}</span>
           <span class="pill pill-emerald ltr">${esc(u.appVersion || u.version || '—')}</span>
           <span class="pill ltr">${esc(u.deviceModel || '')}</span>
         </div>
+        ${lastDmHtml}
       `;
+      if ($('modalAdminNote')) $('modalAdminNote').value = u.adminNote || '';
+      if ($('chkModalTestDevice')) $('chkModalTestDevice').checked = Boolean(u.isTestDevice);
       openModal('userModalBackdrop');
     });
 
@@ -2928,16 +3238,28 @@
         createdAt: nowIso,
         updatedAt: nowIso
       };
+      const nextHist = [dm, ...collectUserDirectMessages(u)].slice(0, 10);
       if (state.demo) {
         u.directMessage = dm;
+        u.directMessagesHistory = nextHist;
+        renderDirectMessagesLog();
         toast('تم إرسال الرسالة الخاصة (معاينة) ✓');
         closeModal('userModalBackdrop');
         return;
       }
-      await updateDoc(doc(db, 'users', u.id), { directMessage: dm });
+      await updateDoc(doc(db, 'users', u.id), { directMessage: dm, directMessagesHistory: nextHist });
       u.directMessage = dm;
+      u.directMessagesHistory = nextHist;
+      renderDirectMessagesLog();
       toast(`تم إرسال الرسالة الخاصة لـ ${u.displayName || u.name || u.email} ✓`);
       closeModal('userModalBackdrop');
+    });
+
+    $('dmLogFilters').addEventListener('click', (e) => {
+      const c = e.target.closest('[data-dm-log-filter]');
+      if (!c) return;
+      state.dmLogFilter = c.dataset.dmLogFilter;
+      renderDirectMessagesLog();
     });
 
     $('btnPreviewAnn').addEventListener('click', () => {
@@ -3043,6 +3365,67 @@
         renderFeedbackTab();
         toast(`تم حذف الصور فقط من ${items.length} رسالة مع الإبقاء على النصوص ✓`);
       });
+    });
+
+    $('btnDeleteFbSelected').addEventListener('click', () => {
+      const items = getSelectedFeedbackItems();
+      if (!items.length) { toast('حدد رسالة واحدة على الأقل أولاً', true); return; }
+      askConfirm('حذف الرسائل المحددة نهائياً', `سيتم حذف (${items.length}) رسالة بالكامل (النص + الصور المرفقة) نهائياً من Firebase ولا يمكن التراجع. هل أنت متأكد؟`, async () => {
+        const idsToRemove = new Set(items.map((f) => f.id));
+        if (!state.demo) {
+          await Promise.all(items.map((f) => deleteDoc(doc(db, 'feedback', f.id)).catch(() => {})));
+        }
+        state.feedback = state.feedback.filter((f) => !idsToRemove.has(f.id));
+        for (const id of idsToRemove) state.selectedFeedbackIds.delete(id);
+        renderFeedbackTab();
+        toast(`تم حذف ${items.length} رسالة نهائياً (بالنصوص والصور) 🗑️`);
+      });
+    });
+
+    $('chkHideTestDevices').addEventListener('change', (e) => {
+      state.hideTestDevices = e.target.checked;
+      renderStats();
+    });
+
+    $('userSort').addEventListener('change', (e) => {
+      state.userSort = e.target.value;
+      renderStats();
+    });
+
+    $('btnCopyFilteredEmails').addEventListener('click', async () => {
+      const list = state._lastFilteredUsers || [];
+      const emails = Array.from(new Set(list.map((u) => String(u.email || '').trim()).filter(Boolean)));
+      if (!emails.length) { toast('لا توجد إيميلات في القائمة المفلترة الحالية', true); return; }
+      try {
+        await navigator.clipboard.writeText(emails.join(', '));
+        toast(`تم نسخ ${emails.length} إيميل من القائمة المفلترة 📋`);
+      } catch (_) {
+        toast('تعذّر النسخ التلقائي للحافظة', true);
+      }
+    });
+
+    $('btnSaveAdminNote').addEventListener('click', async () => {
+      const u = state.selectedUser;
+      if (!u) return;
+      const note = ($('modalAdminNote').value || '').trim();
+      u.adminNote = note;
+      if (!state.demo) {
+        await updateDoc(doc(db, 'users', u.id), { adminNote: note });
+      }
+      renderStats();
+      toast('تم حفظ الملاحظة الخاصة للمطور 📝');
+    });
+
+    $('chkModalTestDevice').addEventListener('change', async (e) => {
+      const u = state.selectedUser;
+      if (!u) return;
+      const val = e.target.checked;
+      u.isTestDevice = val;
+      if (!state.demo) {
+        await updateDoc(doc(db, 'users', u.id), { isTestDevice: val });
+      }
+      renderStats();
+      toast(val ? 'تم وسم الحساب كجهاز اختبار 🧪' : 'تم إلغاء وسم جهاز الاختبار');
     });
 
     $('feedbackList').addEventListener('click', async (e) => {
