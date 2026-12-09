@@ -815,7 +815,16 @@
             <div class="card-title" style="margin-bottom:0;">🔢 توزيع وفلتر إصدارات التطبيق <span class="small-muted" style="font-weight:400;">(اضغط على أي إصدار لعرض مستخدميه)</span></div>
             <div id="versionFilterBanner" class="small-muted"></div>
           </div>
-          <div id="versionDist" class="chips" style="margin-bottom:0;"></div>
+          <div id="versionDist" class="chips" style="margin-bottom:10px;"></div>
+          <div style="border-top:1px solid rgba(255,255,255,.08); padding-top:10px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
+            <div class="row" style="gap:8px; flex-wrap:wrap; align-items:center;">
+              <span class="small-muted" style="font-weight:700; color:#e2e8f0;">🚀 متابعة التحديث منذ موعد الإطلاق:</span>
+              <input id="releaseDateInput" class="input ltr" type="datetime-local" style="width:auto; min-width:205px; padding:6px 10px; font-size:12px;" title="حدد تاريخ ووقت إطلاق التحديث لفرز من فتح التطبيق ولم يحدّث" />
+              <button id="btnSetReleaseNow" class="btn btn-outline btn-sm" type="button" title="تثبيت الوقت الحالي كموعد إطلاق">⏱️ الآن</button>
+              <button id="btnClearReleaseDate" class="btn btn-outline btn-sm" type="button" title="مسح موعد الإطلاق">✕</button>
+            </div>
+            <div id="releaseTrackerSummary" class="chips" style="margin-bottom:0;"></div>
+          </div>
         </div>
 
         <div class="row" style="gap:10px; margin-bottom:12px; flex-wrap:wrap;">
@@ -1386,6 +1395,16 @@
       targetedCampaigns: [],
       userFilter: 'all',
       versionFilter: 'all',
+      releaseDateMs: (() => {
+        try {
+          const saved = localStorage.getItem('nizamy_release_date_iso');
+          if (saved) {
+            const t = new Date(saved).getTime();
+            return Number.isFinite(t) ? t : null;
+          }
+        } catch (_) {}
+        return null;
+      })(),
       dmLogFilter: 'all',
       hideTestDevices: false,
       userSort: 'last_seen',
@@ -1774,15 +1793,24 @@
     function getUserUpdateStatus(u, latestVer) {
       const cur = normVer(u.appVersion || u.version);
       const lat = normVer(latestVer);
-      if (!cur || !lat) return { code: 'unknown', label: '', cls: '' };
-      if (cur !== lat) return { code: 'outdated', label: '⏳ لم يحدّث', cls: 'pill-danger' };
+      if (!cur || !lat) return { code: 'unknown', subCode: '', label: '', cls: '' };
+      if (cur !== lat) {
+        if (state.releaseDateMs) {
+          const lastMs = toDate(u.lastSeenAt || u.lastSeen || u.updatedAt || u.firstSeenAt || u.createdAt)?.getTime() || 0;
+          if (lastMs >= state.releaseDateMs) {
+            return { code: 'outdated', subCode: 'opened_not_updated', label: '👀 فتح ومحدثش', cls: 'pill-gold' };
+          }
+          return { code: 'outdated', subCode: 'not_opened_since_release', label: '😴 مفتحش منذ الإطلاق', cls: 'pill-danger' };
+        }
+        return { code: 'outdated', subCode: '', label: '⏳ لم يحدّث', cls: 'pill-danger' };
+      }
       const prev = normVer(u.previousAppVersion);
       const first = normVer(u.firstAppVersion);
       if ((prev && prev !== cur) || (first && first !== cur)) {
         const fromV = prev || first;
-        return { code: 'upgraded', label: `🔄 محدّث (V${fromV} ← V${cur})`, cls: 'pill-emerald' };
+        return { code: 'upgraded', subCode: '', label: `🔄 محدّث (V${fromV} ← V${cur})`, cls: 'pill-emerald' };
       }
-      return { code: 'fresh', label: '✨ جديد على الأحدث', cls: 'pill-gold' };
+      return { code: 'fresh', subCode: '', label: '✨ جديد على الأحدث', cls: 'pill-gold' };
     }
 
     function getDeduplicatedUsers() {
@@ -1849,7 +1877,7 @@
       }
       const activeUsers = state.hideTestDevices ? allDedupUsers.filter((u) => !isTestOrAdminUser(u)) : allDedupUsers;
       let active24 = 0, active48 = 0, active7d = 0, inactive7dCnt = 0, lifetimeCnt = 0, trialCnt = 0, noEmailCnt = 0, latestCnt = 0;
-      let upgradedCnt = 0, freshCnt = 0, outdatedCnt = 0;
+      let upgradedCnt = 0, freshCnt = 0, outdatedCnt = 0, openedNotUpdatedCnt = 0, notOpenedSinceReleaseCnt = 0;
       const verMap = {};
 
       activeUsers.forEach((u) => {
@@ -1868,7 +1896,11 @@
         const upSt = getUserUpdateStatus(u, latestVer);
         if (upSt.code === 'upgraded') upgradedCnt++;
         else if (upSt.code === 'fresh') freshCnt++;
-        else if (upSt.code === 'outdated') outdatedCnt++;
+        else if (upSt.code === 'outdated') {
+          outdatedCnt++;
+          if (upSt.subCode === 'opened_not_updated') openedNotUpdatedCnt++;
+          else if (upSt.subCode === 'not_opened_since_release') notOpenedSinceReleaseCnt++;
+        }
       });
 
       const totalPro = lifetimeCnt + trialCnt;
@@ -2016,6 +2048,18 @@
         }
       }
 
+      if ($('releaseTrackerSummary')) {
+        if (state.releaseDateMs) {
+          $('releaseTrackerSummary').innerHTML = [
+            `<button class="chip ${state.userFilter === 'latest' ? 'active' : ''}" data-release-filter="latest" style="border-color:rgba(16,185,129,.45);">🔄 محدّث (${latestCnt})</button>`,
+            `<button class="chip ${state.userFilter === 'opened_not_updated' ? 'active' : ''}" data-release-filter="opened_not_updated" style="border-color:rgba(245,158,11,.55); color:#fcd34d;">👀 فتح ومحدثش (${openedNotUpdatedCnt})</button>`,
+            `<button class="chip ${state.userFilter === 'not_opened_since_release' ? 'active' : ''}" data-release-filter="not_opened_since_release" style="border-color:rgba(239,68,68,.45); color:#fca5a5;">😴 مفتحش أصلاً (${notOpenedSinceReleaseCnt})</button>`
+          ].join('');
+        } else {
+          $('releaseTrackerSummary').innerHTML = '<span class="small-muted">اضغط «⏱️ الآن» عند نشر التحديث لتفعيل الفرز التلقائي</span>';
+        }
+      }
+
       const filters = [
         { key: 'all', label: `الكل (${activeUsers.length})` },
         { key: 'lifetime', label: `Pro مدى الحياة 👑 (${lifetimeCnt})` },
@@ -2026,6 +2070,10 @@
         { key: 'upgraded', label: `🔄 حدّثوا بأنفسهم (${upgradedCnt})` },
         { key: 'fresh', label: `✨ جداد على الأحدث (${freshCnt})` },
         { key: 'outdated', label: `⏳ لم يحدّثوا (${outdatedCnt})` },
+        ...(state.releaseDateMs ? [
+          { key: 'opened_not_updated', label: `👀 فتح ومحدثش (${openedNotUpdatedCnt})` },
+          { key: 'not_opened_since_release', label: `😴 مفتحش منذ الإطلاق (${notOpenedSinceReleaseCnt})` }
+        ] : []),
         { key: 'male', label: `👨 ذكور (${maleCnt})` },
         { key: 'female', label: `👩 إناث (${femaleCnt})` },
         { key: 'no_email', label: `بدون إيميل (${noEmailCnt})` },
@@ -2191,6 +2239,8 @@
         if (state.userFilter === 'upgraded' && upSt.code !== 'upgraded') return false;
         if (state.userFilter === 'fresh' && upSt.code !== 'fresh') return false;
         if (state.userFilter === 'outdated' && upSt.code !== 'outdated') return false;
+        if (state.userFilter === 'opened_not_updated' && upSt.subCode !== 'opened_not_updated') return false;
+        if (state.userFilter === 'not_opened_since_release' && upSt.subCode !== 'not_opened_since_release') return false;
         if (state.userFilter === 'male' && normalizeGender(u.gender) !== 'male') return false;
         if (state.userFilter === 'female' && normalizeGender(u.gender) !== 'female') return false;
         if (state.userFilter === 'no_email' && u.email) return false;
@@ -2834,6 +2884,65 @@
       if (state.userFilter === 'duplicates') state.userFilter = 'all';
       renderStats();
     });
+
+    // Smart Release-Date Update Tracker wiring
+    function formatLocalDateTimeInput(ms) {
+      const d = new Date(ms);
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+    if ($('releaseDateInput')) {
+      if (state.releaseDateMs) {
+        $('releaseDateInput').value = formatLocalDateTimeInput(state.releaseDateMs);
+      }
+      $('releaseDateInput').addEventListener('change', (e) => {
+        const val = e.target.value;
+        if (!val) {
+          state.releaseDateMs = null;
+          try { localStorage.removeItem('nizamy_release_date_iso'); } catch (_) {}
+          if (state.userFilter === 'opened_not_updated' || state.userFilter === 'not_opened_since_release') {
+            state.userFilter = 'all';
+          }
+        } else {
+          const t = new Date(val).getTime();
+          if (Number.isFinite(t)) {
+            state.releaseDateMs = t;
+            try { localStorage.setItem('nizamy_release_date_iso', new Date(t).toISOString()); } catch (_) {}
+          }
+        }
+        renderStats();
+      });
+    }
+    if ($('btnSetReleaseNow')) {
+      $('btnSetReleaseNow').addEventListener('click', () => {
+        const nowMs = Date.now();
+        state.releaseDateMs = nowMs;
+        if ($('releaseDateInput')) $('releaseDateInput').value = formatLocalDateTimeInput(nowMs);
+        try { localStorage.setItem('nizamy_release_date_iso', new Date(nowMs).toISOString()); } catch (_) {}
+        toast('تم تثبيت موعد الإطلاق الآن ✅');
+        renderStats();
+      });
+    }
+    if ($('btnClearReleaseDate')) {
+      $('btnClearReleaseDate').addEventListener('click', () => {
+        state.releaseDateMs = null;
+        if ($('releaseDateInput')) $('releaseDateInput').value = '';
+        try { localStorage.removeItem('nizamy_release_date_iso'); } catch (_) {}
+        if (state.userFilter === 'opened_not_updated' || state.userFilter === 'not_opened_since_release') {
+          state.userFilter = 'all';
+        }
+        renderStats();
+      });
+    }
+    if ($('releaseTrackerSummary')) {
+      $('releaseTrackerSummary').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-release-filter]');
+        if (!btn) return;
+        const picked = btn.dataset.releaseFilter;
+        state.userFilter = state.userFilter === picked ? 'all' : picked;
+        renderStats();
+      });
+    }
 
     // Open user modal
     $('usersList').addEventListener('click', (e) => {
