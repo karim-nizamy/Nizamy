@@ -126,6 +126,7 @@
     body[data-theme="softLight"] .text-sky-300 { color: #0369A1 !important; }
     body[data-theme="softLight"] .btn-primary,
     body[data-theme="softLight"] .btn-primary span { color: #FFFFFF !important; }
+    body[data-theme="softLight"] .social-icon-white { color: #FFFFFF !important; }
     body[data-theme="softLight"] .accent-pill { color: #065F46 !important; }
     body[data-theme="softLight"] .glass-card { border-color: #DCE3F0 !important; box-shadow: 0 10px 30px -12px rgba(15, 23, 42, 0.10); }
     body[data-theme="softLight"] .bg-white\/5,
@@ -135,6 +136,8 @@
     body[data-theme="softLight"] #heroPhoneCaption { color: #065F46 !important; }
     body[data-theme="softLight"] .theme-dot { border-color: rgba(15, 23, 42, 0.25); }
     body[data-theme="softLight"] .theme-dot.active { border-color: #0E9F6E; box-shadow: 0 0 0 3px rgba(14, 159, 110, 0.20); }
+    body[data-theme="softLight"] .nav-social-btn { background: #FFFFFF; border-color: #CBD5E1; color: #334155; }
+    body[data-theme="softLight"] .nav-social-btn:hover { color: #0F172A; border-color: #0E9F6E; }
 
     * {
       font-family: 'Cairo', system-ui, -apple-system, sans-serif;
@@ -184,6 +187,28 @@
       box-shadow: 0 20px 50px -15px rgba(0, 0, 0, 0.55);
       transform: translateY(-3px);
     }
+
+    .nav-social-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      color: #CBD5E1;
+      transition: transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+    }
+
+    .nav-social-btn:hover {
+      transform: translateY(-2px);
+      color: #FFFFFF;
+    }
+
+    .nav-social-btn.ig:hover { background: rgba(225, 48, 108, 0.22); border-color: rgba(244, 114, 182, 0.6); color: #F9A8D4; }
+    .nav-social-btn.tt:hover { background: rgba(37, 244, 238, 0.18); border-color: rgba(37, 244, 238, 0.55); color: #67E8F9; }
+    .nav-social-btn.fb:hover { background: rgba(24, 119, 242, 0.22); border-color: rgba(96, 165, 250, 0.6); color: #93C5FD; }
 
     .accent-text {
       color: var(--accent);
@@ -316,7 +341,7 @@
 
   <!-- Floating Glass Navbar -->
   <header class="sticky top-0 z-50 backdrop-blur-xl bg-[#04100E]/75 border-b border-white/10">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-18 py-3 flex items-center justify-between gap-4">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-18 py-3 flex items-center justify-between gap-3">
       <a href="#top" class="flex items-center gap-3 group shrink-0">
         <img src="data:image/webp;base64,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" alt="شعار تطبيق نظامي" class="w-10 h-10 rounded-xl shadow-lg ring-1 ring-emerald-400/40 group-hover:scale-105 transition" />
         <div>
@@ -328,34 +353,56 @@
         </div>
       </a>
 
-      <nav class="hidden md:flex items-center gap-6 text-sm font-bold text-slate-300">
+      <nav class="hidden lg:flex items-center gap-5 text-sm font-bold text-slate-300">
         <a href="#whats-new" class="hover:text-white transition">الجديد في V5.2</a>
         <a href="#features" class="hover:text-white transition">المميزات</a>
         <a href="#screenshots" class="hover:text-white transition">لقطات حقيقية</a>
         <a href="#pricing" class="hover:text-white transition">الباقات</a>
-        <a href="#install" class="hover:text-white transition">طريقة التثبيت</a>
+        <a href="#install" class="hover:text-white transition">التثبيت</a>
         <a href="#faq" class="hover:text-white transition">الأسئلة الشائعة</a>
+        <a href="#social" class="hover:text-white transition">تابعنا</a>
       </nav>
 
-      <div class="flex items-center gap-2.5">
-        <a href="https://github.com/karim-nizamy/Nizamy/releases/latest/download/Nizamy.apk" class="btn-primary text-white font-extrabold text-xs sm:text-sm px-4 sm:px-5 py-2.5 rounded-xl flex items-center gap-2">
+      <div class="flex items-center gap-2">
+        <!-- Prominent Social Icons in Navbar -->
+        <div class="hidden sm:flex items-center gap-1.5 pl-1" aria-label="حسابات نظامي على السوشيال ميديا">
+          <a href="https://www.instagram.com/nizamy.app/" target="_blank" rel="noopener noreferrer" class="nav-social-btn ig" title="إنستغرام (@nizamy.app)" aria-label="إنستغرام">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line></svg>
+          </a>
+          <a href="https://www.tiktok.com/@nizamy.app" target="_blank" rel="noopener noreferrer" class="nav-social-btn tt" title="تيك توك (@nizamy.app)" aria-label="تيك توك">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z"/></svg>
+          </a>
+          <a href="https://www.facebook.com/profile.php?id=61597016853291" target="_blank" rel="noopener noreferrer" class="nav-social-btn fb" title="فيسبوك (نظامي - Nizamy)" aria-label="فيسبوك">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14 13.5h2.5l1-4H14v-2c0-1.03 0-2 2-2h1.5V2.14c-.326-.043-1.557-.14-2.857-.14C11.928 2 10 3.657 10 6.7v2.8H7v4h3V22h4v-8.5z"/></svg>
+          </a>
+        </div>
+
+        <a href="https://github.com/karim-nizamy/Nizamy/releases/latest/download/Nizamy.apk" class="btn-primary text-white font-extrabold text-xs sm:text-sm px-4 sm:px-5 py-2.5 rounded-xl flex items-center gap-2 shrink-0">
           <span>⬇️</span>
           <span>حمّل V5.2</span>
         </a>
-        <button id="mobileMenuBtn" type="button" aria-label="القائمة" class="md:hidden p-2.5 rounded-xl bg-white/5 border border-white/10 text-slate-200 hover:bg-white/10">
+        <button id="mobileMenuBtn" type="button" aria-label="القائمة" class="lg:hidden p-2.5 rounded-xl bg-white/5 border border-white/10 text-slate-200 hover:bg-white/10">
           ☰
         </button>
       </div>
     </div>
 
     <!-- Mobile Nav Drawer -->
-    <div id="mobileMenu" class="hidden md:hidden border-t border-white/10 bg-[#04100E]/95 px-4 py-4 space-y-2 text-sm font-bold">
+    <div id="mobileMenu" class="hidden lg:hidden border-t border-white/10 bg-[#04100E]/95 px-4 py-4 space-y-2 text-sm font-bold">
       <a href="#whats-new" class="block py-2 px-3 rounded-lg text-slate-200 hover:bg-white/5">✨ الجديد في V5.2</a>
       <a href="#features" class="block py-2 px-3 rounded-lg text-slate-200 hover:bg-white/5">🚀 المميزات</a>
       <a href="#screenshots" class="block py-2 px-3 rounded-lg text-slate-200 hover:bg-white/5">📱 لقطات حقيقية</a>
       <a href="#pricing" class="block py-2 px-3 rounded-lg text-slate-200 hover:bg-white/5">👑 الباقات</a>
       <a href="#install" class="block py-2 px-3 rounded-lg text-slate-200 hover:bg-white/5">⚡ طريقة التثبيت</a>
       <a href="#faq" class="block py-2 px-3 rounded-lg text-slate-200 hover:bg-white/5">❓ الأسئلة الشائعة</a>
+      <div class="pt-3 mt-2 border-t border-white/10 flex items-center justify-between gap-2 px-2">
+        <span class="text-xs text-slate-400">تابعنا على السوشيال ميديا:</span>
+        <div class="flex items-center gap-2">
+          <a href="https://www.instagram.com/nizamy.app/" target="_blank" rel="noopener noreferrer" class="nav-social-btn ig" title="إنستغرام" aria-label="إنستغرام"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line></svg></a>
+          <a href="https://www.tiktok.com/@nizamy.app" target="_blank" rel="noopener noreferrer" class="nav-social-btn tt" title="تيك توك" aria-label="تيك توك"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z"/></svg></a>
+          <a href="https://www.facebook.com/profile.php?id=61597016853291" target="_blank" rel="noopener noreferrer" class="nav-social-btn fb" title="فيسبوك" aria-label="فيسبوك"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14 13.5h2.5l1-4H14v-2c0-1.03 0-2 2-2h1.5V2.14c-.326-.043-1.557-.14-2.857-.14C11.928 2 10 3.657 10 6.7v2.8H7v4h3V22h4v-8.5z"/></svg></a>
+        </div>
+      </div>
     </div>
   </header>
 
@@ -788,8 +835,51 @@
       </div>
     </section>
 
+    <!-- SOCIAL MEDIA COMMUNITY SECTION -->
+    <section id="social" class="py-14 sm:py-18">
+      <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center max-w-2xl mx-auto mb-9">
+          <span class="inline-block px-4 py-1 rounded-full accent-pill text-xs font-extrabold mb-3">مجتمع نظامي</span>
+          <h2 class="text-2xl sm:text-3xl font-black text-white mb-2">تابعنا على السوشيال ميديا</h2>
+          <p class="text-slate-300 text-sm">شروحات سريعة، تحديثات أول بأول، وأفكار عملية للالتزام اليومي</p>
+        </div>
+
+        <div class="grid sm:grid-cols-3 gap-4">
+          <a href="https://www.instagram.com/nizamy.app/" target="_blank" rel="noopener noreferrer" class="glass-card rounded-2xl p-5 flex items-center gap-4 group">
+            <div class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 social-icon-white text-white shadow-lg group-hover:scale-105 transition" style="background:linear-gradient(135deg,#F58529,#DD2A7B,#8134AF);">
+              <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line></svg>
+            </div>
+            <div class="min-w-0">
+              <div class="font-extrabold text-white text-base group-hover:text-pink-300 transition">إنستغرام</div>
+              <div class="text-xs text-slate-400 font-bold" dir="ltr">@nizamy.app</div>
+            </div>
+          </a>
+
+          <a href="https://www.tiktok.com/@nizamy.app" target="_blank" rel="noopener noreferrer" class="glass-card rounded-2xl p-5 flex items-center gap-4 group">
+            <div class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 social-icon-white text-white shadow-lg border border-white/15 group-hover:scale-105 transition" style="background:linear-gradient(135deg,#111827,#000000); box-shadow: -2px -2px 0 rgba(37,244,238,0.45), 2px 2px 0 rgba(254,44,85,0.45);">
+              <svg class="w-6 h-6" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z"/></svg>
+            </div>
+            <div class="min-w-0">
+              <div class="font-extrabold text-white text-base group-hover:text-cyan-300 transition">تيك توك</div>
+              <div class="text-xs text-slate-400 font-bold" dir="ltr">@nizamy.app</div>
+            </div>
+          </a>
+
+          <a href="https://www.facebook.com/profile.php?id=61597016853291" target="_blank" rel="noopener noreferrer" class="glass-card rounded-2xl p-5 flex items-center gap-4 group">
+            <div class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 social-icon-white text-white shadow-lg group-hover:scale-105 transition" style="background:linear-gradient(135deg,#1877F2,#0C52B5);">
+              <svg class="w-6 h-6" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14 13.5h2.5l1-4H14v-2c0-1.03 0-2 2-2h1.5V2.14c-.326-.043-1.557-.14-2.857-.14C11.928 2 10 3.657 10 6.7v2.8H7v4h3V22h4v-8.5z"/></svg>
+            </div>
+            <div class="min-w-0">
+              <div class="font-extrabold text-white text-base group-hover:text-sky-300 transition">فيسبوك</div>
+              <div class="text-xs text-slate-400 font-bold">نظامي - Nizamy</div>
+            </div>
+          </a>
+        </div>
+      </div>
+    </section>
+
     <!-- FINAL CTA BANNER -->
-    <section class="py-16">
+    <section class="pb-16 pt-2">
       <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="glass-card rounded-3xl p-8 sm:p-12 text-center relative overflow-hidden border-emerald-400/35">
           <h2 class="text-2xl sm:text-4xl font-black text-white mb-3">جاهز تبدأ نسخة أقوى من يومك؟</h2>
@@ -816,12 +906,16 @@
         </div>
       </div>
 
-      <div class="flex flex-wrap items-center justify-center gap-4 text-xs sm:text-sm font-bold text-slate-300">
+      <div class="flex flex-wrap items-center justify-center gap-3 sm:gap-4 text-xs sm:text-sm font-bold text-slate-300">
+        <div class="flex items-center gap-2">
+          <a href="https://www.instagram.com/nizamy.app/" target="_blank" rel="noopener noreferrer" class="nav-social-btn ig" title="إنستغرام" aria-label="إنستغرام"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line></svg></a>
+          <a href="https://www.tiktok.com/@nizamy.app" target="_blank" rel="noopener noreferrer" class="nav-social-btn tt" title="تيك توك" aria-label="تيك توك"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z"/></svg></a>
+          <a href="https://www.facebook.com/profile.php?id=61597016853291" target="_blank" rel="noopener noreferrer" class="nav-social-btn fb" title="فيسبوك" aria-label="فيسبوك"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14 13.5h2.5l1-4H14v-2c0-1.03 0-2 2-2h1.5V2.14c-.326-.043-1.557-.14-2.857-.14C11.928 2 10 3.657 10 6.7v2.8H7v4h3V22h4v-8.5z"/></svg></a>
+        </div>
+        <span class="text-slate-600 hidden sm:inline">•</span>
         <a href="https://shrub-jumpsuit-038.notion.site/Nizamy-Privacy-Policy-422665790cd780e5aa1af789d624c8cf" target="_blank" rel="noopener noreferrer" class="hover:text-emerald-300 transition">سياسة الخصوصية</a>
         <span class="text-slate-600">•</span>
         <a href="https://drive.google.com/file/d/1G1fYw9IkENA5tdGvUHQlfpJw_0d_qnS5/view?usp=drivesdk" target="_blank" rel="noopener noreferrer" class="hover:text-emerald-300 transition">دليل V5.2 (PDF)</a>
-        <span class="text-slate-600">•</span>
-        <a href="https://www.instagram.com/nizamy.app/" target="_blank" rel="noopener noreferrer" class="hover:text-emerald-300 transition">إنستغرام (@nizamy.app)</a>
         <span class="text-slate-600">•</span>
         <button id="copyEmailBtn" type="button" class="hover:text-emerald-300 transition cursor-pointer">📧 tawdeanjuman@gmail.com</button>
       </div>
