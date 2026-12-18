@@ -209,6 +209,7 @@
     .nav-social-btn.ig:hover { background: rgba(225, 48, 108, 0.22); border-color: rgba(244, 114, 182, 0.6); color: #F9A8D4; }
     .nav-social-btn.tt:hover { background: rgba(37, 244, 238, 0.18); border-color: rgba(37, 244, 238, 0.55); color: #67E8F9; }
     .nav-social-btn.fb:hover { background: rgba(24, 119, 242, 0.22); border-color: rgba(96, 165, 250, 0.6); color: #93C5FD; }
+    .nav-social-btn.tg:hover { background: rgba(34, 158, 217, 0.24); border-color: rgba(56, 189, 248, 0.65); color: #7DD3FC; }
 
     .accent-text {
       color: var(--accent);
@@ -375,6 +376,9 @@
           <a href="https://www.facebook.com/profile.php?id=61597016853291" target="_blank" rel="noopener noreferrer" class="nav-social-btn fb" title="فيسبوك (نظامي - Nizamy)" aria-label="فيسبوك">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14 13.5h2.5l1-4H14v-2c0-1.03 0-2 2-2h1.5V2.14c-.326-.043-1.557-.14-2.857-.14C11.928 2 10 3.657 10 6.7v2.8H7v4h3V22h4v-8.5z"/></svg>
           </a>
+          <a href="https://t.me/nizamyapp" target="_blank" rel="noopener noreferrer" class="nav-social-btn tg" title="قناة تليجرام (@nizamyapp)" aria-label="تليجرام">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.426 2.574a1.5 1.5 0 0 0-1.573-.267L2.94 9.217a1.5 1.5 0 0 0 .095 2.812l4.41 1.47 1.693 5.08a1.25 1.25 0 0 0 2.135.424l2.49-2.768 4.465 3.298a1.5 1.5 0 0 0 2.357-.874l2.89-14.535a1.5 1.5 0 0 0-.049-1.55ZM9.65 13.48l8.18-6.43-6.44 7.77-.36 2.94-1.38-4.28Z"/></svg>
+          </a>
         </div>
 
         <a href="https://github.com/karim-nizamy/Nizamy/releases/latest/download/Nizamy.apk" class="btn-primary text-white font-extrabold text-xs sm:text-sm px-4 sm:px-5 py-2.5 rounded-xl flex items-center gap-2 shrink-0">
@@ -401,6 +405,7 @@
           <a href="https://www.instagram.com/nizamy.app/" target="_blank" rel="noopener noreferrer" class="nav-social-btn ig" title="إنستغرام" aria-label="إنستغرام"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line></svg></a>
           <a href="https://www.tiktok.com/@nizamy.app" target="_blank" rel="noopener noreferrer" class="nav-social-btn tt" title="تيك توك" aria-label="تيك توك"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z"/></svg></a>
           <a href="https://www.facebook.com/profile.php?id=61597016853291" target="_blank" rel="noopener noreferrer" class="nav-social-btn fb" title="فيسبوك" aria-label="فيسبوك"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14 13.5h2.5l1-4H14v-2c0-1.03 0-2 2-2h1.5V2.14c-.326-.043-1.557-.14-2.857-.14C11.928 2 10 3.657 10 6.7v2.8H7v4h3V22h4v-8.5z"/></svg></a>
+          <a href="https://t.me/nizamyapp" target="_blank" rel="noopener noreferrer" class="nav-social-btn tg" title="تليجرام" aria-label="تليجرام"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.426 2.574a1.5 1.5 0 0 0-1.573-.267L2.94 9.217a1.5 1.5 0 0 0 .095 2.812l4.41 1.47 1.693 5.08a1.25 1.25 0 0 0 2.135.424l2.49-2.768 4.465 3.298a1.5 1.5 0 0 0 2.357-.874l2.89-14.535a1.5 1.5 0 0 0-.049-1.55ZM9.65 13.48l8.18-6.43-6.44 7.77-.36 2.94-1.38-4.28Z"/></svg></a>
         </div>
       </div>
     </div>
@@ -430,15 +435,19 @@
             </p>
 
             <!-- Primary & Secondary CTAs -->
-            <div class="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3.5 mb-8">
+            <div class="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3 mb-4">
               <a href="https://github.com/karim-nizamy/Nizamy/releases/latest/download/Nizamy.apk" class="w-full sm:w-auto btn-primary text-white font-black text-base px-8 py-4 rounded-2xl flex items-center justify-center gap-3">
                 <span class="text-xl">📲</span>
                 <span>تحميل مباشر للأندرويد (V5.2)</span>
               </a>
-              <a href="#whats-new" class="w-full sm:w-auto px-6 py-4 rounded-2xl font-bold text-sm sm:text-base text-slate-100 bg-white/5 hover:bg-white/10 border border-white/15 transition flex items-center justify-center gap-2">
-                <span>اكتشف الجديد في V5.2</span>
-                <span>↓</span>
+              <a href="https://t.me/nizamyapp" target="_blank" rel="noopener noreferrer" class="w-full sm:w-auto px-6 py-4 rounded-2xl font-extrabold text-sm sm:text-base text-sky-100 bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 transition flex items-center justify-center gap-2.5">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.426 2.574a1.5 1.5 0 0 0-1.573-.267L2.94 9.217a1.5 1.5 0 0 0 .095 2.812l4.41 1.47 1.693 5.08a1.25 1.25 0 0 0 2.135.424l2.49-2.768 4.465 3.298a1.5 1.5 0 0 0 2.357-.874l2.89-14.535a1.5 1.5 0 0 0-.049-1.55ZM9.65 13.48l8.18-6.43-6.44 7.77-.36 2.94-1.38-4.28Z"/></svg>
+                <span>تحميل سريع من تليجرام</span>
               </a>
+            </div>
+            <div class="flex flex-wrap items-center justify-center lg:justify-start gap-3 text-xs text-slate-400 mb-7">
+              <span>💡 لو النت بطيء أو التحميل بيقطع، قناة تليجرام الرسمية عليها ملف التطبيق جاهز ومثبّت.</span>
+              <a href="#whats-new" class="text-emerald-300 hover:text-emerald-200 font-bold shrink-0">اكتشف الجديد ↓</a>
             </div>
 
             <!-- Trust Micro-Badges -->
@@ -740,7 +749,7 @@
           <div class="glass-card rounded-3xl p-6 text-center">
             <div class="w-12 h-12 mx-auto rounded-2xl accent-pill flex items-center justify-center font-black text-xl mb-4">1</div>
             <h3 class="text-lg font-extrabold text-white mb-2">حمّل ملف التطبيق</h3>
-            <p class="text-sm text-slate-300 leading-relaxed">اضغط زر التحميل المباشر لتنزيل ملف <span class="font-bold text-emerald-300">Nizamy.apk</span> الرسمي من GitHub Releases.</p>
+            <p class="text-sm text-slate-300 leading-relaxed">اضغط زر التحميل المباشر لتنزيل ملف <span class="font-bold text-emerald-300">Nizamy.apk</span>، أو حمّله مباشرة من <a href="https://t.me/nizamyapp" target="_blank" rel="noopener noreferrer" class="text-sky-300 underline font-bold hover:text-sky-200">قناة تليجرام الرسمية</a> لو الإنترنت بطيء.</p>
           </div>
           <div class="glass-card rounded-3xl p-6 text-center">
             <div class="w-12 h-12 mx-auto rounded-2xl accent-pill flex items-center justify-center font-black text-xl mb-4">2</div>
@@ -754,10 +763,14 @@
           </div>
         </div>
 
-        <div class="mt-8 text-center">
+        <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
+          <a href="https://t.me/nizamyapp" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2.5 px-5 py-3 rounded-2xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 text-sm font-extrabold text-sky-100 transition">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.426 2.574a1.5 1.5 0 0 0-1.573-.267L2.94 9.217a1.5 1.5 0 0 0 .095 2.812l4.41 1.47 1.693 5.08a1.25 1.25 0 0 0 2.135.424l2.49-2.768 4.465 3.298a1.5 1.5 0 0 0 2.357-.874l2.89-14.535a1.5 1.5 0 0 0-.049-1.55ZM9.65 13.48l8.18-6.43-6.44 7.77-.36 2.94-1.38-4.28Z"/></svg>
+            <span>تحميل بديل سريع من قناة تليجرام (للنت البطيء)</span>
+          </a>
           <a href="https://drive.google.com/file/d/1G1fYw9IkENA5tdGvUHQlfpJw_0d_qnS5/view?usp=drivesdk" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/15 text-sm font-bold text-emerald-200 transition">
             <span>📘</span>
-            <span>تصفح دليل نظامي السريع V5.2 (اقرأني أولاً PDF)</span>
+            <span>تصفح دليل نظامي السريع V5.2 (PDF)</span>
           </a>
         </div>
       </div>
@@ -773,6 +786,26 @@
 
         <div id="faqList" class="space-y-3">
           <div class="faq-item glass-card rounded-2xl overflow-hidden open">
+            <button type="button" class="faq-trigger w-full px-6 py-4 flex items-center justify-between gap-4 text-right font-extrabold text-white text-sm sm:text-base">
+              <span>ظهرت لي رسالة «الحزمة غير صالحة» أو «تعذّر تثبيت التطبيق»، إيه الحل؟</span>
+              <span class="faq-chevron text-emerald-400 transition-transform duration-200">⌄</span>
+            </button>
+            <div class="faq-body px-6 pb-5 text-sm text-slate-300 leading-relaxed">
+              الرسالة دي سببها في أغلب الأحيان إن الإنترنت ضعف أو قطع للحظة قبل ما يكتمل تحميل ملف التطبيق (حجمه حوالي 137MB) فبينزل ناقص. <strong class="text-white">الحل السريع والمضمون:</strong> احذف الملف الناقص وحمّل النسخة الكاملة مباشرة من <a href="https://t.me/nizamyapp" target="_blank" rel="noopener noreferrer" class="text-sky-300 underline font-extrabold hover:text-sky-200">قناة نظامي الرسمية على تليجرام (@nizamyapp)</a>، لأن تليجرام بيحفظ التحميل وبيكمّله من غير ما يقطع حتى مع الإنترنت البطيء.
+            </div>
+          </div>
+
+          <div class="faq-item glass-card rounded-2xl overflow-hidden">
+            <button type="button" class="faq-trigger w-full px-6 py-4 flex items-center justify-between gap-4 text-right font-extrabold text-white text-sm sm:text-base">
+              <span>مدينتي مش موجودة في القائمة اليدوية لمواقيت الصلاة، أظبطها إزاي؟</span>
+              <span class="faq-chevron text-emerald-400 transition-transform duration-200">⌄</span>
+            </button>
+            <div class="faq-body px-6 pb-5 text-sm text-slate-300 leading-relaxed">
+              بكل سهولة افتح <strong class="text-emerald-300">إعدادات مواقيت الصلاة</strong> جوه التطبيق وفعّل خيار <strong class="text-white">«تحديد الموقع التلقائي (GPS)»</strong> مع تشغيل الموقع في موبايلك — التطبيق هيظبطلك مواقيت مدينتك بدقة في أي دولة في العالم، وكمان بيحدّث المواقيت تلقائياً مع السفر أول ما تتحرك أكتر من 15 كم، وجاري إضافة مدن ودول عربية أكتر للقائمة اليدوية في التحديثات القادمة.
+            </div>
+          </div>
+
+          <div class="faq-item glass-card rounded-2xl overflow-hidden">
             <button type="button" class="faq-trigger w-full px-6 py-4 flex items-center justify-between gap-4 text-right font-extrabold text-white text-sm sm:text-base">
               <span>هل بياناتي بتتمسح لما أحدّث لإصدار V5.2؟</span>
               <span class="faq-chevron text-emerald-400 transition-transform duration-200">⌄</span>
@@ -818,7 +851,7 @@
               <span class="faq-chevron text-emerald-400 transition-transform duration-200">⌄</span>
             </button>
             <div class="faq-body px-6 pb-5 text-sm text-slate-300 leading-relaxed">
-              التطبيق آمن 100% وبياناتك محفوظة محلياً على جهازك (مع خيار نسخ احتياطي آمن لحسابك). التنبيه اللي بيظهر هو رسالة أندرويد الافتراضية لأي ملف APK بيتم تثبيته مباشرة من خارج Google Play.
+              التطبيق آمن 100% وبياناتك محفوظة محلياً على جهازك بدون إعلانات (مع خيار نسخ احتياطي آمن لحسابك). التنبيه اللي بيظهر هو رسالة أندرويد الافتراضية لأي ملف APK من خارج المتجر — لو ظهرت رسالة <strong class="text-white">Google Play Protect</strong> اضغط <strong class="text-emerald-300">«مزيد من التفاصيل»</strong> ثم <strong class="text-emerald-300">«التثبيت على أي حال»</strong> وهيتثبت معاك في ثانية.
             </div>
           </div>
 
@@ -844,7 +877,7 @@
           <p class="text-slate-300 text-sm">شروحات سريعة، تحديثات أول بأول، وأفكار عملية للالتزام اليومي</p>
         </div>
 
-        <div class="grid sm:grid-cols-3 gap-4">
+        <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <a href="https://www.instagram.com/nizamy.app/" target="_blank" rel="noopener noreferrer" class="glass-card rounded-2xl p-5 flex items-center gap-4 group">
             <div class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 social-icon-white text-white shadow-lg group-hover:scale-105 transition" style="background:linear-gradient(135deg,#F58529,#DD2A7B,#8134AF);">
               <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line></svg>
@@ -874,6 +907,16 @@
               <div class="text-xs text-slate-400 font-bold">نظامي - Nizamy</div>
             </div>
           </a>
+
+          <a href="https://t.me/nizamyapp" target="_blank" rel="noopener noreferrer" class="glass-card rounded-2xl p-5 flex items-center gap-4 group">
+            <div class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 social-icon-white text-white shadow-lg group-hover:scale-105 transition" style="background:linear-gradient(135deg,#2AABEE,#229ED9);">
+              <svg class="w-6 h-6" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.426 2.574a1.5 1.5 0 0 0-1.573-.267L2.94 9.217a1.5 1.5 0 0 0 .095 2.812l4.41 1.47 1.693 5.08a1.25 1.25 0 0 0 2.135.424l2.49-2.768 4.465 3.298a1.5 1.5 0 0 0 2.357-.874l2.89-14.535a1.5 1.5 0 0 0-.049-1.55ZM9.65 13.48l8.18-6.43-6.44 7.77-.36 2.94-1.38-4.28Z"/></svg>
+            </div>
+            <div class="min-w-0">
+              <div class="font-extrabold text-white text-base group-hover:text-sky-300 transition">قناة تليجرام</div>
+              <div class="text-xs text-slate-400 font-bold" dir="ltr">@nizamyapp · تحميل سريع</div>
+            </div>
+          </a>
         </div>
       </div>
     </section>
@@ -886,10 +929,16 @@
           <p class="text-slate-300 text-sm sm:text-base max-w-xl mx-auto mb-7">
             حمّل <strong class="text-emerald-300">نظامي V5.2</strong> دلوقتي مجاناً، نظّم عباداتك ومصاريفك، واستمتع بـ 10 أيام Pro هدية.
           </p>
-          <a href="https://github.com/karim-nizamy/Nizamy/releases/latest/download/Nizamy.apk" class="inline-flex items-center gap-3 btn-primary text-white font-black text-base px-9 py-4 rounded-2xl">
-            <span>⬇️</span>
-            <span>تحميل نظامي V5.2 للأندرويد</span>
-          </a>
+          <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
+            <a href="https://github.com/karim-nizamy/Nizamy/releases/latest/download/Nizamy.apk" class="w-full sm:w-auto inline-flex items-center justify-center gap-3 btn-primary text-white font-black text-base px-9 py-4 rounded-2xl">
+              <span>⬇️</span>
+              <span>تحميل نظامي V5.2 للأندرويد</span>
+            </a>
+            <a href="https://t.me/nizamyapp" target="_blank" rel="noopener noreferrer" class="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-6 py-4 rounded-2xl font-extrabold text-sm sm:text-base text-sky-100 bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 transition">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.426 2.574a1.5 1.5 0 0 0-1.573-.267L2.94 9.217a1.5 1.5 0 0 0 .095 2.812l4.41 1.47 1.693 5.08a1.25 1.25 0 0 0 2.135.424l2.49-2.768 4.465 3.298a1.5 1.5 0 0 0 2.357-.874l2.89-14.535a1.5 1.5 0 0 0-.049-1.55ZM9.65 13.48l8.18-6.43-6.44 7.77-.36 2.94-1.38-4.28Z"/></svg>
+              <span>أو حمّل من قناة تليجرام</span>
+            </a>
+          </div>
         </div>
       </div>
     </section>
@@ -911,6 +960,7 @@
           <a href="https://www.instagram.com/nizamy.app/" target="_blank" rel="noopener noreferrer" class="nav-social-btn ig" title="إنستغرام" aria-label="إنستغرام"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line></svg></a>
           <a href="https://www.tiktok.com/@nizamy.app" target="_blank" rel="noopener noreferrer" class="nav-social-btn tt" title="تيك توك" aria-label="تيك توك"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z"/></svg></a>
           <a href="https://www.facebook.com/profile.php?id=61597016853291" target="_blank" rel="noopener noreferrer" class="nav-social-btn fb" title="فيسبوك" aria-label="فيسبوك"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14 13.5h2.5l1-4H14v-2c0-1.03 0-2 2-2h1.5V2.14c-.326-.043-1.557-.14-2.857-.14C11.928 2 10 3.657 10 6.7v2.8H7v4h3V22h4v-8.5z"/></svg></a>
+          <a href="https://t.me/nizamyapp" target="_blank" rel="noopener noreferrer" class="nav-social-btn tg" title="قناة تليجرام" aria-label="تليجرام"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.426 2.574a1.5 1.5 0 0 0-1.573-.267L2.94 9.217a1.5 1.5 0 0 0 .095 2.812l4.41 1.47 1.693 5.08a1.25 1.25 0 0 0 2.135.424l2.49-2.768 4.465 3.298a1.5 1.5 0 0 0 2.357-.874l2.89-14.535a1.5 1.5 0 0 0-.049-1.55ZM9.65 13.48l8.18-6.43-6.44 7.77-.36 2.94-1.38-4.28Z"/></svg></a>
         </div>
         <span class="text-slate-600 hidden sm:inline">•</span>
         <a href="https://shrub-jumpsuit-038.notion.site/Nizamy-Privacy-Policy-422665790cd780e5aa1af789d624c8cf" target="_blank" rel="noopener noreferrer" class="hover:text-emerald-300 transition">سياسة الخصوصية</a>
