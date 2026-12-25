@@ -1499,8 +1499,15 @@ function selectLandmark(key) {
     namedBy = 'متاح للتسمية';
     subtitle = 'مستنية أوّل مؤسّس يبني المسجد باسمه';
   }
+  const safeNamedBy = String(namedBy)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/@[A-Za-z0-9._-]+/g, (m) => `<span dir="ltr" style="unicode-bidi:isolate">${m}</span>`);
   document.getElementById('lm-title').textContent = title;
-  document.getElementById('lm-named-by').textContent = `🏷️ التسمية / المسؤول: ${namedBy}`;
+  document.getElementById('lm-named-by').innerHTML = `🏷️ التسمية / المسؤول:&nbsp;${safeNamedBy}`;
   document.getElementById('lm-sub').textContent = subtitle;
   document.getElementById('landmark-card').classList.add('open');
   flyTo(cfg.pos, cfg.target, 950);
