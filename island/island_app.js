@@ -312,6 +312,7 @@ const oceanUniforms = {
   uShallowColor: { value: new THREE.Color('#28C6C8') },
   uFogColor: { value: new THREE.Color('#88B6E0') },
   uNightMix: { value: 0.0 },
+  uStormMix: { value: 0.0 },
 };
 const oceanMesh = new THREE.Mesh(
   new THREE.PlaneGeometry(4200, 4200, 1, 1),
@@ -327,7 +328,8 @@ const oceanMesh = new THREE.Mesh(
     `,
     fragmentShader: `
       uniform float uTime; uniform vec3 uSunDir; uniform vec3 uSunColor;
-      uniform vec3 uDeepColor; uniform vec3 uShallowColor; uniform vec3 uFogColor; uniform float uNightMix;
+      uniform vec3 uDeepColor; uniform vec3 uShallowColor; uniform vec3 uFogColor;
+      uniform float uNightMix; uniform float uStormMix;
       varying vec3 vWorldPos;
       float shoreR(float th) {
         return 136.0 * (1.0 + 0.075*sin(2.0*th+0.35) + 0.058*cos(3.0*th-0.85) + 0.036*sin(5.0*th+1.15) + 0.020*cos(7.0*th-0.25));
@@ -337,17 +339,24 @@ const oceanMesh = new THREE.Mesh(
         float r = length(p);
         float th = atan(-p.y, p.x);
         float d = r - shoreR(th);
-        float w1 = sin(p.x * 0.14 + uTime * 1.1) * cos(p.y * 0.11 - uTime * 0.8);
-        float w2 = sin(p.x * 0.31 - p.y * 0.27 + uTime * 1.6);
-        vec3 n = normalize(vec3((w1 * 0.045 + w2 * 0.025), 1.0, (w1 * 0.035 - w2 * 0.03)));
+        float chop = mix(1.0, 1.75, uStormMix);
+        float spd = mix(1.0, 1.55, uStormMix);
+        float w1 = sin(p.x * 0.12 + uTime * 1.05 * spd) * cos(p.y * 0.10 - uTime * 0.78 * spd);
+        float w2 = sin(p.x * 0.27 - p.y * 0.23 + uTime * 1.45 * spd);
+        float w3 = sin((p.x * 0.45 - p.y * 0.89) * 0.042 + w1 * 1.6 + uTime * 0.95 * spd);
+        vec3 n = normalize(vec3((w1 * 0.044 + w2 * 0.024 + w3 * 0.016) * chop, 1.0, (w1 * 0.036 - w2 * 0.026 - w3 * 0.020) * chop));
         vec3 v = normalize(cameraPosition - vWorldPos);
-        vec3 col = mix(uShallowColor, uDeepColor, smoothstep(4.0, 115.0, d));
+        vec3 col = mix(uShallowColor, uDeepColor, smoothstep(4.0, 125.0, d));
+        float distFade = 1.0 - smoothstep(140.0, 520.0, d);
+        float swellBand = smoothstep(0.62, 0.98, w3 * 0.5 + 0.5) * 0.055 * distFade * mix(0.6, 1.15, uStormMix);
+        col = mix(col, mix(vec3(0.45, 0.88, 0.94), vec3(0.28, 0.44, 0.56), max(uNightMix, uStormMix)), swellBand * smoothstep(8.0, 42.0, d));
         float waveMod = 1.2 * sin(20.0 * th + uTime * 0.9) + 0.7 * cos(32.0 * th - uTime * 0.7);
-        float foam = exp(-pow((d - (2.4 + waveMod)) / 3.4, 2.0)) * 0.68;
-        col = mix(col, vec3(0.92, 0.98, 0.99), foam * mix(1.0, 0.22, uNightMix));
+        float foam = exp(-pow((d - (2.4 + waveMod)) / 3.5, 2.0)) * 0.72;
+        col = mix(col, vec3(0.92, 0.98, 0.99), foam * mix(1.0, 0.26, uNightMix));
         vec3 h = normalize(normalize(uSunDir) + v);
-        col += uSunColor * pow(max(0.0, dot(n, h)), 96.0) * mix(0.65, 0.22, uNightMix);
-        float fogF = smoothstep(320.0, 1280.0, length(cameraPosition - vWorldPos));
+        float spec = pow(max(0.0, dot(n, h)), mix(84.0, 42.0, uStormMix));
+        col += uSunColor * spec * mix(0.68, 0.24, max(uNightMix, uStormMix * 0.7));
+        float fogF = smoothstep(380.0, 1480.0, length(cameraPosition - vWorldPos));
         col = mix(col, uFogColor, fogF);
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
@@ -409,22 +418,283 @@ const lanternHaloGroup = new THREE.Group();
 lanternHaloGroup.visible = false;
 scene.add(lanternHaloGroup);
 
-// Seagulls (Day) & Selected Plot Ring Marker
+// 8 Stylized 3D Seagulls with Articulated Flapping Wings (Day/Dusk)
 const gullGroup = new THREE.Group();
-const gullMat = new THREE.MeshStandardMaterial({ color: '#F6F8FA', roughness: 0.55 });
-const gullGeo = new THREE.BufferGeometry();
-gullGeo.setAttribute('position', new THREE.Float32BufferAttribute([
-  0, 0, 0.6, 1.8, 0.35, -0.2, 0.15, 0, -0.5,
-  0, 0, 0.6, -0.15, 0, -0.5, -1.8, 0.35, -0.2,
+const gullBodyMat = new THREE.MeshStandardMaterial({ color: '#F6F9FC', roughness: 0.55 });
+const gullTipMat = new THREE.MeshStandardMaterial({ color: '#4B5E6B', roughness: 0.65 });
+const gullBodyGeo = new THREE.ConeGeometry(0.18, 1.05, 6);
+gullBodyGeo.rotateX(Math.PI / 2);
+const gullWingGeo = new THREE.BufferGeometry();
+gullWingGeo.setAttribute('position', new THREE.Float32BufferAttribute([
+  0.0, 0.0, 0.28,  1.25, 0.16, -0.05,  0.0, 0.0, -0.26,
+  1.25, 0.16, -0.05,  2.15, -0.05, -0.34,  0.0, 0.0, -0.26,
 ], 3));
-gullGeo.computeVertexNormals();
+gullWingGeo.computeVertexNormals();
+const gullTipGeo = new THREE.BufferGeometry();
+gullTipGeo.setAttribute('position', new THREE.Float32BufferAttribute([
+  1.25, 0.16, -0.05,  2.22, -0.06, -0.36,  1.65, 0.05, -0.26,
+], 3));
+gullTipGeo.computeVertexNormals();
 const gulls = [];
-for (let i = 0; i < 10; i++) {
-  const m = new THREE.Mesh(gullGeo, gullMat);
-  m.userData = { rad: 48 + (i * 11) % 68, alt: 30 + (i * 7) % 24, ph: i * 0.628, spd: (i % 2 === 0 ? 1 : -1) * (0.14 + (i % 4) * 0.03), cy: -10 + (i % 3) * 14 };
-  gullGroup.add(m); gulls.push(m);
+for (let i = 0; i < 8; i++) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(gullBodyGeo, gullBodyMat);
+  g.add(body);
+  const leftWing = new THREE.Group();
+  leftWing.position.set(-0.08, 0.04, 0.0);
+  const lwInner = new THREE.Mesh(gullWingGeo, gullBodyMat);
+  lwInner.scale.x = -1;
+  lwInner.material = gullBodyMat;
+  const lwMat = gullBodyMat.clone();
+  lwMat.side = THREE.DoubleSide;
+  lwInner.material = lwMat;
+  const lwTip = new THREE.Mesh(gullTipGeo, gullTipMat.clone());
+  lwTip.material.side = THREE.DoubleSide;
+  lwTip.scale.x = -1;
+  leftWing.add(lwInner, lwTip);
+
+  const rightWing = new THREE.Group();
+  rightWing.position.set(0.08, 0.04, 0.0);
+  const rwInner = new THREE.Mesh(gullWingGeo, lwMat);
+  const rwTip = new THREE.Mesh(gullTipGeo, lwTip.material);
+  rightWing.add(rwInner, rwTip);
+
+  g.add(leftWing, rightWing);
+  const sc = 0.88 + (i % 3) * 0.2;
+  g.scale.setScalar(sc);
+  g.userData = {
+    rad: 44 + (i * 12) % 62,
+    alt: 27 + (i * 6.5) % 22,
+    ph: i * (Math.PI * 2 / 8),
+    spd: (i % 2 === 0 ? 1 : -1) * (0.14 + (i % 3) * 0.035),
+    cy: -42 + (i % 4) * 14,
+    flapSpd: 4.8 + (i % 3) * 0.8,
+    leftWing,
+    rightWing,
+  };
+  gullGroup.add(g);
+  gulls.push(g);
 }
 scene.add(gullGroup);
+
+// ---------------------------------------------------------------------------
+// 4b. Giant Living Horizon Tsunami (NE Horizon — scales with worldState.tsunamiDay)
+// ---------------------------------------------------------------------------
+const TSUNAMI_DIR = new THREE.Vector3(0.45, 0, -0.893).normalize();
+const TSUNAMI_BASE_H = 120;
+const TSUNAMI_DAY_TABLE = {
+  7: { dist: 860, h: 102, w: 1.38 },
+  6: { dist: 740, h: 114, w: 1.28 },
+  5: { dist: 625, h: 126, w: 1.18 },
+  4: { dist: 520, h: 138, w: 1.10 },
+  3: { dist: 425, h: 152, w: 1.02 },
+  2: { dist: 350, h: 165, w: 0.94 },
+  1: { dist: 270, h: 190, w: 0.88 },
+};
+const tsunamiUniforms = {
+  uTime: { value: 0.0 },
+  uFogColor: { value: new THREE.Color('#CBE0F0') },
+  uNightMix: { value: 0.0 },
+  uStormMix: { value: 0.0 },
+};
+const tsunamiGroup = new THREE.Group();
+(function buildTsunamiWave() {
+  const segX = 64, segY = 22;
+  const arcHalfW = 580;
+  const pos = [];
+  const uvs = [];
+  const idx = [];
+  for (let iy = 0; iy <= segY; iy++) {
+    const v = iy / segY; // 0 = below sea base, 1 = curling crest
+    for (let ix = 0; ix <= segX; ix++) {
+      const u = ix / segX; // 0..1 across width
+      const s = u * 2.0 - 1.0; // -1..1
+      // Smooth cosine taper ALL THE WAY DOWN to 0 at both edges (zero cliff-cut sides!)
+      const edgeTaper = Math.pow(Math.max(0, Math.cos(s * Math.PI * 0.5)), 1.25);
+      const x = s * arcHalfW;
+      const arcCurve = Math.pow(s, 2.0) * 185.0; // concave horizon embrace toward island
+      const curlForward = Math.pow(v, 2.0) * 64.0 - Math.pow(Math.max(0, v - 0.78) / 0.22, 2.0) * 20.0;
+      const z = arcCurve + curlForward * edgeTaper;
+      const crestRipple = (Math.sin(u * Math.PI * 14.0) * 3.0 + Math.cos(u * Math.PI * 25.0) * 1.6) * Math.pow(v, 1.8);
+      const rawY = iy === 0 ? -14.0 : (v * TSUNAMI_BASE_H - Math.pow(Math.max(0, v - 0.85) / 0.15, 2.0) * 8.0 + crestRipple);
+      const y = iy === 0 ? -14.0 : rawY * edgeTaper;
+      pos.push(x, y, z);
+      uvs.push(u, v);
+    }
+  }
+  const stride = segX + 1;
+  for (let iy = 0; iy < segY; iy++) {
+    for (let ix = 0; ix < segX; ix++) {
+      const a = iy * stride + ix;
+      const b = a + 1;
+      const c = a + stride;
+      const d = c + 1;
+      idx.push(a, b, d, a, d, c);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+
+  const mat = new THREE.ShaderMaterial({
+    uniforms: tsunamiUniforms,
+    side: THREE.DoubleSide,
+    vertexShader: `
+      uniform float uTime;
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+      void main() {
+        vUv = uv;
+        vec3 p = position;
+        float edge = pow(max(0.0, cos((uv.x * 2.0 - 1.0) * 1.570796)), 1.25);
+        float sway = sin(uv.x * 18.0 + uTime * 1.35) * 3.2 * uv.y * edge;
+        p.y += sin(uv.x * 26.0 - uTime * 1.75) * 1.8 * smoothstep(0.55, 1.0, uv.y) * edge;
+        p.z += sway;
+        vec4 wp = modelMatrix * vec4(p, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform vec3 uFogColor;
+      uniform float uNightMix;
+      uniform float uStormMix;
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 p) {
+        vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+          mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+          f.y
+        );
+      }
+      void main() {
+        float n1 = noise(vec2(vUv.x * 24.0, vUv.y * 6.0 - uTime * 0.55));
+        float n2 = noise(vec2(vUv.x * 58.0 + 3.1, vUv.y * 14.0 - uTime * 0.95));
+        float n3 = noise(vec2(vUv.x * 110.0, vUv.y * 22.0 + uTime * 0.65));
+        float streaks = n1 * 0.50 + n2 * 0.32 + n3 * 0.18;
+
+        vec3 dayBase = vec3(0.055, 0.408, 0.510); // matches ocean #0E6882
+        vec3 dayMid  = vec3(0.06, 0.48, 0.65);
+        vec3 dayLip  = vec3(0.22, 0.78, 0.85);
+        vec3 darkBase = vec3(0.027, 0.122, 0.188); // matches storm ocean #071F30
+        vec3 darkMid  = vec3(0.05, 0.22, 0.36);
+        vec3 darkLip  = vec3(0.18, 0.44, 0.56);
+
+        float dm = clamp(max(uNightMix * 0.92, uStormMix * 0.82), 0.0, 1.0);
+        vec3 baseCol = mix(dayBase, darkBase, dm);
+        vec3 midCol  = mix(dayMid, darkMid, dm);
+        vec3 lipCol  = mix(dayLip, darkLip, dm);
+
+        vec3 col = mix(baseCol, midCol, smoothstep(0.08, 0.56, vUv.y));
+        col = mix(col, lipCol, smoothstep(0.56, 0.90, vUv.y));
+        col += mix(vec3(0.06, 0.16, 0.20), vec3(0.03, 0.08, 0.12), dm) * smoothstep(0.42, 0.85, streaks) * smoothstep(0.15, 0.90, vUv.y);
+
+        // Organic breaking white seafoam crest & delicate lacy foam trails
+        float crestNoise = (n1 - 0.5) * 0.12 + (n2 - 0.5) * 0.06;
+        float foamLip = smoothstep(0.81 + crestNoise, 0.95, vUv.y);
+        float sprayVeins = smoothstep(0.58, 0.84, streaks) * smoothstep(0.36, 0.86, vUv.y) * 0.40;
+        float sideFade = smoothstep(0.0, 0.16, vUv.x) * (1.0 - smoothstep(0.84, 1.0, vUv.x));
+        vec3 foamCol = mix(vec3(0.95, 0.99, 1.0), vec3(0.68, 0.80, 0.88), dm * 0.72);
+        col = mix(col, foamCol, clamp((foamLip + sprayVeins) * sideFade, 0.0, 0.94));
+
+        // Seamless fade into ocean surface at bottom (y near 0)
+        col = mix(baseCol, col, smoothstep(0.02, 0.20, vUv.y));
+
+        // Partial atmospheric haze so tsunami stays dramatic even at Day 7!
+        float dist = length(cameraPosition - vWorldPos);
+        float fogF = smoothstep(450.0, 1900.0, dist) * 0.34;
+        col = mix(col, uFogColor, fogF);
+        gl_FragColor = vec4(col, 1.0);
+        #include <colorspace_fragment>
+      }
+    `,
+  });
+  const wallMesh = new THREE.Mesh(geo, mat);
+  tsunamiGroup.add(wallMesh);
+
+  // Soft white crest mist sprites riding along the middle 75% of the curling crest
+  const mistTex = makeHaloTexture();
+  const mistMat = new THREE.SpriteMaterial({
+    map: mistTex,
+    color: '#E6F9FF',
+    transparent: true,
+    opacity: 0.36,
+    depthWrite: false,
+  });
+  for (let i = 0; i < 12; i++) {
+    const s = (i / 11) * 1.5 - 0.75;
+    const edgeTaper = Math.pow(Math.max(0, Math.cos(s * Math.PI * 0.5)), 1.25);
+    const sp = new THREE.Sprite(mistMat);
+    sp.position.set(s * arcHalfW * 0.92, (TSUNAMI_BASE_H * 0.96) * edgeTaper, Math.pow(s, 2.0) * 185.0 + 48.0 * edgeTaper);
+    const sz = 78 * edgeTaper + 28;
+    sp.scale.set(sz * 1.5, sz * 0.55, 1);
+    tsunamiGroup.add(sp);
+  }
+})();
+tsunamiGroup.visible = true;
+scene.add(tsunamiGroup);
+
+// Dynamic World State containers (orchards, waterfall FX, hidden vote structures, future modules)
+const orchardsGroup = new THREE.Group();
+const breezeFoliageObjs = [];
+scene.add(orchardsGroup);
+
+const waterfallFxGroup = new THREE.Group();
+const waterfallMistSprites = [];
+let waterfallFlowUniforms = null;
+scene.add(waterfallFxGroup);
+
+const voteStructGroup = new THREE.Group();
+const voteStructs = { seawall: new THREE.Group(), lighthouse: new THREE.Group(), fortress: new THREE.Group() };
+voteStructs.seawall.visible = false;
+voteStructs.lighthouse.visible = false;
+voteStructs.fortress.visible = false;
+voteStructGroup.add(voteStructs.seawall, voteStructs.lighthouse, voteStructs.fortress);
+scene.add(voteStructGroup);
+let lighthouseBeamGroup = null;
+let lighthouseLanternMat = null;
+
+// Future season expansion module registry (loaded dynamically later when enabled in unlockedModules)
+const MODULE_REGISTRY = {
+  mountain_cave: null,
+  tribes_animals: null,
+  neighbor_islands: null,
+  island_airport: null,
+};
+const loadedModules = new Set();
+function syncUnlockedModules(list = []) {
+  if (!Array.isArray(list)) return;
+  for (const id of list) {
+    if (loadedModules.has(id)) continue;
+    const loaderFn = MODULE_REGISTRY[id];
+    if (typeof loaderFn === 'function') {
+      loadedModules.add(id);
+      try { loaderFn(scene); } catch {}
+    }
+  }
+}
+
+const DEFAULT_WORLD_STATE = {
+  episode: 1,
+  tsunamiDay: 7,
+  skyMood: 'day',
+  orchardsEnabled: true,
+  voteStructures: { seawall: false, lighthouse: false, fortress: false },
+  unlockedModules: [],
+  announcement: '',
+};
+let worldState = { ...DEFAULT_WORLD_STATE, voteStructures: { ...DEFAULT_WORLD_STATE.voteStructures } };
+let activeSkyMood = 'day';
+let lastAppliedSkyMood = null;
+let hasAppliedInitialWorld = false;
+let stormFlash = 0;
+let nextLightningAt = 5.5;
 
 const markerMesh = new THREE.Mesh(
   new THREE.RingGeometry(2.6, 3.3, 32),
@@ -625,6 +895,10 @@ async function loadWorld() {
 
   // Build smooth wooden ramp + steps onto the pier & replace old boat with Arabian sailboat
   buildPierRampAndBoat(pierWoodMatRef);
+  buildAppleOrchardsAndArbors();
+  buildWaterfallFlowAndMist(terrainGltf.scene);
+  buildVoteStructures();
+  applyWorldState(worldState, false);
   initNameplatePool();
 
   setProgress(68, 'جاري تحميل النماذج الفردية وبناء InstancedMesh...');
@@ -755,10 +1029,14 @@ async function loadWorld() {
 
   setProgress(95, 'ضبط الجودة والظلال ودورة اليوم...');
   applyQualityMode(qualityMode, false);
-  applyTimeOfDay(currentHour);
-  syncTimeUI(currentHour);
+  if (!activeSkyMood) {
+    applyTimeOfDay(currentHour);
+    syncTimeUI(currentHour);
+  } else {
+    applySkyMood(activeSkyMood);
+  }
   setInterval(() => {
-    if (!manualTimeOverride && !isTabHidden) {
+    if (!manualTimeOverride && !isTabHidden && !activeSkyMood) {
       const n = new Date();
       applyTimeOfDay(n.getHours() + n.getMinutes() / 60);
       syncTimeUI(currentHour);
@@ -929,6 +1207,9 @@ function applyLiveData(live) {
   if (fountainRippleIM) fountainRippleIM.count = activeFountains.length * 2;
 
   refreshWindowColors();
+  if (live.worldState && typeof live.worldState === 'object') {
+    applyWorldState(live.worldState, false);
+  }
   markShadowsDirty();
 
   updateTickerUI();
@@ -1152,6 +1433,425 @@ function buildPierRampAndBoat(baseWoodMat) {
   );
   arabianBoatGroup = boat;
   boatObj = boat;
+}
+
+// ---------------------------------------------------------------------------
+// 5b. Apple Orchards & Wooden Grape Arbors + Animated Waterfall & Vote Structures
+// ---------------------------------------------------------------------------
+function hasPlotNear(x, z, minDist = 4.6) {
+  for (let i = 0; i < plotsData.length; i++) {
+    const p = plotsData[i];
+    if (Math.hypot(p.x - x, -p.y - z) < minDist) return true;
+  }
+  return false;
+}
+
+function buildAppleOrchardsAndArbors() {
+  if (orchardsGroup.children.length) return;
+  const trunkMat = new THREE.MeshStandardMaterial({ color: '#6E472B', roughness: 0.9 });
+  const leafDark = new THREE.MeshStandardMaterial({ color: '#1F6B36', roughness: 0.82 });
+  const leafMid = new THREE.MeshStandardMaterial({ color: '#2E8E43', roughness: 0.78 });
+  const appleMat = new THREE.MeshStandardMaterial({ color: '#E02D2D', roughness: 0.38 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: '#8A5A33', roughness: 0.84 });
+  const grapeMat = new THREE.MeshStandardMaterial({ color: '#7231AD', roughness: 0.48 });
+  const vineLeaf = new THREE.MeshStandardMaterial({ color: '#2F7E34', roughness: 0.8 });
+
+  // Apple trees flanking the waterfall zone (z = -38..-50, keeping clear of plots & river)
+  const treeSpots = [
+    [-16.5, -45.5, 1.05], [-23.0, -40.5, 0.96], [-13.5, -39.0, 0.92],
+    [16.5, -45.5, 1.04],  [23.0, -40.5, 0.98],  [13.5, -39.0, 0.94],
+  ];
+  for (let i = 0; i < treeSpots.length; i++) {
+    const [tx, tz, sc] = treeSpots[i];
+    if (hasPlotNear(tx, tz, 4.2)) continue;
+    const g = sampleGround(tx, tz, 20.0);
+    const ty = g.inWater ? 3.8 : g.y;
+    const tree = new THREE.Group();
+    tree.position.set(tx, ty - 0.12, tz);
+    tree.scale.setScalar(sc);
+
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.36, 2.5, 7), trunkMat);
+    trunk.position.y = 1.25;
+    trunk.castShadow = true; trunk.receiveShadow = true;
+    tree.add(trunk);
+
+    const crown = new THREE.Group();
+    crown.position.y = 2.6;
+    const c1 = new THREE.Mesh(new THREE.IcosahedronGeometry(1.75, 1), leafDark);
+    c1.scale.set(1.05, 0.82, 1.05);
+    c1.position.y = 0.25; c1.castShadow = true;
+    const c2 = new THREE.Mesh(new THREE.IcosahedronGeometry(1.25, 1), leafMid);
+    c2.position.set(0.75, 0.85, 0.35); c2.castShadow = true;
+    const c3 = new THREE.Mesh(new THREE.IcosahedronGeometry(1.15, 1), leafMid);
+    c3.position.set(-0.7, 0.72, -0.3); c3.castShadow = true;
+    crown.add(c1, c2, c3);
+
+    // Bright red apples clearly visible on outer surface of canopy
+    const appleOffsets = [
+      [1.35, 0.35, 1.25], [-1.30, 0.55, 1.15], [0.25, 1.42, 1.38],
+      [-0.65, 0.12, -1.62], [1.62, 0.88, -0.45], [-1.35, 1.15, 0.25],
+      [0.72, -0.05, 1.55], [0.85, 1.55, 0.72], [-0.45, 0.45, 1.65],
+    ];
+    for (const [ax, ay, az] of appleOffsets) {
+      const ap = new THREE.Mesh(new THREE.SphereGeometry(0.27, 8, 7), appleMat);
+      ap.position.set(ax, ay, az);
+      crown.add(ap);
+    }
+    tree.add(crown);
+    orchardsGroup.add(tree);
+    breezeFoliageObjs.push({ obj: crown, baseZ: 0, ph: i * 1.1 + 0.3, amp: 0.038 });
+  }
+
+  // Wooden grape arbors beside the waterfall
+  const arborSpots = [[-19.5, -49.0, 0.28], [19.5, -49.0, -0.28]];
+  for (let i = 0; i < arborSpots.length; i++) {
+    const [ax, az, rot] = arborSpots[i];
+    if (hasPlotNear(ax, az, 4.4)) continue;
+    const g = sampleGround(ax, az, 20.0);
+    const ay = g.inWater ? 4.0 : g.y;
+    const arb = new THREE.Group();
+    arb.position.set(ax, ay - 0.14, az);
+    arb.rotation.y = rot;
+
+    for (const px of [-2.2, 2.2]) {
+      for (const pz of [-1.45, 1.45]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 3.0, 6), woodMat);
+        post.position.set(px, 1.5, pz);
+        post.castShadow = true;
+        arb.add(post);
+      }
+    }
+    for (const rz of [-1.45, 1.45]) {
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.18, 0.22), woodMat);
+      beam.position.set(0, 3.0, rz);
+      beam.castShadow = true;
+      arb.add(beam);
+    }
+    for (let r = -2.1; r <= 2.11; r += 0.7) {
+      const rafter = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.12, 3.35), woodMat);
+      rafter.position.set(r, 3.12, 0);
+      arb.add(rafter);
+    }
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(4.9, 0.36, 3.2), vineLeaf);
+    canopy.position.set(0, 3.30, 0);
+    canopy.castShadow = true;
+    arb.add(canopy);
+
+    // Hanging purple grape clusters visible along both front & sides
+    const grapeSpots = [[-1.6, 1.15], [-0.4, 1.25], [0.8, 1.15], [1.65, 0.4], [-1.5, -0.4], [0.2, -0.6], [-0.9, 0.3], [1.0, 0.0]];
+    for (const [gx, gz] of grapeSpots) {
+      const cl = new THREE.Group();
+      cl.position.set(gx, 2.86, gz);
+      for (let k = 0; k < 4; k++) {
+        const b = new THREE.Mesh(new THREE.SphereGeometry(0.20 - k * 0.025, 7, 6), grapeMat);
+        b.position.set((k % 2 === 1 ? 0.12 : -0.08), -k * 0.20, k === 2 ? 0.08 : 0);
+        cl.add(b);
+      }
+      arb.add(cl);
+      breezeFoliageObjs.push({ obj: cl, baseZ: 0, ph: gx + gz + i, amp: 0.055 });
+    }
+    orchardsGroup.add(arb);
+  }
+  orchardsGroup.visible = Boolean(worldState.orchardsEnabled);
+}
+
+function buildWaterfallFlowAndMist(terrainScene) {
+  if (waterfallFxGroup.children.length) return;
+  let wfBox = null;
+  terrainScene.traverse((o) => {
+    if (o.isMesh && /Waterfall_Curved_Flow/.test(`${o.parent?.name || ''} ${o.name || ''}`)) {
+      const b = new THREE.Box3().setFromObject(o);
+      wfBox = wfBox ? wfBox.union(b) : b;
+    }
+  });
+  const basePos = wfBox
+    ? new THREE.Vector3((wfBox.min.x + wfBox.max.x) * 0.5, wfBox.min.y, (wfBox.min.z + wfBox.max.z) * 0.5)
+    : WATERFALL_POS.clone().add(new THREE.Vector3(0, -6, 0));
+  const wfH = wfBox ? Math.max(8, wfBox.max.y - wfBox.min.y) : 14;
+  const wfW = wfBox ? Math.max(4, Math.min(12, wfBox.max.x - wfBox.min.x)) : 6.2;
+
+  waterfallFlowUniforms = { uTime: { value: 0.0 } };
+  const curtainMat = new THREE.ShaderMaterial({
+    uniforms: waterfallFlowUniforms,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    vertexShader: `
+      varying vec2 vUv;
+      void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      varying vec2 vUv;
+      void main() {
+        float y = vUv.y * 2.2 + uTime * 2.4;
+        float s1 = smoothstep(0.35, 0.92, sin(vUv.x * 26.0) * 0.5 + 0.5);
+        float s2 = smoothstep(0.28, 0.92, sin(y * 5.2 + vUv.x * 14.0) * 0.5 + 0.5);
+        float edgeFade = smoothstep(0.0, 0.16, vUv.x) * (1.0 - smoothstep(0.84, 1.0, vUv.x));
+        float endFade = smoothstep(0.0, 0.14, vUv.y) * (1.0 - smoothstep(0.86, 1.0, vUv.y));
+        float alpha = (s1 * s2 * 0.44 + smoothstep(0.0, 0.25, 1.0 - vUv.y) * 0.16) * edgeFade * endFade;
+        gl_FragColor = vec4(vec3(0.86, 0.97, 1.0), alpha);
+      }
+    `,
+  });
+  const curtain = new THREE.Mesh(new THREE.PlaneGeometry(wfW * 0.85, wfH * 0.94), curtainMat);
+  curtain.position.set(basePos.x, basePos.y + wfH * 0.5, wfBox ? wfBox.max.z + 0.45 : basePos.z + 2.2);
+  waterfallFxGroup.add(curtain);
+
+  const mistTex = makeHaloTexture();
+  for (let i = 0; i < 8; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: mistTex,
+      color: '#E6F8FF',
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+    }));
+    const ox = (i / 7 - 0.5) * wfW * 1.15;
+    sp.position.set(basePos.x + ox, basePos.y + 1.0 + (i % 3) * 0.65, (wfBox ? wfBox.max.z + 1.2 : basePos.z + 3.0) + (i % 2) * 1.2);
+    sp.scale.set(4.5, 3.0, 1);
+    sp.userData = { baseY: sp.position.y, ph: i * 0.85, baseOp: 0.22 + (i % 3) * 0.06 };
+    waterfallFxGroup.add(sp);
+    waterfallMistSprites.push(sp);
+  }
+}
+
+function buildVoteStructures() {
+  if (voteStructs.seawall.children.length) return;
+  const stoneMat = new THREE.MeshStandardMaterial({ color: '#7D8785', roughness: 0.90 });
+  const darkStone = new THREE.MeshStandardMaterial({ color: '#4E5859', roughness: 0.94 });
+  const emeraldMat = new THREE.MeshStandardMaterial({ color: '#0A7A4C', roughness: 0.55 });
+  const whiteMat = new THREE.MeshStandardMaterial({ color: '#F2F5F7', roughness: 0.65 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: '#FABE23', roughness: 0.35, metalness: 0.6 });
+
+  const baseAng = Math.atan2(TSUNAMI_DIR.x, TSUNAMI_DIR.z);
+
+  // 1) Seawall (Option أ): curved protective stone wall facing NE tsunami
+  const wallSegs = 13;
+  for (let i = 0; i < wallSegs; i++) {
+    const t = (i / (wallSegs - 1)) * 2.0 - 1.0;
+    const ang = baseAng + t * 0.38;
+    const r = 128.0;
+    const x = Math.sin(ang) * r;
+    const z = Math.cos(ang) * r;
+    const g = sampleGround(x, z, 15.0);
+    const y = Math.max(0.1, g.y);
+
+    const seg = new THREE.Group();
+    seg.position.set(x, y - 0.5, z);
+    seg.rotation.y = ang;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(8.4, 7.8, 3.6), stoneMat);
+    body.position.y = 3.9; body.castShadow = true; body.receiveShadow = true;
+    const buttress = new THREE.Mesh(new THREE.BoxGeometry(2.1, 6.2, 2.2), darkStone);
+    buttress.position.set(0, 3.1, 2.2); buttress.castShadow = true;
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.9, 4.1), darkStone);
+    cap.position.y = 8.0;
+    seg.add(body, buttress, cap);
+    voteStructs.seawall.add(seg);
+  }
+
+  // 2) Lighthouse (Option ب): coastal warning tower with rotating warm light beams
+  {
+    const ang = baseAng - 0.62;
+    const r = 114.0;
+    const x = Math.sin(ang) * r;
+    const z = Math.cos(ang) * r;
+    const g = sampleGround(x, z, 18.0);
+    const lh = voteStructs.lighthouse;
+    lh.position.set(x, Math.max(0.5, g.y) - 0.4, z);
+
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 5.2, 4.0, 12), darkStone);
+    base.position.y = 2.0; base.castShadow = true; base.receiveShadow = true;
+    lh.add(base);
+
+    const stripes = [
+      [3.8, 3.3, 4.8, whiteMat, 6.4],
+      [3.3, 2.9, 4.2, emeraldMat, 10.9],
+      [2.9, 2.5, 4.2, whiteMat, 15.1],
+      [2.5, 2.2, 3.8, emeraldMat, 19.1],
+    ];
+    for (const [rt, rb, h, mat, py] of stripes) {
+      const tier = new THREE.Mesh(new THREE.CylinderGeometry(rb, rt, h, 14), mat);
+      tier.position.y = py; tier.castShadow = true; tier.receiveShadow = true;
+      lh.add(tier);
+    }
+    const gallery = new THREE.Mesh(new THREE.CylinderGeometry(3.0, 2.7, 0.7, 14), darkStone);
+    gallery.position.y = 21.3;
+    lh.add(gallery);
+
+    lighthouseLanternMat = new THREE.MeshStandardMaterial({
+      color: '#FFF3C4', emissive: '#FFBE4F', emissiveIntensity: 2.2, roughness: 0.2,
+    });
+    const lantern = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 2.6, 12), lighthouseLanternMat);
+    lantern.position.y = 22.8;
+    lh.add(lantern);
+
+    const dome = new THREE.Mesh(new THREE.ConeGeometry(2.3, 2.6, 12), goldMat);
+    dome.position.y = 25.4;
+    lh.add(dome);
+
+    lighthouseBeamGroup = new THREE.Group();
+    lighthouseBeamGroup.position.y = 22.8;
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: '#FFE38A', transparent: true, opacity: 0.16,
+      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+    });
+    const coneGeo = new THREE.ConeGeometry(7.5, 52, 16, 1, true);
+    coneGeo.rotateZ(Math.PI / 2);
+    coneGeo.translate(26, 0, 0);
+    const b1 = new THREE.Mesh(coneGeo, beamMat);
+    const b2 = new THREE.Mesh(coneGeo, beamMat);
+    b2.rotation.y = Math.PI;
+    lighthouseBeamGroup.add(b1, b2);
+    lh.add(lighthouseBeamGroup);
+  }
+
+  // 3) Fortress (Option ج): stone keep with 4 corner towers & battlements
+  {
+    const ang = baseAng - 0.36;
+    const r = 110.0;
+    const x = Math.sin(ang) * r;
+    const z = Math.cos(ang) * r;
+    const g = sampleGround(x, z, 18.0);
+    const ft = voteStructs.fortress;
+    ft.position.set(x, Math.max(0.5, g.y) - 0.5, z);
+    ft.rotation.y = ang;
+
+    const keep = new THREE.Mesh(new THREE.BoxGeometry(11.0, 9.5, 9.5), stoneMat);
+    keep.position.y = 4.75; keep.castShadow = true; keep.receiveShadow = true;
+    ft.add(keep);
+
+    for (const cx of [-5.8, 5.8]) {
+      for (const cz of [-5.0, 5.0]) {
+        const tow = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.4, 13.5, 10), darkStone);
+        tow.position.set(cx, 6.75, cz); tow.castShadow = true; tow.receiveShadow = true;
+        const top = new THREE.Mesh(new THREE.CylinderGeometry(2.55, 2.2, 1.1, 10), stoneMat);
+        top.position.set(cx, 13.8, cz);
+        ft.add(tow, top);
+      }
+    }
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 6.0, 6), darkStone);
+    pole.position.set(0, 12.5, 0);
+    const flag = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.8, 0.14), emeraldMat);
+    flag.position.set(1.6, 14.5, 0);
+    flagObjs.push(flag);
+    ft.add(pole, flag);
+  }
+}
+
+function formatTsunamiBadgeText(day) {
+  if (day <= 0) return '';
+  if (day === 1) return '🌊 الموجة الكبيرة: متبقي ليلة واحدة';
+  if (day === 2) return '🌊 الموجة الكبيرة: متبقي ليلتان';
+  return `🌊 الموجة الكبيرة: متبقي ${day} ليالي`;
+}
+
+function updateTsunamiForDay(day) {
+  const d = Math.max(0, Math.min(7, Math.round(Number(day) || 0)));
+  const badge = document.getElementById('tsunami-badge');
+  if (d <= 0) {
+    tsunamiGroup.visible = false;
+    if (badge) { badge.classList.remove('visible', 'urgent'); badge.textContent = ''; }
+    return;
+  }
+  const cfg = TSUNAMI_DAY_TABLE[d] || TSUNAMI_DAY_TABLE[7];
+  tsunamiGroup.visible = true;
+  tsunamiGroup.position.copy(TSUNAMI_DIR).multiplyScalar(cfg.dist);
+  tsunamiGroup.position.y = -2.0;
+  tsunamiGroup.lookAt(0, -2.0, 0);
+  tsunamiGroup.scale.set(cfg.w, cfg.h / TSUNAMI_BASE_H, cfg.w);
+  if (badge) {
+    badge.textContent = formatTsunamiBadgeText(d);
+    badge.classList.add('visible');
+    badge.classList.toggle('urgent', d <= 2);
+  }
+}
+
+function applySkyMood(mood) {
+  const valid = ['day', 'dusk', 'storm', 'night'].includes(mood) ? mood : 'day';
+  activeSkyMood = valid;
+  if (valid === 'storm') {
+    currentHour = 19.2;
+    oceanUniforms.uStormMix.value = 1.0;
+    tsunamiUniforms.uStormMix.value = 1.0;
+    skyUniforms.uTopColor.value.set('#0B182E');
+    skyUniforms.uMidColor.value.set('#1C314F');
+    skyUniforms.uHorizonColor.value.set('#334D6B');
+    scene.background.set('#223854');
+    scene.fog.color.set('#2A425E');
+    oceanUniforms.uFogColor.value.set('#2A425E');
+    tsunamiUniforms.uFogColor.value.set('#2A425E');
+    oceanUniforms.uNightMix.value = 0.55;
+    tsunamiUniforms.uNightMix.value = 0.45;
+    oceanUniforms.uDeepColor.value.set('#071F30');
+    oceanUniforms.uShallowColor.value.set('#134659');
+    oceanUniforms.uSunColor.value.set('#96B4D8');
+    sunLight.position.set(110, 180, 120);
+    sunLight.color.set('#9BB5D6');
+    sunLight.intensity = 0.68;
+    sunLight.castShadow = true;
+    hemiLight.color.set('#5C789C');
+    hemiLight.groundColor.set('#17262A');
+    hemiLight.intensity = 0.46;
+    moonLight.intensity = 0.22;
+    starMat.opacity = 0.0;
+    moonMesh.visible = false;
+    renderer.toneMappingExposure = 0.90;
+    currentCityOn = 0.58;
+    mosqueLight.intensity = 155;
+    pierLight.intensity = 85;
+    dynamicGlowMats.forEach((d) => {
+      d.mat.emissiveIntensity = d.max * currentCityOn;
+      if (d.dayColor && d.nightColor) d.mat.color.copy(lerpColorInto(_c2, d.dayColor, d.nightColor, currentCityOn));
+    });
+    refreshWindowColors();
+    lanternHaloMat.opacity = currentCityOn * 0.55;
+    lanternHaloGroup.visible = true;
+    gullGroup.visible = false;
+    syncTimeUI(19.2);
+    markShadowsDirty();
+    return;
+  }
+
+  oceanUniforms.uStormMix.value = 0.0;
+  tsunamiUniforms.uStormMix.value = 0.0;
+  const hourMap = { day: 12.5, dusk: 17.6, night: 22.0 };
+  const h = hourMap[valid] ?? 12.5;
+  applyTimeOfDay(h);
+  syncTimeUI(h);
+}
+
+function applyWorldState(ws = {}, forceMood = false) {
+  if (!ws || typeof ws !== 'object') return;
+  const vs = ws.voteStructures && typeof ws.voteStructures === 'object' ? ws.voteStructures : {};
+  worldState = {
+    episode: Number(ws.episode) || worldState.episode || 1,
+    tsunamiDay: ws.tsunamiDay !== undefined ? Math.max(0, Math.min(7, Math.round(Number(ws.tsunamiDay) || 0))) : worldState.tsunamiDay,
+    skyMood: ['day', 'dusk', 'storm', 'night'].includes(ws.skyMood) ? ws.skyMood : (worldState.skyMood || 'day'),
+    orchardsEnabled: typeof ws.orchardsEnabled === 'boolean' ? ws.orchardsEnabled : worldState.orchardsEnabled,
+    voteStructures: {
+      seawall: typeof vs.seawall === 'boolean' ? vs.seawall : false,
+      lighthouse: typeof vs.lighthouse === 'boolean' ? vs.lighthouse : false,
+      fortress: typeof vs.fortress === 'boolean' ? vs.fortress : false,
+    },
+    unlockedModules: Array.isArray(ws.unlockedModules) ? ws.unlockedModules : [],
+    announcement: typeof ws.announcement === 'string' ? ws.announcement : '',
+  };
+
+  orchardsGroup.visible = Boolean(worldState.orchardsEnabled);
+  voteStructs.seawall.visible = Boolean(worldState.voteStructures.seawall);
+  voteStructs.lighthouse.visible = Boolean(worldState.voteStructures.lighthouse);
+  voteStructs.fortress.visible = Boolean(worldState.voteStructures.fortress);
+  updateTsunamiForDay(worldState.tsunamiDay);
+  syncUnlockedModules(worldState.unlockedModules);
+
+  if (forceMood || !hasAppliedInitialWorld || worldState.skyMood !== lastAppliedSkyMood) {
+    lastAppliedSkyMood = worldState.skyMood;
+    hasAppliedInitialWorld = true;
+    manualTimeOverride = false;
+    applySkyMood(worldState.skyMood);
+  }
+  markShadowsDirty();
 }
 
 function initNameplatePool() {
@@ -1400,6 +2100,10 @@ function applyTimeOfDay(hour) {
   scene.fog.color.copy(horCol);
   oceanUniforms.uFogColor.value.copy(horCol);
   oceanUniforms.uNightMix.value = nightMix;
+  oceanUniforms.uStormMix.value = 0.0;
+  tsunamiUniforms.uFogColor.value.copy(horCol);
+  tsunamiUniforms.uNightMix.value = nightMix;
+  tsunamiUniforms.uStormMix.value = 0.0;
   oceanUniforms.uDeepColor.value.copy(lerpColorInto(_c2, '#0E6882', '#061A36', nightMix));
   oceanUniforms.uShallowColor.value.copy(lerpColorInto(_c2, '#28C6C8', '#0C4658', nightMix));
   oceanUniforms.uSunDir.value.copy(nightMix > 0.6 ? moonLight.position : sunLight.position).normalize();
@@ -1458,17 +2162,20 @@ function syncTimeUI(h) {
 ['time-slider', 'dr-time-slider'].forEach((id) => {
   document.getElementById(id)?.addEventListener('input', (e) => {
     manualTimeOverride = true;
+    activeSkyMood = null;
     const h = parseFloat(e.target.value);
     applyTimeOfDay(h); syncTimeUI(h);
   });
 });
 document.querySelectorAll('.t-btn[data-hour]').forEach((b) => b.addEventListener('click', () => {
   manualTimeOverride = true;
+  activeSkyMood = null;
   const h = parseFloat(b.dataset.hour);
   applyTimeOfDay(h); syncTimeUI(h);
 }));
 document.querySelectorAll('.time-now-trigger').forEach((b) => b.addEventListener('click', () => {
   manualTimeOverride = false;
+  activeSkyMood = null;
   const n = new Date();
   const h = n.getHours() + n.getMinutes() / 60;
   applyTimeOfDay(h); syncTimeUI(h);
@@ -2356,10 +3063,38 @@ function animate() {
   const dt = Math.min(0.05, clock.getDelta());
   const elapsed = clock.elapsedTime;
   oceanUniforms.uTime.value = elapsed;
+  tsunamiUniforms.uTime.value = elapsed;
+  if (waterfallFlowUniforms) waterfallFlowUniforms.uTime.value = elapsed;
 
   if (boatObj) { boatObj.position.y = Math.sin(elapsed * 1.4) * 0.09; boatObj.rotation.z = Math.sin(elapsed * 1.1) * 0.03; }
   flagObjs.forEach((fl, i) => { fl.rotation.y = Math.sin(elapsed * 3.8 + i) * 0.22; });
   palmObjs.forEach((p) => { p.obj.rotation.z = p.baseZ + Math.sin(elapsed * 1.2 + p.ph) * 0.028; });
+  for (let i = 0; i < breezeFoliageObjs.length; i++) {
+    const bf = breezeFoliageObjs[i];
+    bf.obj.rotation.z = bf.baseZ + Math.sin(elapsed * 1.45 + bf.ph) * bf.amp;
+  }
+  for (let i = 0; i < waterfallMistSprites.length; i++) {
+    const sp = waterfallMistSprites[i];
+    const u = sp.userData;
+    sp.position.y = u.baseY + Math.sin(elapsed * 1.1 + u.ph) * 0.35;
+    sp.material.opacity = u.baseOp * (0.78 + 0.28 * Math.sin(elapsed * 1.8 + u.ph));
+  }
+  if (lighthouseBeamGroup && voteStructs.lighthouse.visible) {
+    lighthouseBeamGroup.rotation.y = elapsed * 0.55;
+  }
+  // Subtle distant storm lightning flash when skyMood === 'storm'
+  if (activeSkyMood === 'storm') {
+    if (elapsed >= nextLightningAt) {
+      stormFlash = 0.85;
+      nextLightningAt = elapsed + 5.2 + Math.random() * 4.0;
+    }
+    if (stormFlash > 0.01) {
+      stormFlash = Math.max(0, stormFlash - dt * 3.4);
+      hemiLight.intensity = 0.46 + stormFlash * 0.65;
+      skyUniforms.uMidColor.value.set('#1C314F').lerp(_c2.set('#7AA2D6'), stormFlash * 0.55);
+      skyUniforms.uHorizonColor.value.set('#334D6B').lerp(_c2.set('#96B8E0'), stormFlash * 0.48);
+    }
+  }
 
   // Continuous parabolic fountain water streams + expanding basin ripples (visible fountains only)
   if (fountainDropIM && activeFountains.length) {
@@ -2401,9 +3136,14 @@ function animate() {
   if (gullGroup.visible) {
     gulls.forEach((g) => {
       const u = g.userData, a = u.ph + elapsed * u.spd;
-      g.position.set(Math.cos(a) * u.rad, u.alt + Math.sin(elapsed * 1.8 + u.ph) * 2.0, u.cy + Math.sin(a) * u.rad * 0.85);
-      g.rotation.y = Math.atan2(-Math.sin(a) * u.spd, Math.cos(a) * 0.85 * u.spd);
-      g.rotation.z = u.spd > 0 ? 0.22 : -0.22;
+      g.position.set(Math.cos(a) * u.rad, u.alt + Math.sin(elapsed * 1.5 + u.ph) * 2.1, u.cy + Math.sin(a) * u.rad * 0.78);
+      g.rotation.y = Math.atan2(-Math.sin(a) * u.spd, Math.cos(a) * 0.78 * u.spd);
+      g.rotation.z = u.spd > 0 ? 0.18 : -0.18;
+      // Smooth periodic flap mixed with gentle glides
+      const glideMix = 0.35 + 0.65 * Math.max(0, Math.sin(elapsed * 0.55 + u.ph));
+      const flap = Math.sin(elapsed * u.flapSpd + u.ph) * 0.48 * glideMix;
+      u.leftWing.rotation.z = -flap;
+      u.rightWing.rotation.z = flap;
     });
   }
 
@@ -2646,8 +3386,22 @@ window.__getUpgradeState = () => {
     landmarkCardOpen: document.getElementById('landmark-card').classList.contains('open'),
     landmarkCardTitle: document.getElementById('lm-title').textContent,
     landmarkCardNamedBy: document.getElementById('lm-named-by').textContent,
+    worldState,
+    tsunamiVisible: tsunamiGroup.visible,
+    tsunamiDay: worldState.tsunamiDay,
+    skyMood: activeSkyMood || worldState.skyMood,
+    gullCount: gulls.length,
+    orchardsVisible: orchardsGroup.visible,
+    orchardCount: orchardsGroup.children.length,
+    voteStructuresVisible: {
+      seawall: voteStructs.seawall.visible,
+      lighthouse: voteStructs.lighthouse.visible,
+      fortress: voteStructs.fortress.visible,
+    },
+    tsunamiBadgeText: document.getElementById('tsunami-badge')?.textContent || '',
   };
 };
+window.__applyWorldState = (ws) => { applyWorldState(ws, true); renderer.render(scene, camera); };
 window.__openStoryCard = () => openIsolatedStoryCard(selectedPlot || basePlotsById.get(1));
 window.__openHelpModal = openHelpModal;
 window.__applyUrlHash = applyUrlHash;

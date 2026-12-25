@@ -5,6 +5,19 @@
   "mosqueName": "مسجد النور — بتسمية أوّل مؤسّس @ahmed_dev",
   "waveTargetIso": "2026-12-31T20:00:00+02:00",
   "latestReelUrl": "https://www.instagram.com/nizamy.app/",
+  "worldState": {
+    "episode": 1,
+    "tsunamiDay": 7,
+    "skyMood": "day",
+    "orchardsEnabled": true,
+    "voteStructures": {
+      "seawall": false,
+      "lighthouse": false,
+      "fortress": false
+    },
+    "unlockedModules": [],
+    "announcement": ""
+  },
   "activeVote": {
     "question": "نبني إيه الأول قبل الموجة؟",
     "totalVotes": 428,

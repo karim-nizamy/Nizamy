@@ -226,6 +226,29 @@
     }
     .lm-opt:hover { background: rgba(11, 231, 138, 0.16); color: #B9FCE0; }
 
+    /* Live Tsunami Countdown Badge */
+    .tsunami-badge {
+      position: fixed; z-index: 23;
+      top: calc(102px + var(--sat)); left: 50%; transform: translateX(-50%);
+      padding: 5px 14px; border-radius: 999px;
+      border: 1px solid rgba(250, 190, 35, 0.62);
+      background: rgba(6, 20, 16, 0.80);
+      color: #FFE8A3;
+      font-family: 'Cairo', sans-serif; font-size: 12px; font-weight: 900; line-height: 1.3;
+      white-space: nowrap; pointer-events: none;
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35), 0 0 18px rgba(250, 190, 35, 0.14);
+      display: none; align-items: center; gap: 6px;
+    }
+    .tsunami-badge.visible { display: inline-flex; }
+    .tsunami-badge.urgent {
+      border-color: rgba(248, 113, 113, 0.85);
+      color: #FEE2E2;
+      background: rgba(46, 12, 14, 0.84);
+      box-shadow: 0 6px 22px rgba(220, 38, 38, 0.32);
+    }
+    body.walk-mode .tsunami-badge { top: calc(56px + var(--sat)); font-size: 11.5px; }
+
     /* ================================================================
        ELEMENT 3: Bottom-Left Floating '?' Button (44×44px)
        ================================================================ */
@@ -629,6 +652,7 @@
       .search-box, .circle-action { height: 40px; }
       .circle-action { width: 40px; }
       .landmarks-menu { top: calc(90px + var(--sat)); }
+      .tsunami-badge { top: calc(88px + var(--sat)); font-size: 11px; padding: 4px 11px; }
       .help-fab { width: 40px; height: 40px; bottom: calc(12px + var(--sab)); }
       .plot-card, .landmark-card {
         left: calc(12px + var(--sal)); right: auto; width: min(330px, 46vw);
@@ -643,6 +667,7 @@
     @media (min-width: 1024px) {
       .desktop-metrics { display: flex; }
       .search-bar-wrap { top: calc(66px + var(--sat)); max-width: 420px; }
+      .tsunami-badge { top: calc(116px + var(--sat)); font-size: 12.5px; }
       .landmarks-menu { top: calc(116px + var(--sat)); left: 50%; transform: translateX(-110px); }
       .desktop-time-dock {
         position: fixed; right: 14px; bottom: 14px; z-index: 22;
@@ -731,6 +756,9 @@
     <button class="lm-opt" type="button" data-landmark="waterfall">💧 الشلال</button>
     <button class="lm-opt" type="button" data-landmark="pier">⚓ الرصيف</button>
   </div>
+
+  <!-- Live Horizon Tsunami Countdown Badge -->
+  <div class="tsunami-badge" id="tsunami-badge" aria-live="polite"></div>
 
   <!-- ELEMENT 3: Floating '?' Help & House Levels Circle -->
   <button class="help-fab" id="help-btn" type="button" title="مستويات البيوت وطريقة التحكم">؟</button>
