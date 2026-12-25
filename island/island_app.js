@@ -531,7 +531,7 @@ async function loadWorld() {
   basePlotsById = new Map(plotsData.map((p) => [p.id, p]));
 
   setProgress(38, 'جاري تحميل تضاريس الجزيرة والمسجد (Draco)...');
-  const terrainGltf = await gltfLoader.loadAsync('./assets/island_terrain_and_mosque.glb');
+  const terrainGltf = await gltfLoader.loadAsync('./assets/island_terrain_and_mosque.glb?v=422');
   terrainGltf.scene.traverse((obj) => {
     if (obj.name && obj.name.includes('Nizamy_Central_Mosque') && !mosqueRoot) mosqueRoot = obj;
     if (!obj.isMesh) return;
