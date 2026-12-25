@@ -247,7 +247,20 @@
       background: rgba(46, 12, 14, 0.84);
       box-shadow: 0 6px 22px rgba(220, 38, 38, 0.32);
     }
-    body.walk-mode .tsunami-badge { top: calc(56px + var(--sat)); font-size: 11.5px; }
+    body.walk-mode .tsunami-badge { top: calc(70px + var(--sat)); font-size: 11.5px; }
+
+    /* Under-Waterfall Screen-Space Immersion Overlay */
+    .wf-immersion {
+      position: fixed; inset: 0; z-index: 16; pointer-events: none;
+      opacity: 0; transition: opacity 0.16s linear;
+    }
+    .wf-mist-edge {
+      position: absolute; inset: 0;
+      background: radial-gradient(circle at 50% 48%, rgba(255,255,255,0) 44%, rgba(212,243,255,0.34) 80%, rgba(238,251,255,0.62) 100%);
+    }
+    #wf-lens-canvas {
+      position: absolute; inset: 0; width: 100%; height: 100%; display: block;
+    }
 
     /* ================================================================
        ELEMENT 3: Bottom-Left Floating '?' Button (44×44px)
@@ -693,6 +706,10 @@
 <body>
   <canvas id="scene-canvas"></canvas>
   <div id="nameplates-layer" class="nameplates-layer"></div>
+  <div id="wf-immersion" class="wf-immersion" aria-hidden="true">
+    <div class="wf-mist-edge"></div>
+    <canvas id="wf-lens-canvas"></canvas>
+  </div>
 
   <!-- Loader -->
   <div id="loader">

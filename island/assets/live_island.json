@@ -9,6 +9,7 @@
     "episode": 1,
     "tsunamiDay": 7,
     "skyMood": "day",
+    "weather": "clear",
     "orchardsEnabled": true,
     "voteStructures": {
       "seawall": false,

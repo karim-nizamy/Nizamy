@@ -89,6 +89,7 @@
     .toast.show { display: block; }
     .ws-grid { display: grid; grid-template-columns: 110px 1fr; gap: 12px; align-items: end; }
     .ws-moods { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+    .ws-weathers { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
     .ws-mood-btn {
       min-height: 44px; padding: 8px 10px; border-radius: 12px;
       border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.05);
@@ -147,6 +148,7 @@
       .feed-item { flex-wrap: wrap; }
       .ws-grid { grid-template-columns: 1fr; }
       .ws-moods { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .ws-weathers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .ws-actions-split { grid-template-columns: 1fr; }
       #mod-search { max-width: 100% !important; }
       input, select, textarea { font-size: 16px; }
@@ -257,12 +259,23 @@
         </div>
 
         <div>
-          <label>جو السماء والإضاءة</label>
+          <label>جو السماء والإضاءة (الوقت)</label>
           <div class="ws-moods" id="ws-sky-group">
             <button type="button" class="ws-mood-btn active" data-sky="day">☀️ نهار</button>
             <button type="button" class="ws-mood-btn" data-sky="dusk">🌇 غروب</button>
             <button type="button" class="ws-mood-btn" data-sky="storm">⛈️ عاصفة</button>
             <button type="button" class="ws-mood-btn" data-sky="night">🌙 ليل</button>
+          </div>
+        </div>
+
+        <div>
+          <label>حالة الطقس (مستقلة — تُدمج مع أي وقت)</label>
+          <div class="ws-weathers" id="ws-weather-group">
+            <button type="button" class="ws-mood-btn active" data-weather="clear">☀️ صافي</button>
+            <button type="button" class="ws-mood-btn" data-weather="cloudy">☁️ غائم</button>
+            <button type="button" class="ws-mood-btn" data-weather="rain">🌧️ ممطر</button>
+            <button type="button" class="ws-mood-btn" data-weather="storm">⛈️ عاصفة</button>
+            <button type="button" class="ws-mood-btn" data-weather="fog">🌫️ ضباب</button>
           </div>
         </div>
 
@@ -607,7 +620,9 @@
     }
 
     const SKY_LABELS = { day: 'نهار', dusk: 'غروب', storm: 'عاصفة', night: 'ليل' };
+    const WEATHER_LABELS = { clear: 'صافي', cloudy: 'غائم', rain: 'ممطر', storm: 'عاصفة', fog: 'ضباب' };
     let selectedSkyMood = 'day';
+    let selectedWeather = 'clear';
 
     function formatTsunamiAdminLabel(day) {
       const d = Number(day);
@@ -622,6 +637,13 @@
       selectedSkyMood = SKY_LABELS[mood] ? mood : 'day';
       document.querySelectorAll('#ws-sky-group [data-sky]').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.sky === selectedSkyMood);
+      });
+    }
+
+    function setSelectedWeather(w) {
+      selectedWeather = WEATHER_LABELS[w] ? w : 'clear';
+      document.querySelectorAll('#ws-weather-group [data-weather]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.weather === selectedWeather);
       });
     }
 
@@ -661,6 +683,7 @@
         episode: Math.max(1, Number($('ws-episode').value) || 1),
         tsunamiDay: Math.max(0, Math.min(7, Number($('ws-tsunami').value))),
         skyMood: selectedSkyMood,
+        weather: selectedWeather,
         orchardsEnabled: Boolean($('ws-orchards').checked),
         voteStructures: {
           seawall: Boolean($('ws-seawall').checked),
@@ -676,6 +699,7 @@
         episode: 1,
         tsunamiDay: 7,
         skyMood: 'day',
+        weather: 'clear',
         orchardsEnabled: true,
         voteStructures: { seawall: false, lighthouse: false, fortress: false },
         announcement: '',
@@ -684,12 +708,13 @@
       $('ws-tsunami').value = String(ws.tsunamiDay ?? 7);
       $('ws-tsunami-val').textContent = formatTsunamiAdminLabel(ws.tsunamiDay ?? 7);
       setSelectedSkyMood(ws.skyMood || 'day');
+      setSelectedWeather(ws.weather || 'clear');
       $('ws-orchards').checked = ws.orchardsEnabled !== false;
       $('ws-seawall').checked = Boolean(ws.voteStructures?.seawall);
       $('ws-lighthouse').checked = Boolean(ws.voteStructures?.lighthouse);
       $('ws-fortress').checked = Boolean(ws.voteStructures?.fortress);
       $('ws-announcement').value = ws.announcement || '';
-      $('ws-live-badge').textContent = `الحلقة ${ws.episode ?? 1} • ${ws.tsunamiDay > 0 ? `تسونامي ${ws.tsunamiDay}` : 'بلا موجة'} • ${SKY_LABELS[ws.skyMood] || 'نهار'}`;
+      $('ws-live-badge').textContent = `الحلقة ${ws.episode ?? 1} • ${ws.tsunamiDay > 0 ? `تسونامي ${ws.tsunamiDay}` : 'بلا موجة'} • ${SKY_LABELS[ws.skyMood] || 'نهار'} • ${WEATHER_LABELS[ws.weather] || 'صافي'}`;
 
       const pending = data?.pendingWorldState || data?.config?.pendingWorldState;
       const publishAt = data?.publishAt || data?.config?.publishAt;
@@ -701,7 +726,7 @@
           pending.voteStructures?.fortress ? 'حصن' : null,
         ].filter(Boolean);
         $('ws-pending-text').textContent =
-          `⏰ مجدول للحلقة ${pending.episode ?? '?'} في ${formatEgyptDisplay(publishAt)} (توقيت مصر) — تسونامي: ${pending.tsunamiDay ?? '?'} • الجو: ${SKY_LABELS[pending.skyMood] || pending.skyMood}${structs.length ? ` • مباني: ${structs.join(' + ')}` : ''}`;
+          `⏰ مجدول للحلقة ${pending.episode ?? '?'} في ${formatEgyptDisplay(publishAt)} (توقيت مصر) — تسونامي: ${pending.tsunamiDay ?? '?'} • الجو: ${SKY_LABELS[pending.skyMood] || pending.skyMood} • الطقس: ${WEATHER_LABELS[pending.weather] || 'صافي'}${structs.length ? ` • مباني: ${structs.join(' + ')}` : ''}`;
         box.hidden = false;
       } else {
         box.hidden = true;
@@ -713,6 +738,9 @@
     });
     document.querySelectorAll('#ws-sky-group [data-sky]').forEach((btn) => {
       btn.addEventListener('click', () => setSelectedSkyMood(btn.dataset.sky));
+    });
+    document.querySelectorAll('#ws-weather-group [data-weather]').forEach((btn) => {
+      btn.addEventListener('click', () => setSelectedWeather(btn.dataset.weather));
     });
 
     $('ws-instant-btn').addEventListener('click', async () => {

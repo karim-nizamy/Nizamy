@@ -26,8 +26,8 @@ const SPRINT_STRIDE = 0.92;
 const BASE_FOV = 44;
 const SPRINT_FOV = 48;
 const AUTO_STEP_UP = 0.55;
-const PLAYER_RADIUS = 0.55;
-const MOSQUE_AABB = { minX: -7.96, maxX: 7.96, minZ: -6.11, maxZ: 7.37, minY: 4.5, maxY: 19.0 };
+const PLAYER_RADIUS = 0.26;
+const MOSQUE_CORE_AABB = { minX: -4.45, maxX: 4.45, minZ: -4.45, maxZ: 4.45, minY: 4.5, maxY: 19.0 };
 let storyTransparentCleared = false, storyBoundingSphereFit = false;
 let boatBoxCollider = null;
 let pierDeckWalkable = false;
@@ -368,28 +368,29 @@ oceanMesh.rotation.x = -Math.PI / 2;
 oceanMesh.position.y = 0.02;
 scene.add(oceanMesh);
 
-// Shallow-water ripple ring pool (appears around player feet inside sea)
+// Water ripple ring pool (ocean, river, plunge pool & rain drops)
 const ripplePool = [];
-for (let i = 0; i < 6; i++) {
+for (let i = 0; i < 12; i++) {
   const rm = new THREE.Mesh(
-    new THREE.RingGeometry(0.35, 0.52, 28),
+    new THREE.RingGeometry(0.32, 0.48, 24),
     new THREE.MeshBasicMaterial({ color: '#E8FAFF', transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })
   );
   rm.rotation.x = -Math.PI / 2;
   rm.position.y = 0.06;
   rm.visible = false;
-  rm.userData = { age: 99, active: false };
+  rm.userData = { age: 99, active: false, maxScale: 4.6 };
   scene.add(rm);
   ripplePool.push(rm);
 }
 let rippleTimer = 0;
-function spawnRipple(x, z) {
+let rainRippleTimer = 0;
+function spawnRipple(x, z, y = 0.06, maxScale = 4.6) {
   const r = ripplePool.find((m) => !m.userData.active) || ripplePool[0];
-  r.position.set(x, 0.06, z);
+  r.position.set(x, y, z);
   r.scale.set(1, 1, 1);
   r.material.opacity = 0.65;
   r.visible = true;
-  r.userData = { age: 0, active: true };
+  r.userData = { age: 0, active: true, maxScale };
 }
 
 // Soft radial gradient sprite texture for street/pier lantern night halos (ZERO squares!)
@@ -684,6 +685,7 @@ const DEFAULT_WORLD_STATE = {
   episode: 1,
   tsunamiDay: 7,
   skyMood: 'day',
+  weather: 'clear',
   orchardsEnabled: true,
   voteStructures: { seawall: false, lighthouse: false, fortress: false },
   unlockedModules: [],
@@ -691,10 +693,82 @@ const DEFAULT_WORLD_STATE = {
 };
 let worldState = { ...DEFAULT_WORLD_STATE, voteStructures: { ...DEFAULT_WORLD_STATE.voteStructures } };
 let activeSkyMood = 'day';
+let activeWeather = 'clear';
 let lastAppliedSkyMood = null;
+let lastAppliedWeather = null;
 let hasAppliedInitialWorld = false;
 let stormFlash = 0;
 let nextLightningAt = 5.5;
+let waterfallOverlayRemoved = true;
+let waterfallFlowTime = { value: 0.0 };
+let riverFlowTime = { value: 0.0 };
+let poolFlowTime = { value: 0.0 };
+let riverContinuous = false;
+let riverSpinePts = []; // [{ x, y, z, hw }]
+let wfImpactZone = { cx: 0, minZ: -58.5, maxZ: -49.0, maxY: 7.4 };
+let underWaterfallIntensity = 0;
+let mountainSummitPos = { x: 0, y: 36.8, z: -88 };
+let mountainTrailStart = { x: -22, y: 4.3, z: -48 };
+const wfRockLights = [];
+const mosqueWallMeshes = [];
+const mountainTrailGroup = new THREE.Group();
+scene.add(mountainTrailGroup);
+
+// Lightweight 3D Cloud Layer & Single-Draw-Call Rain Streaks (Weather System)
+const cloudLayerGroup = new THREE.Group();
+cloudLayerGroup.visible = false;
+(function buildCloudLayer() {
+  const tex = makeHaloTexture();
+  const cMat = new THREE.SpriteMaterial({ map: tex, color: '#CBD5E1', transparent: true, opacity: 0.32, depthWrite: false });
+  for (let i = 0; i < 14; i++) {
+    const sp = new THREE.Sprite(cMat.clone());
+    const ang = (i / 14) * Math.PI * 2;
+    const rad = 35 + (i * 29) % 135;
+    sp.position.set(Math.cos(ang) * rad, 138 + (i % 4) * 16, Math.sin(ang) * rad - 18);
+    sp.scale.set(160 + (i % 3) * 45, 58 + (i % 3) * 16, 1);
+    sp.userData = { baseX: sp.position.x, spd: 2.2 + (i % 4) * 0.7, ph: i * 1.1 };
+    cloudLayerGroup.add(sp);
+  }
+})();
+scene.add(cloudLayerGroup);
+
+const RAIN_COUNT = 420;
+const rainOffsets = new Float32Array(RAIN_COUNT * 3);
+const rainPosArr = new Float32Array(RAIN_COUNT * 6);
+for (let i = 0; i < RAIN_COUNT; i++) {
+  rainOffsets[i * 3] = (((i * 73.13) % 1000) / 1000 - 0.5) * 76;
+  rainOffsets[i * 3 + 1] = (((i * 41.77) % 1000) / 1000) * 42;
+  rainOffsets[i * 3 + 2] = (((i * 19.31) % 1000) / 1000 - 0.5) * 76;
+}
+const rainGeo = new THREE.BufferGeometry();
+rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPosArr, 3));
+const rainMat = new THREE.LineBasicMaterial({ color: '#CBE6FF', transparent: true, opacity: 0.42, depthWrite: false });
+const rainSystem = new THREE.LineSegments(rainGeo, rainMat);
+rainSystem.frustumCulled = false;
+rainSystem.visible = false;
+scene.add(rainSystem);
+
+// Under-waterfall lens droplet overlay state (Canvas 2D)
+const wfImmersionEl = document.getElementById('wf-immersion');
+const wfLensCanvas = document.getElementById('wf-lens-canvas');
+const wfLensCtx = wfLensCanvas ? wfLensCanvas.getContext('2d') : null;
+const lensDrops = Array.from({ length: 28 }, (_, i) => {
+  const h1 = Math.abs(Math.sin(i * 12.9898 + 1.3) * 43758.5453) % 1;
+  const h2 = Math.abs(Math.sin(i * 78.233 + 4.7) * 29431.1234) % 1;
+  const h3 = Math.abs(Math.sin(i * 39.425 + 2.1) * 19532.7712) % 1;
+  return {
+    x: 0.04 + h1 * 0.92,
+    y: h2,
+    r: 2.5 + h3 * 5.2,
+    spd: 0.16 + (i % 5) * 0.06,
+  };
+});
+function resizeLensCanvas() {
+  if (!wfLensCanvas) return;
+  wfLensCanvas.width = Math.max(1, Math.floor(window.innerWidth * 0.5));
+  wfLensCanvas.height = Math.max(1, Math.floor(window.innerHeight * 0.5));
+}
+resizeLensCanvas();
 
 const markerMesh = new THREE.Mesh(
   new THREE.RingGeometry(2.6, 3.3, 32),
@@ -838,7 +912,19 @@ async function loadWorld() {
         : (/Mountain_Realistic/.test(fullName) ? 'rock' : 'grass'));
       walkableMeshes.push(obj);
     }
-    if (/Boulder/.test(fullName)) boulderObstacles.push(obj);
+    if (/Nizamy_Central_Mosque/.test(fullName)) {
+      const mNames = (Array.isArray(obj.material) ? obj.material : [obj.material]).map((m) => (m?.name || '').toLowerCase()).join(' ');
+      if (/courtyard_marble|cream_marble|sandstone|ablaq_dark/.test(mNames)) {
+        obj.userData.surfaceTag = 'stone';
+        walkableMeshes.push(obj);
+        if (!/courtyard_marble/.test(mNames)) mosqueWallMeshes.push(obj);
+      }
+    }
+    if (/Boulder/.test(fullName)) {
+      boulderObstacles.push(obj);
+      obj.userData.surfaceTag = 'rock';
+      walkableMeshes.push(obj);
+    }
 
     const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
     mats.forEach((m) => {
@@ -878,7 +964,7 @@ async function loadWorld() {
   scene.add(terrainGltf.scene);
   terrainGltf.scene.updateMatrixWorld(true);
 
-  // Precompute solid 3D cylinder colliders for every boulder
+  // Precompute solid 3D cylinder colliders for boulders (jumpable on top when footY >= topY - 0.54!)
   const _bBox = new THREE.Box3();
   const _bCtr = new THREE.Vector3();
   const _bSz = new THREE.Vector3();
@@ -888,8 +974,10 @@ async function loadWorld() {
     _bBox.getSize(_bSz);
     boulderColliders.push({
       x: _bCtr.x, z: _bCtr.z,
-      r: Math.max(_bSz.x, _bSz.z) * 0.44,
-      minY: _bBox.min.y - 0.5, maxY: _bBox.max.y + 1.5,
+      r: Math.max(_bSz.x, _bSz.z) * 0.36,
+      minY: _bBox.min.y - 0.5,
+      maxY: _bBox.max.y + 0.5,
+      topY: _bBox.max.y,
     });
   }
 
@@ -897,6 +985,9 @@ async function loadWorld() {
   buildPierRampAndBoat(pierWoodMatRef);
   buildAppleOrchardsAndArbors();
   buildWaterfallFlowAndMist(terrainGltf.scene);
+  buildMountainWaterfallLights(terrainGltf.scene);
+  buildContinuousRiver(terrainGltf.scene);
+  buildMountainSpiralTrail(terrainGltf.scene);
   buildVoteStructures();
   applyWorldState(worldState, false);
   initNameplatePool();
@@ -1167,7 +1258,7 @@ function applyLiveData(live) {
     im.computeBoundingSphere?.();
   }
 
-  // Track visible fountains for continuous animated parabolic water arcs
+  // Track visible fountains & build TIGHT rotated OBB colliders matching real walls
   activeFountains = [];
   buildingColliders = [];
   nameplateTargets = [];
@@ -1175,11 +1266,34 @@ function applyLiveData(live) {
     const pl = basePlotsById.get(id);
     if (!pl) continue;
     if (pl.kind === 'fountain') activeFountains.push(pl);
-    buildingColliders.push({
-      x: pl.x, z: -pl.y,
-      r: pl.kind === 'villa' ? 2.85 : (pl.kind === 'tree' ? 1.25 : 2.25),
-      minY: pl.z - 1.0, maxY: pl.z + 12.0,
-    });
+    const sc = 0.94 + ((pl.id * 17) % 13) / 100.0;
+    const radYaw = THREE.MathUtils.degToRad(pl.rotDeg || 0);
+    const cos = Math.cos(radYaw), sin = Math.sin(radYaw);
+    if (pl.kind === 'villa') {
+      buildingColliders.push({
+        x: pl.x, z: -pl.y, cos, sin, isCyl: false,
+        minX: -2.14 * sc, maxX: 1.78 * sc, minZ: -1.94 * sc, maxZ: 0.94 * sc,
+        minY: pl.z - 0.5, maxY: pl.z + 4.8 * sc,
+        veranda: { minX: -2.0 * sc, maxX: 1.85 * sc, minZ: 0.85 * sc, maxZ: 1.92 * sc, y: pl.z + 0.28 * sc },
+      });
+    } else if (pl.kind === 'cottage' || pl.kind === 'cottage_sand') {
+      buildingColliders.push({
+        x: pl.x, z: -pl.y, cos, sin, isCyl: false,
+        minX: -1.07 * sc, maxX: 1.07 * sc, minZ: -1.04 * sc, maxZ: 0.88 * sc,
+        minY: pl.z - 0.5, maxY: pl.z + 3.4 * sc,
+        veranda: { minX: -0.95 * sc, maxX: 0.95 * sc, minZ: 0.85 * sc, maxZ: 1.48 * sc, y: pl.z + 0.24 * sc },
+      });
+    } else if (pl.kind === 'fountain') {
+      buildingColliders.push({
+        x: pl.x, z: -pl.y, isCyl: true, r: 1.18 * sc,
+        minY: pl.z - 0.5, maxY: pl.z + 2.6 * sc,
+      });
+    } else if (pl.kind === 'tree') {
+      buildingColliders.push({
+        x: pl.x, z: -pl.y, isCyl: true, r: 0.42 * sc,
+        minY: pl.z - 0.5, maxY: pl.z + 3.5 * sc,
+      });
+    }
     if (!extraOwnerByPlotId.has(id) && (pl.kind === 'villa' || pl.kind === 'cottage' || pl.kind === 'cottage_sand')) {
       const isFounder = pl.id <= 125;
       nameplateTargets.push({
@@ -1562,57 +1676,414 @@ function buildWaterfallFlowAndMist(terrainScene) {
     if (o.isMesh && /Waterfall_Curved_Flow/.test(`${o.parent?.name || ''} ${o.name || ''}`)) {
       const b = new THREE.Box3().setFromObject(o);
       wfBox = wfBox ? wfBox.union(b) : b;
+
+      // Apply real lit downward-flow shader DIRECTLY onto the real waterfall mesh (ZERO emissive, ZERO overlay plane!)
+      const wfMat = new THREE.MeshStandardMaterial({
+        color: '#4CAFD0',
+        roughness: 0.14,
+        metalness: 0.06,
+        emissive: '#000000',
+        emissiveIntensity: 0.0,
+        side: THREE.DoubleSide,
+      });
+      wfMat.onBeforeCompile = (shader) => {
+        shader.uniforms.uWfTime = waterfallFlowTime;
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vWfWPos;')
+          .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWfWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform float uWfTime;\nvarying vec3 vWfWPos;')
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+            float wfY = vWfWPos.y * 0.42 + uWfTime * 2.55;
+            float r1 = sin(vWfWPos.x * 2.1 + sin(wfY * 1.4) * 0.45);
+            float r2 = sin(vWfWPos.x * 4.8 - wfY * 0.65);
+            float streak = smoothstep(0.18, 0.92, r1 * 0.55 + r2 * 0.45);
+            float pulse = smoothstep(0.25, 0.92, sin(wfY * 2.8 + vWfWPos.x * 1.6) * 0.5 + 0.5);
+            float impactFoam = 1.0 - smoothstep(3.8, 7.6, vWfWPos.y);
+            float crestFoam = smoothstep(18.5, 21.8, vWfWPos.y) * 0.55;
+            float foam = clamp(streak * pulse * 0.62 + impactFoam * 0.72 + crestFoam, 0.0, 0.92);
+            diffuseColor.rgb = mix(vec3(0.20, 0.58, 0.74), vec3(0.90, 0.97, 1.0), foam);`
+          );
+      };
+      wfMat.customProgramCacheKey = () => 'nizamy_real_waterfall_v2';
+      o.material = wfMat;
+    }
+    if (o.isMesh && /Plunge_Pool_Realistic/.test(`${o.parent?.name || ''} ${o.name || ''}`)) {
+      const pMat = new THREE.MeshStandardMaterial({
+        color: '#228CA8',
+        roughness: 0.11,
+        metalness: 0.08,
+        emissive: '#000000',
+        emissiveIntensity: 0.0,
+      });
+      pMat.onBeforeCompile = (shader) => {
+        shader.uniforms.uPoolTime = poolFlowTime;
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vPoolWPos;')
+          .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvPoolWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform float uPoolTime;\nvarying vec3 vPoolWPos;')
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+            float dP = length(vPoolWPos.xz - vec2(0.0, -50.2));
+            float ring = sin(dP * 2.2 - uPoolTime * 2.8) * 0.5 + 0.5;
+            float froth = exp(-dP * 0.32) * 0.58 + smoothstep(0.72, 0.98, ring) * exp(-dP * 0.12) * 0.28;
+            diffuseColor.rgb = mix(vec3(0.11, 0.50, 0.64), vec3(0.84, 0.96, 1.0), clamp(froth, 0.0, 0.85));`
+          );
+      };
+      pMat.customProgramCacheKey = () => 'nizamy_plunge_pool_v2';
+      o.material = pMat;
     }
   });
+
+  waterfallOverlayRemoved = true;
+  if (wfBox) {
+    wfImpactZone = {
+      cx: (wfBox.min.x + wfBox.max.x) * 0.5,
+      minZ: wfBox.max.z - 8.2,
+      maxZ: wfBox.max.z + 1.8,
+      maxY: 7.4,
+    };
+  }
+
   const basePos = wfBox
-    ? new THREE.Vector3((wfBox.min.x + wfBox.max.x) * 0.5, wfBox.min.y, (wfBox.min.z + wfBox.max.z) * 0.5)
-    : WATERFALL_POS.clone().add(new THREE.Vector3(0, -6, 0));
-  const wfH = wfBox ? Math.max(8, wfBox.max.y - wfBox.min.y) : 14;
-  const wfW = wfBox ? Math.max(4, Math.min(12, wfBox.max.x - wfBox.min.x)) : 6.2;
+    ? new THREE.Vector3((wfBox.min.x + wfBox.max.x) * 0.5, wfBox.min.y, wfBox.max.z)
+    : WATERFALL_POS.clone().add(new THREE.Vector3(0, -6, 4));
+  const wfW = wfBox ? Math.max(4, Math.min(11, wfBox.max.x - wfBox.min.x)) : 6.2;
 
-  waterfallFlowUniforms = { uTime: { value: 0.0 } };
-  const curtainMat = new THREE.ShaderMaterial({
-    uniforms: waterfallFlowUniforms,
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    vertexShader: `
-      varying vec2 vUv;
-      void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
-    `,
-    fragmentShader: `
-      uniform float uTime;
-      varying vec2 vUv;
-      void main() {
-        float y = vUv.y * 2.2 + uTime * 2.4;
-        float s1 = smoothstep(0.35, 0.92, sin(vUv.x * 26.0) * 0.5 + 0.5);
-        float s2 = smoothstep(0.28, 0.92, sin(y * 5.2 + vUv.x * 14.0) * 0.5 + 0.5);
-        float edgeFade = smoothstep(0.0, 0.16, vUv.x) * (1.0 - smoothstep(0.84, 1.0, vUv.x));
-        float endFade = smoothstep(0.0, 0.14, vUv.y) * (1.0 - smoothstep(0.86, 1.0, vUv.y));
-        float alpha = (s1 * s2 * 0.44 + smoothstep(0.0, 0.25, 1.0 - vUv.y) * 0.16) * edgeFade * endFade;
-        gl_FragColor = vec4(vec3(0.86, 0.97, 1.0), alpha);
-      }
-    `,
-  });
-  const curtain = new THREE.Mesh(new THREE.PlaneGeometry(wfW * 0.85, wfH * 0.94), curtainMat);
-  curtain.position.set(basePos.x, basePos.y + wfH * 0.5, wfBox ? wfBox.max.z + 0.45 : basePos.z + 2.2);
-  waterfallFxGroup.add(curtain);
-
+  // Low plunge-pool base mist ONLY (hugging the water surface — zero floating front overlay!)
   const mistTex = makeHaloTexture();
   for (let i = 0; i < 8; i++) {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({
       map: mistTex,
       color: '#E6F8FF',
       transparent: true,
-      opacity: 0.28,
+      opacity: 0.26,
       depthWrite: false,
     }));
-    const ox = (i / 7 - 0.5) * wfW * 1.15;
-    sp.position.set(basePos.x + ox, basePos.y + 1.0 + (i % 3) * 0.65, (wfBox ? wfBox.max.z + 1.2 : basePos.z + 3.0) + (i % 2) * 1.2);
-    sp.scale.set(4.5, 3.0, 1);
-    sp.userData = { baseY: sp.position.y, ph: i * 0.85, baseOp: 0.22 + (i % 3) * 0.06 };
+    const ox = (i / 7 - 0.5) * wfW * 1.1;
+    sp.position.set(basePos.x + ox, 4.35 + (i % 3) * 0.35, basePos.z - 0.6 + (i % 2) * 1.1);
+    sp.scale.set(4.2, 2.3, 1);
+    sp.userData = { baseY: sp.position.y, ph: i * 0.85, baseOp: 0.18 + (i % 3) * 0.05 };
     waterfallFxGroup.add(sp);
     waterfallMistSprites.push(sp);
+  }
+}
+
+function buildMountainWaterfallLights(terrainScene) {
+  if (wfRockLights.length) return;
+  const rockTargets = [];
+  terrainScene.traverse((o) => {
+    if (o.isMesh && /Mountain_Realistic|Cliff_Boulder/.test(`${o.parent?.name || ''} ${o.name || ''}`)) {
+      rockTargets.push(o);
+    }
+  });
+  const bracketMat = new THREE.MeshStandardMaterial({ color: '#3B342E', roughness: 0.88 });
+  const crystalMat = new THREE.MeshStandardMaterial({
+    color: '#34494E', roughness: 0.18, metalness: 0.1,
+    emissive: '#FFB35C', emissiveIntensity: 0.0,
+  });
+  dynamicGlowMats.push({ mat: crystalMat, dayColor: '#34494E', nightColor: '#FFD18A', max: 2.6 });
+
+  const spots = [
+    [-6.6, 6.6], [6.6, 6.6],
+    [-7.4, 11.4], [7.4, 11.4],
+    [-8.0, 16.2], [8.0, 16.2],
+  ];
+  for (const [sx, sy] of spots) {
+    _v1.set(sx, sy, -42.0);
+    _v2.set(0, 0, -1);
+    raycaster.set(_v1, _v2);
+    const hits = raycaster.intersectObjects(rockTargets, false);
+    const pz = hits.length ? Math.min(-52.0, hits[0].point.z + 0.15) : -56.5;
+
+    const sconce = new THREE.Group();
+    sconce.position.set(sx, sy, pz);
+    const base = new THREE.Mesh(new THREE.DodecahedronGeometry(0.46, 0), bracketMat);
+    base.scale.set(1.1, 0.8, 0.9);
+    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 0), crystalMat);
+    crystal.position.set(0, 0.36, 0.25);
+    crystal.scale.set(0.9, 1.35, 0.9);
+    sconce.add(base, crystal);
+    scene.add(sconce);
+
+    const halo = new THREE.Sprite(lanternHaloMat);
+    halo.position.set(sx, sy + 0.4, pz + 0.35);
+    halo.scale.set(4.2, 4.2, 1);
+    lanternHaloGroup.add(halo);
+  }
+
+  for (const lx of [-6.8, 6.8]) {
+    const pt = new THREE.PointLight('#FFB460', 0.0, 44, 1.65);
+    pt.position.set(lx, 11.4, -55.0);
+    scene.add(pt);
+    wfRockLights.push(pt);
+  }
+}
+
+function buildContinuousRiver(terrainScene) {
+  if (riverContinuous) return;
+  let streamMesh = null;
+  terrainScene.traverse((o) => {
+    if (o.isMesh && /Stream_Water_Realistic/.test(`${o.parent?.name || ''} ${o.name || ''}`)) {
+      streamMesh = o;
+    }
+  });
+
+  // Extract true carved riverbed centerline from decoded Stream_Water_Realistic vertices
+  const bins = new Map();
+  if (streamMesh && streamMesh.geometry?.attributes?.position) {
+    streamMesh.updateMatrixWorld(true);
+    const pos = streamMesh.geometry.attributes.position;
+    const v = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(streamMesh.matrixWorld);
+      if (v.x < 4 || v.x > 142) continue;
+      const b = Math.round(v.x / 6) * 6;
+      let acc = bins.get(b);
+      if (!acc) { acc = { sx: 0, sy: 0, sz: 0, n: 0 }; bins.set(b, acc); }
+      acc.sx += v.x; acc.sy += v.y; acc.sz += v.z; acc.n++;
+    }
+    streamMesh.visible = false; // replaced cleanly by single continuous river mesh
+  }
+
+  const pts = [new THREE.Vector3(2.2, 3.92, -48.5)];
+  const sortedKeys = [...bins.keys()].sort((a, b) => a - b);
+  for (const k of sortedKeys) {
+    const acc = bins.get(k);
+    const bx = acc.sx / acc.n;
+    const bz = acc.sz / acc.n;
+    let by = acc.sy / acc.n;
+    if (bx >= 52 && bx <= 69) by = 3.22; // flow cleanly BELOW wooden bridge deck (y=4.0..4.56)
+    pts.push(new THREE.Vector3(bx, by, bz));
+  }
+  const lastPt = pts[pts.length - 1];
+  if (lastPt.x < 146) {
+    pts.push(new THREE.Vector3(144, 0.25, lastPt.z));
+    pts.push(new THREE.Vector3(154, 0.04, lastPt.z));
+  } else {
+    pts.push(new THREE.Vector3(154, 0.04, lastPt.z));
+  }
+
+  const curve = new THREE.CatmullRomCurve3(pts);
+  const segs = 96;
+  const rPos = [], rUvs = [], rIdx = [];
+  const terrainOnly = walkableMeshes.filter((m) => /Island_Land/.test(`${m.parent?.name || ''} ${m.name || ''}`));
+  riverSpinePts = [];
+
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs;
+    const p = curve.getPoint(t);
+    const tan = curve.getTangent(t);
+    const nx = -tan.z, nz = tan.x;
+    const nLen = Math.hypot(nx, nz) || 1;
+    const px = nx / nLen, pz = nz / nLen;
+    const hw = 2.6 + Math.pow(t, 2.2) * 2.4; // gently widens as it enters ocean
+
+    let wy = p.y;
+    const underBridge = (p.x >= 53.5 && p.x <= 68.5);
+    if (underBridge) {
+      wy = 3.22;
+    } else if (t > 0.03 && t < 0.88 && terrainOnly.length) {
+      _v1.set(p.x, 20, p.z);
+      raycaster.set(_v1, _vDown);
+      const th = raycaster.intersectObjects(terrainOnly, false);
+      if (th.length) wy = Math.max(wy, th[0].point.y + 0.16);
+    } else if (t >= 0.94) {
+      wy = Math.max(0.05, wy);
+    }
+    riverSpinePts.push({ x: p.x, y: wy, z: p.z, hw });
+
+    rPos.push(p.x - px * hw, wy, p.z - pz * hw);
+    rPos.push(p.x + px * hw, wy, p.z + pz * hw);
+    rUvs.push(t, 0, t, 1);
+    if (i < segs) {
+      const a = i * 2;
+      rIdx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+    }
+  }
+
+  const rGeo = new THREE.BufferGeometry();
+  rGeo.setAttribute('position', new THREE.Float32BufferAttribute(rPos, 3));
+  rGeo.setAttribute('uv', new THREE.Float32BufferAttribute(rUvs, 2));
+  rGeo.setIndex(rIdx);
+  rGeo.computeVertexNormals();
+
+  const rMat = new THREE.MeshStandardMaterial({
+    color: '#2296B2',
+    roughness: 0.11,
+    metalness: 0.08,
+    emissive: '#000000',
+    emissiveIntensity: 0.0,
+    side: THREE.DoubleSide,
+  });
+  rMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uRvTime = riverFlowTime;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vRvUv;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvRvUv = uv;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uRvTime;\nvarying vec2 vRvUv;')
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float flow = vRvUv.x * 26.0 - uRvTime * 2.85;
+        float c1 = sin(flow + sin(vRvUv.y * 9.0) * 1.1);
+        float c2 = sin(flow * 1.85 - vRvUv.y * 12.0 + uRvTime * 0.7);
+        float streak = smoothstep(0.32, 0.94, c1 * 0.6 + c2 * 0.4);
+        float edge = 1.0 - smoothstep(0.0, 0.22, min(vRvUv.y, 1.0 - vRvUv.y));
+        float mouth = smoothstep(0.84, 1.0, vRvUv.x);
+        vec3 base = mix(vec3(0.11, 0.56, 0.70), vec3(0.09, 0.48, 0.62), mouth);
+        diffuseColor.rgb = mix(base, vec3(0.88, 0.97, 1.0), clamp((streak * 0.48 + edge * 0.38) * (1.0 - mouth * 0.5), 0.0, 0.85));`
+      );
+  };
+  rMat.customProgramCacheKey = () => 'nizamy_continuous_river_v2';
+
+  const riverMesh = new THREE.Mesh(rGeo, rMat);
+  riverMesh.receiveShadow = true;
+  riverMesh.userData.landmarkKey = 'waterfall';
+  scene.add(riverMesh);
+  landmarkMeshes.push(riverMesh);
+  riverContinuous = true;
+}
+
+function sampleRiverOrPool(x, z) {
+  // 1) Plunge pool basin around (0, -49.0)
+  const dp = Math.hypot(x, z + 49.0);
+  if (dp <= 8.15) return { hit: true, waterY: 3.92 };
+  // 2) Continuous flowing river spine segments
+  for (let i = 0; i < riverSpinePts.length - 1; i++) {
+    const a = riverSpinePts[i], b = riverSpinePts[i + 1];
+    const abx = b.x - a.x, abz = b.z - a.z;
+    const len2 = abx * abx + abz * abz;
+    if (len2 < 1e-4) continue;
+    const t = Math.max(0, Math.min(1, ((x - a.x) * abx + (z - a.z) * abz) / len2));
+    const cx = a.x + abx * t, cz = a.z + abz * t;
+    const hw = a.hw + (b.hw - a.hw) * t;
+    if (Math.hypot(x - cx, z - cz) <= hw) {
+      return { hit: true, waterY: a.y + (b.y - a.y) * t };
+    }
+  }
+  return { hit: false, waterY: -99 };
+}
+
+function buildMountainSpiralTrail(terrainScene) {
+  if (mountainTrailGroup.children.length) return;
+  let mMesh = null;
+  terrainScene.traverse((o) => {
+    if (o.isMesh && /Mountain_Realistic/.test(`${o.parent?.name || ''} ${o.name || ''}`)) mMesh = o;
+  });
+  if (!mMesh) return;
+
+  // Find actual peak vertex of Mountain_Realistic
+  mMesh.updateMatrixWorld(true);
+  const pos = mMesh.geometry.attributes.position;
+  const v = new THREE.Vector3();
+  let peakX = 0, peakY = -99, peakZ = -88;
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i).applyMatrix4(mMesh.matrixWorld);
+    if (v.y > peakY) { peakY = v.y; peakX = v.x; peakZ = v.z; }
+  }
+  mountainSummitPos = { x: peakX, y: peakY + 0.25, z: peakZ };
+
+  const stoneMat = new THREE.MeshStandardMaterial({ color: '#9D9385', roughness: 0.90 });
+  const darkStone = new THREE.MeshStandardMaterial({ color: '#6E665B', roughness: 0.94 });
+  const postMat = new THREE.MeshStandardMaterial({ color: '#6B472B', roughness: 0.88 });
+  const glowMat = new THREE.MeshStandardMaterial({
+    color: '#34494E', roughness: 0.18, emissive: '#FFB35C', emissiveIntensity: 0.0,
+  });
+  dynamicGlowMats.push({ mat: glowMat, dayColor: '#34494E', nightColor: '#FFD18A', max: 2.3 });
+
+  const steps = 112;
+  // Start on the WEST flank clear of the waterfall/plunge pool & wrap WEST -> NORTH -> EAST -> SUMMIT!
+  const startAng = -Math.PI * 0.38;
+  const totalTurns = -1.16 * Math.PI * 2;
+  const startRad = 41.0;
+  const endRad = 3.8;
+
+  // Continuous walkable tread collision helper + crisp rustic embedded stone steps
+  const treadGeo = new THREE.BoxGeometry(3.2, 0.72, 1.85);
+  const postGeo = new THREE.CylinderGeometry(0.10, 0.12, 1.25, 6);
+  const lampGeo = new THREE.SphereGeometry(0.18, 8, 6);
+
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const ang = startAng + t * totalTurns;
+    const rad = THREE.MathUtils.lerp(startRad, endRad, Math.pow(t, 0.92));
+    const sx = peakX + Math.sin(ang) * rad;
+    const sz = peakZ + Math.cos(ang) * rad;
+    const targetY = THREE.MathUtils.lerp(4.25, peakY + 0.18, t);
+
+    // Sample real rock height beneath step so treads sit solidly embedded (zero floating!)
+    _v1.set(sx, peakY + 12, sz);
+    raycaster.set(_v1, _vDown);
+    const hit = raycaster.intersectObject(mMesh, false);
+    const rockY = hit.length ? hit[0].point.y : targetY - 0.35;
+    const sy = Math.max(targetY, rockY + 0.10);
+
+    if (i === 0) mountainTrailStart = { x: sx, y: sy + 0.45, z: sz };
+
+    const tread = new THREE.Mesh(treadGeo, i % 2 === 0 ? stoneMat : darkStone);
+    tread.position.set(sx, sy - 0.24, sz);
+    tread.rotation.y = ang;
+    tread.receiveShadow = true;
+    tread.castShadow = (i % 4 === 0);
+    tread.userData.surfaceTag = 'stone';
+    mountainTrailGroup.add(tread);
+    walkableMeshes.push(tread);
+
+    // Trail wood posts every 7 steps, glowing warm guide lantern every 14 steps
+    if (i > 0 && i < steps && i % 7 === 0) {
+      const outX = sx + Math.sin(ang) * 1.38;
+      const outZ = sz + Math.cos(ang) * 1.38;
+      const post = new THREE.Mesh(postGeo, postMat);
+      post.position.set(outX, sy + 0.62, outZ);
+      mountainTrailGroup.add(post);
+      if (i % 14 === 0) {
+        const lamp = new THREE.Mesh(lampGeo, glowMat);
+        lamp.position.set(outX, sy + 1.34, outZ);
+        mountainTrailGroup.add(lamp);
+        const halo = new THREE.Sprite(lanternHaloMat);
+        halo.position.set(outX, sy + 1.34, outZ);
+        halo.scale.set(2.8, 2.8, 1);
+        lanternHaloGroup.add(halo);
+      }
+    }
+  }
+
+  // Flat Circular Summit Overlook Platform (4.2m cozy cliffside panorama) + 4 Warm Corner Lanterns
+  const plat = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.8, 2.2, 20), stoneMat);
+  plat.position.set(peakX, peakY - 0.88, peakZ);
+  plat.receiveShadow = true;
+  plat.castShadow = true;
+  plat.userData.surfaceTag = 'stone';
+  mountainTrailGroup.add(plat);
+  walkableMeshes.push(plat);
+
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(4.1, 0.18, 8, 24), darkStone);
+  rim.rotation.x = Math.PI / 2;
+  rim.position.set(peakX, peakY + 0.24, peakZ);
+  mountainTrailGroup.add(rim);
+
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    const bx = peakX + Math.cos(a) * 3.92;
+    const bz = peakZ + Math.sin(a) * 3.92;
+    const post = new THREE.Mesh(postGeo, postMat);
+    post.position.set(bx, peakY + 0.82, bz);
+    mountainTrailGroup.add(post);
+    if (k % 2 === 0) {
+      const lamp = new THREE.Mesh(lampGeo, glowMat);
+      lamp.position.set(bx, peakY + 1.54, bz);
+      mountainTrailGroup.add(lamp);
+      const halo = new THREE.Sprite(lanternHaloMat);
+      halo.position.set(bx, peakY + 1.54, bz);
+      halo.scale.set(3.4, 3.4, 1);
+      lanternHaloGroup.add(halo);
+    }
   }
 }
 
@@ -1767,6 +2238,58 @@ function updateTsunamiForDay(day) {
   }
 }
 
+function applyWeatherModifier() {
+  const w = activeWeather || 'clear';
+  const isCloudy = w === 'cloudy' || w === 'rain' || w === 'storm';
+  const isRain = w === 'rain' || w === 'storm';
+  const isStorm = w === 'storm' || activeSkyMood === 'storm';
+  const isFog = w === 'fog';
+
+  cloudLayerGroup.visible = isCloudy;
+  cloudLayerGroup.children.forEach((sp) => {
+    sp.material.color.set(isStorm ? '#3F4E62' : (w === 'rain' ? '#6D7D91' : '#C8D3E0'));
+    sp.material.opacity = isStorm ? 0.56 : (w === 'rain' ? 0.44 : 0.34);
+  });
+
+  rainSystem.visible = isRain;
+  rainMat.opacity = isStorm ? 0.60 : 0.40;
+  rainMat.color.set(currentCityOn > 0.5 ? '#A7C3E0' : '#DCEEFF');
+
+  // Atmospheric fog modulation (V3 opening white-sage mist in fog mode!)
+  if (isFog) {
+    scene.fog.density = 0.0056;
+    const fogCol = currentCityOn > 0.55 ? '#1D2D44' : (currentHour > 16.5 && currentHour < 18.8 ? '#9DA4B2' : '#D6E4E2');
+    scene.fog.color.set(fogCol);
+    scene.background.set(fogCol);
+    skyUniforms.uHorizonColor.value.set(fogCol);
+    oceanUniforms.uFogColor.value.set(fogCol);
+    tsunamiUniforms.uFogColor.value.set(fogCol);
+  } else {
+    scene.fog.density = isStorm ? 0.0016 : (isRain ? 0.0013 : 0.0009);
+  }
+
+  // Soften sunlight during cloudy/rain/storm
+  if (isStorm) {
+    sunLight.intensity = Math.min(sunLight.intensity, 0.72);
+    hemiLight.intensity = Math.max(hemiLight.intensity, 0.40);
+    oceanUniforms.uStormMix.value = 1.0;
+    tsunamiUniforms.uStormMix.value = 1.0;
+    gullGroup.visible = false;
+  } else if (w === 'rain') {
+    sunLight.intensity *= 0.48;
+    oceanUniforms.uStormMix.value = 0.45;
+    tsunamiUniforms.uStormMix.value = 0.45;
+    gullGroup.visible = false;
+  } else if (w === 'cloudy') {
+    sunLight.intensity *= 0.66;
+    oceanUniforms.uStormMix.value = 0.15;
+    tsunamiUniforms.uStormMix.value = 0.15;
+  }
+
+  // Update physical mountain rock PointLights (0 by day, natural warm glow at night/dusk/storm)
+  for (const pt of wfRockLights) pt.intensity = 75 * currentCityOn;
+}
+
 function applySkyMood(mood) {
   const valid = ['day', 'dusk', 'storm', 'night'].includes(mood) ? mood : 'day';
   activeSkyMood = valid;
@@ -1808,6 +2331,7 @@ function applySkyMood(mood) {
     lanternHaloMat.opacity = currentCityOn * 0.55;
     lanternHaloGroup.visible = true;
     gullGroup.visible = false;
+    applyWeatherModifier();
     syncTimeUI(19.2);
     markShadowsDirty();
     return;
@@ -1818,16 +2342,24 @@ function applySkyMood(mood) {
   const hourMap = { day: 12.5, dusk: 17.6, night: 22.0 };
   const h = hourMap[valid] ?? 12.5;
   applyTimeOfDay(h);
+  applyWeatherModifier();
   syncTimeUI(h);
+}
+
+function applyEnvironment() {
+  if (activeSkyMood === 'storm') applySkyMood('storm');
+  else { applyTimeOfDay(currentHour); applyWeatherModifier(); }
 }
 
 function applyWorldState(ws = {}, forceMood = false) {
   if (!ws || typeof ws !== 'object') return;
   const vs = ws.voteStructures && typeof ws.voteStructures === 'object' ? ws.voteStructures : {};
+  const validWeather = ['clear', 'cloudy', 'rain', 'storm', 'fog'];
   worldState = {
     episode: Number(ws.episode) || worldState.episode || 1,
     tsunamiDay: ws.tsunamiDay !== undefined ? Math.max(0, Math.min(7, Math.round(Number(ws.tsunamiDay) || 0))) : worldState.tsunamiDay,
     skyMood: ['day', 'dusk', 'storm', 'night'].includes(ws.skyMood) ? ws.skyMood : (worldState.skyMood || 'day'),
+    weather: validWeather.includes(ws.weather) ? ws.weather : (worldState.weather || 'clear'),
     orchardsEnabled: typeof ws.orchardsEnabled === 'boolean' ? ws.orchardsEnabled : worldState.orchardsEnabled,
     voteStructures: {
       seawall: typeof vs.seawall === 'boolean' ? vs.seawall : false,
@@ -1838,6 +2370,7 @@ function applyWorldState(ws = {}, forceMood = false) {
     announcement: typeof ws.announcement === 'string' ? ws.announcement : '',
   };
 
+  activeWeather = worldState.weather;
   orchardsGroup.visible = Boolean(worldState.orchardsEnabled);
   voteStructs.seawall.visible = Boolean(worldState.voteStructures.seawall);
   voteStructs.lighthouse.visible = Boolean(worldState.voteStructures.lighthouse);
@@ -1845,11 +2378,18 @@ function applyWorldState(ws = {}, forceMood = false) {
   updateTsunamiForDay(worldState.tsunamiDay);
   syncUnlockedModules(worldState.unlockedModules);
 
-  if (forceMood || !hasAppliedInitialWorld || worldState.skyMood !== lastAppliedSkyMood) {
+  const moodChanged = forceMood || !hasAppliedInitialWorld || worldState.skyMood !== lastAppliedSkyMood;
+  const weatherChanged = worldState.weather !== lastAppliedWeather;
+  if (moodChanged || weatherChanged) {
     lastAppliedSkyMood = worldState.skyMood;
+    lastAppliedWeather = worldState.weather;
     hasAppliedInitialWorld = true;
-    manualTimeOverride = false;
-    applySkyMood(worldState.skyMood);
+    if (moodChanged) {
+      manualTimeOverride = false;
+      applySkyMood(worldState.skyMood);
+    } else {
+      applyEnvironment();
+    }
   }
   markShadowsDirty();
 }
@@ -2139,6 +2679,7 @@ function applyTimeOfDay(hour) {
     arabianBoatGroup.traverse((c) => { if (c.userData?.isBoatHalo) c.visible = cityOn > 0.02; });
   }
   gullGroup.visible = cityOn < 0.72;
+  for (const pt of wfRockLights) pt.intensity = 75 * cityOn;
   markShadowsDirty();
 }
 
@@ -2607,41 +3148,110 @@ let walkMode = false;
 const walkKeys = {};
 let walkYaw = 0, walkPitch = 0.04;
 let walkFootY = 4.5, jumpVelocity = 0, isGrounded = true;
-const JUMP_VELOCITY = 4.6, WALK_GRAVITY = -14.0;
+const JUMP_VELOCITY = 5.4, WALK_GRAVITY = -14.0;
 let lastWDownTime = 0, doubleTapSprint = false, isSprinting = false;
 let stepDistanceAccum = 0, headBobPhase = 0, headBobOffset = 0, totalStepsPlayed = 0;
 let joyVec = { x: 0, y: 0 };
-let currentSurface = 'stone', playerInWater = false;
+let currentSurface = 'stone', playerInWater = false, currentWaterSurfaceY = 0.06;
 const raycaster = new THREE.Raycaster();
 const pointerDownPos = { x: 0, y: 0 };
+const WALL_DIRS = [
+  new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0),
+  new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1),
+  new THREE.Vector3(0.707, 0, 0.707), new THREE.Vector3(-0.707, 0, 0.707),
+  new THREE.Vector3(0.707, 0, -0.707), new THREE.Vector3(-0.707, 0, -0.707),
+];
 
 function sampleGround(x, z, refFootY = 6.0) {
   const th = Math.atan2(-z, x);
   const r = Math.hypot(x, z);
   const shoreR = shoreRAt(th);
-  let best = { y: -1.0, normalY: 1.0, surface: 'water' };
+  let best = { y: -1.0, normalY: 1.0, surface: 'water', waterSurfaceY: 0.06 };
   if (walkableMeshes.length) {
-    // Cast downward from refFootY + 0.70m to avoid overhead rails/lanterns or getting stuck beneath deck edges
-    _v1.set(x, refFootY + 0.70, z);
+    // Cast downward from refFootY + 0.85m so step-up curbs/stairs/boulders/verandas catch smoothly
+    _v1.set(x, refFootY + 0.85, z);
     raycaster.set(_v1, _vDown);
+    raycaster.near = 0;
+    raycaster.far = 20;
     let hits = raycaster.intersectObjects(walkableMeshes, false);
     if (!hits.length) {
-      _v1.set(x, Math.max(45, refFootY + 4.0), z);
+      _v1.set(x, Math.max(48, refFootY + 6.0), z);
       raycaster.set(_v1, _vDown);
+      raycaster.far = 80;
       hits = raycaster.intersectObjects(walkableMeshes, false);
     }
+    raycaster.far = Infinity;
     if (hits.length) {
       const h = hits[0];
       const n = h.face ? _v2.copy(h.face.normal).transformDirection(h.object.matrixWorld).normalize() : _vUp;
-      best = { y: h.point.y, normalY: Math.abs(n.y), surface: h.object.userData.surfaceTag || 'grass' };
+      let surf = h.object.userData.surfaceTag || 'grass';
+      // Distinguish wooden bridge deck inside Roads_And_Rings multi-material mesh!
+      if (Array.isArray(h.object.material) && h.face?.materialIndex != null) {
+        const mNm = (h.object.material[h.face.materialIndex]?.name || '').toLowerCase();
+        if (mNm.includes('pier_wood') || mNm.includes('wood')) surf = 'wood';
+        else if (mNm.includes('courtyard_marble') || mNm.includes('stone') || mNm.includes('road')) surf = 'stone';
+      } else if (h.object.material && (h.object.material.name || '').toLowerCase().includes('pier_wood')) {
+        surf = 'wood';
+      }
+      best = { y: h.point.y, normalY: Math.abs(n.y), surface: surf, waterSurfaceY: 0.06 };
     }
   }
-  const inWater = (best.y < 0.08 && best.surface !== 'wood') || (r > shoreR - 1.2 && best.surface !== 'wood');
-  if (inWater) {
+
+  // Analytical walkable villa/cottage front verandas & low steps (<= 0.55m)
+  for (let i = 0; i < buildingColliders.length; i++) {
+    const c = buildingColliders[i];
+    if (!c.veranda) continue;
+    const dx = x - c.x, dz = z - c.z;
+    const lx = dx * c.cos - dz * c.sin;
+    const lz = dx * c.sin + dz * c.cos;
+    const v = c.veranda;
+    if (lx >= v.minX && lx <= v.maxX && lz >= v.minZ && lz <= v.maxZ && v.y > best.y && v.y - refFootY <= AUTO_STEP_UP + 0.15) {
+      best = { y: v.y, normalY: 1.0, surface: 'stone', waterSurfaceY: 0.06 };
+    }
+  }
+
+  // River & Plunge Pool true water physics (DRY when standing on wooden bridge OR top of a boulder!)
+  const rp = sampleRiverOrPool(x, z);
+  const onDryBridge = best.surface === 'wood';
+  const onDryRock = best.surface === 'rock' && rp.hit && best.y > rp.waterY + 0.02;
+  if (rp.hit && !onDryBridge && !onDryRock && rp.waterY >= best.y - 0.16) {
+    return { y: rp.waterY - 0.34, normalY: 1.0, surface: 'water', inWater: true, waterSurfaceY: rp.waterY, r, shoreR };
+  }
+
+  const inOcean = (best.y < 0.08 && !onDryBridge) || (r > shoreR - 1.2 && !onDryBridge);
+  if (inOcean) {
     best.surface = 'water';
     best.y = Math.max(-0.32, best.y);
+    best.waterSurfaceY = 0.06;
   }
-  return { ...best, inWater, r, shoreR };
+  return { ...best, inWater: inOcean, r, shoreR };
+}
+
+function testOBB(nx, nz, footY, obb, pad) {
+  if (footY > obb.maxY || footY + 1.55 < obb.minY) return false;
+  const dx = nx - obb.x, dz = nz - obb.z;
+  const lx = dx * obb.cos - dz * obb.sin;
+  const lz = dx * obb.sin + dz * obb.cos;
+  return lx > obb.minX - pad && lx < obb.maxX + pad && lz > obb.minZ - pad && lz < obb.maxZ + pad;
+}
+
+function pushOutOBB(posObj, footY, obb, pad) {
+  if (footY > obb.maxY || footY + 1.55 < obb.minY) return;
+  const dx = posObj.x - obb.x, dz = posObj.z - obb.z;
+  let lx = dx * obb.cos - dz * obb.sin;
+  let lz = dx * obb.sin + dz * obb.cos;
+  const minX = obb.minX - pad, maxX = obb.maxX + pad;
+  const minZ = obb.minZ - pad, maxZ = obb.maxZ + pad;
+  if (lx > minX && lx < maxX && lz > minZ && lz < maxZ) {
+    const dL = lx - minX, dR = maxX - lx, dB = lz - minZ, dF = maxZ - lz;
+    const m = Math.min(dL, dR, dB, dF);
+    if (m === dL) lx = minX - 0.015;
+    else if (m === dR) lx = maxX + 0.015;
+    else if (m === dB) lz = minZ - 0.015;
+    else lz = maxZ + 0.015;
+    posObj.x = obb.x + lx * obb.cos + lz * obb.sin;
+    posObj.z = obb.z - lx * obb.sin + lz * obb.cos;
+  }
 }
 
 function hitsSolidObstacle(nx, nz, footY) {
@@ -2650,13 +3260,29 @@ function hitsSolidObstacle(nx, nz, footY) {
   const r = Math.hypot(nx, nz);
   if (r > shoreRAt(th) + 20.0) return true;
 
-  // 2) Solid Mosque AABB + playerRadius (blocks walking & mid-air jumping!)
+  // 2) Tight Mosque collision: walk freely onto outer step & courtyard, block walls > 0.55m!
   if (liveState.mosqueBuilt) {
     const pad = PLAYER_RADIUS;
-    if (nx > MOSQUE_AABB.minX - pad && nx < MOSQUE_AABB.maxX + pad &&
-        nz > MOSQUE_AABB.minZ - pad && nz < MOSQUE_AABB.maxZ + pad &&
-        footY < MOSQUE_AABB.maxY && footY + 1.6 > MOSQUE_AABB.minY) {
+    if (nx > MOSQUE_CORE_AABB.minX - pad && nx < MOSQUE_CORE_AABB.maxX + pad &&
+        nz > MOSQUE_CORE_AABB.minZ - pad && nz < MOSQUE_CORE_AABB.maxZ + pad &&
+        footY < MOSQUE_CORE_AABB.maxY && footY + 1.5 > MOSQUE_CORE_AABB.minY) {
       return true;
+    }
+    if (mosqueWallMeshes.length && Math.abs(nx) < 8.6 && Math.abs(nz) < 8.6 && footY < 16.0) {
+      raycaster.near = 0;
+      raycaster.far = PLAYER_RADIUS + 0.04;
+      for (const hOff of [0.68, 1.15]) {
+        _v1.set(nx, footY + hOff, nz);
+        for (let d = 0; d < WALL_DIRS.length; d++) {
+          raycaster.set(_v1, WALL_DIRS[d]);
+          const hits = raycaster.intersectObjects(mosqueWallMeshes, false);
+          if (hits.length) {
+            const n = hits[0].face ? _v2.copy(hits[0].face.normal).transformDirection(hits[0].object.matrixWorld).normalize() : _vUp;
+            if (Math.abs(n.y) < 0.65) { raycaster.far = Infinity; return true; }
+          }
+        }
+      }
+      raycaster.far = Infinity;
     }
   }
 
@@ -2670,19 +3296,23 @@ function hitsSolidObstacle(nx, nz, footY) {
     }
   }
 
-  // 3) Solid 3D cylinders for all visible buildings, fountains & trees (blocks walking & jumping!)
+  // 3) Tight rotated OBBs for villas/cottages + small trunk/fountain cylinders
   for (let i = 0; i < buildingColliders.length; i++) {
     const c = buildingColliders[i];
-    if (footY > c.maxY || footY + 1.6 < c.minY) continue;
-    const dx = nx - c.x, dz = nz - c.z;
-    const minD = c.r + PLAYER_RADIUS;
-    if (dx * dx + dz * dz < minD * minD) return true;
+    if (c.isCyl) {
+      if (footY > c.maxY || footY + 1.55 < c.minY) continue;
+      const dx = nx - c.x, dz = nz - c.z;
+      const minD = c.r + PLAYER_RADIUS;
+      if (dx * dx + dz * dz < minD * minD) return true;
+    } else if (testOBB(nx, nz, footY, c, PLAYER_RADIUS)) {
+      return true;
+    }
   }
 
-  // 4) Solid 3D cylinders for boulders
+  // 4) Waterfall & coastal boulders (only block horizontally when BELOW topY - 0.54 so jumping ON them works!)
   for (let i = 0; i < boulderColliders.length; i++) {
     const b = boulderColliders[i];
-    if (footY > b.maxY || footY + 1.6 < b.minY) continue;
+    if (footY >= b.topY - 0.54 || footY + 1.5 < b.minY) continue;
     const dx = nx - b.x, dz = nz - b.z;
     const minD = b.r + PLAYER_RADIUS;
     if (dx * dx + dz * dz < minD * minD) return true;
@@ -2696,10 +3326,10 @@ function isPositionBlocked(nx, nz, refFootY, checkSlope = true) {
     const g = sampleGround(nx, nz, refFootY);
     if (!g.inWater) {
       const deltaY = g.y - refFootY;
-      // AUTO_STEP_UP = 0.55m: freely climb curbs, pier edges, grass bumps & stairs without jumping!
+      // AUTO_STEP_UP = 0.55m: freely climb stairs, curbs, mosque step, verandas & mountain trail!
       if (deltaY <= AUTO_STEP_UP) return false;
       const slopeDeg = THREE.MathUtils.radToDeg(Math.acos(Math.min(1, g.normalY)));
-      if (slopeDeg > 45.0 || deltaY > 0.78) return true;
+      if (slopeDeg > 48.0 || deltaY > 0.85) return true;
     }
   }
   return false;
@@ -2709,15 +3339,15 @@ function pushOutSolid(posObj, footY) {
   for (let pass = 0; pass < 3; pass++) {
     if (liveState.mosqueBuilt) {
       const pad = PLAYER_RADIUS;
-      const minX = MOSQUE_AABB.minX - pad, maxX = MOSQUE_AABB.maxX + pad;
-      const minZ = MOSQUE_AABB.minZ - pad, maxZ = MOSQUE_AABB.maxZ + pad;
-      if (posObj.x > minX && posObj.x < maxX && posObj.z > minZ && posObj.z < maxZ && footY < MOSQUE_AABB.maxY) {
+      const minX = MOSQUE_CORE_AABB.minX - pad, maxX = MOSQUE_CORE_AABB.maxX + pad;
+      const minZ = MOSQUE_CORE_AABB.minZ - pad, maxZ = MOSQUE_CORE_AABB.maxZ + pad;
+      if (posObj.x > minX && posObj.x < maxX && posObj.z > minZ && posObj.z < maxZ && footY < MOSQUE_CORE_AABB.maxY) {
         const dL = posObj.x - minX, dR = maxX - posObj.x, dB = posObj.z - minZ, dF = maxZ - posObj.z;
         const m = Math.min(dL, dR, dB, dF);
-        if (m === dL) posObj.x = minX - 0.02;
-        else if (m === dR) posObj.x = maxX + 0.02;
-        else if (m === dB) posObj.z = minZ - 0.02;
-        else posObj.z = maxZ + 0.02;
+        if (m === dL) posObj.x = minX - 0.015;
+        else if (m === dR) posObj.x = maxX + 0.015;
+        else if (m === dB) posObj.z = minZ - 0.015;
+        else posObj.z = maxZ + 0.015;
       }
     }
     if (boatBoxCollider) {
@@ -2735,26 +3365,30 @@ function pushOutSolid(posObj, footY) {
     }
     for (let i = 0; i < buildingColliders.length; i++) {
       const c = buildingColliders[i];
-      if (footY > c.maxY || footY + 1.6 < c.minY) continue;
-      const dx = posObj.x - c.x, dz = posObj.z - c.z;
-      const d = Math.hypot(dx, dz), minD = c.r + PLAYER_RADIUS;
-      if (d < minD) {
-        const inv = d > 1e-4 ? 1 / d : 1;
-        const ux = d > 1e-4 ? dx * inv : 0, uz = d > 1e-4 ? dz * inv : 1;
-        posObj.x = c.x + ux * (minD + 0.02);
-        posObj.z = c.z + uz * (minD + 0.02);
+      if (c.isCyl) {
+        if (footY > c.maxY || footY + 1.55 < c.minY) continue;
+        const dx = posObj.x - c.x, dz = posObj.z - c.z;
+        const d = Math.hypot(dx, dz), minD = c.r + PLAYER_RADIUS;
+        if (d < minD) {
+          const inv = d > 1e-4 ? 1 / d : 1;
+          const ux = d > 1e-4 ? dx * inv : 0, uz = d > 1e-4 ? dz * inv : 1;
+          posObj.x = c.x + ux * (minD + 0.015);
+          posObj.z = c.z + uz * (minD + 0.015);
+        }
+      } else {
+        pushOutOBB(posObj, footY, c, PLAYER_RADIUS);
       }
     }
     for (let i = 0; i < boulderColliders.length; i++) {
       const b = boulderColliders[i];
-      if (footY > b.maxY || footY + 1.6 < b.minY) continue;
+      if (footY >= b.topY - 0.54 || footY + 1.5 < b.minY) continue;
       const dx = posObj.x - b.x, dz = posObj.z - b.z;
       const d = Math.hypot(dx, dz), minD = b.r + PLAYER_RADIUS;
       if (d < minD) {
         const inv = d > 1e-4 ? 1 / d : 1;
         const ux = d > 1e-4 ? dx * inv : 0, uz = d > 1e-4 ? dz * inv : 1;
-        posObj.x = b.x + ux * (minD + 0.02);
-        posObj.z = b.z + uz * (minD + 0.02);
+        posObj.x = b.x + ux * (minD + 0.015);
+        posObj.z = b.z + uz * (minD + 0.015);
       }
     }
   }
@@ -2934,7 +3568,7 @@ joy.addEventListener('pointercancel', releaseJoy);
 // 10. Nature Audio (Zero Oscillators) + Surface-Aware Real Footsteps (OGG)
 // ---------------------------------------------------------------------------
 let audioCtx = null, soundEnabled = true;
-let masterGain = null, oceanGain = null, wfGain = null;
+let masterGain = null, oceanGain = null, wfGain = null, rainGain = null;
 const stepBuffers = { stone: [], grass: [], wood: [], rock: [], water: [] };
 const lastStepIdx = {};
 
@@ -3023,6 +3657,11 @@ function initNatureAudio() {
   wfGain = audioCtx.createGain(); wfGain.gain.value = 0.035;
   srcWf.connect(fWf).connect(wfGain).connect(masterGain); srcWf.start();
 
+  const srcRain = audioCtx.createBufferSource(); srcRain.buffer = noiseBuf; srcRain.loop = true;
+  const fRain = audioCtx.createBiquadFilter(); fRain.type = 'bandpass'; fRain.frequency.value = 1850; fRain.Q.value = 0.45;
+  rainGain = audioCtx.createGain(); rainGain.gain.value = 0.0;
+  srcRain.connect(fRain).connect(rainGain).connect(masterGain); srcRain.start();
+
   loadFootstepBuffers();
 }
 
@@ -3064,14 +3703,48 @@ function animate() {
   const elapsed = clock.elapsedTime;
   oceanUniforms.uTime.value = elapsed;
   tsunamiUniforms.uTime.value = elapsed;
-  if (waterfallFlowUniforms) waterfallFlowUniforms.uTime.value = elapsed;
+  waterfallFlowTime.value = elapsed;
+  riverFlowTime.value = elapsed;
+  poolFlowTime.value = elapsed;
 
+  const windMult = (activeWeather === 'storm' || activeSkyMood === 'storm') ? 2.5 : (activeWeather === 'rain' ? 1.55 : 1.0);
   if (boatObj) { boatObj.position.y = Math.sin(elapsed * 1.4) * 0.09; boatObj.rotation.z = Math.sin(elapsed * 1.1) * 0.03; }
-  flagObjs.forEach((fl, i) => { fl.rotation.y = Math.sin(elapsed * 3.8 + i) * 0.22; });
-  palmObjs.forEach((p) => { p.obj.rotation.z = p.baseZ + Math.sin(elapsed * 1.2 + p.ph) * 0.028; });
+  flagObjs.forEach((fl, i) => { fl.rotation.y = Math.sin(elapsed * 3.8 * windMult + i) * 0.22 * Math.min(1.8, windMult); });
+  palmObjs.forEach((p) => { p.obj.rotation.z = p.baseZ + Math.sin(elapsed * 1.2 * windMult + p.ph) * 0.028 * Math.min(2.0, windMult); });
   for (let i = 0; i < breezeFoliageObjs.length; i++) {
     const bf = breezeFoliageObjs[i];
-    bf.obj.rotation.z = bf.baseZ + Math.sin(elapsed * 1.45 + bf.ph) * bf.amp;
+    bf.obj.rotation.z = bf.baseZ + Math.sin(elapsed * 1.45 * windMult + bf.ph) * bf.amp * Math.min(2.0, windMult);
+  }
+  if (cloudLayerGroup.visible) {
+    for (let i = 0; i < cloudLayerGroup.children.length; i++) {
+      const sp = cloudLayerGroup.children[i];
+      sp.position.x = sp.userData.baseX + Math.sin(elapsed * 0.04 + sp.userData.ph) * 32;
+    }
+  }
+  if (rainSystem.visible) {
+    const fallSpd = (activeWeather === 'storm' || activeSkyMood === 'storm') ? 34.0 : 24.0;
+    const slant = (activeWeather === 'storm' || activeSkyMood === 'storm') ? 0.55 : 0.14;
+    const arr = rainGeo.attributes.position.array;
+    const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
+    for (let i = 0; i < RAIN_COUNT; i++) {
+      let ry = (rainOffsets[i * 3 + 1] - (elapsed * fallSpd) % 42 + 42) % 42;
+      const rx = cx + rainOffsets[i * 3];
+      const rz = cz + rainOffsets[i * 3 + 2];
+      const py = cy - 12 + ry;
+      const k = i * 6;
+      arr[k] = rx; arr[k + 1] = py; arr[k + 2] = rz;
+      arr[k + 3] = rx - slant; arr[k + 4] = py - 1.55; arr[k + 5] = rz - slant * 0.6;
+    }
+    rainGeo.attributes.position.needsUpdate = true;
+    rainRippleTimer += dt;
+    if (rainRippleTimer > (activeWeather === 'storm' ? 0.18 : 0.32)) {
+      rainRippleTimer = 0;
+      const rx = cx + (Math.random() - 0.5) * 44;
+      const rz = cz + (Math.random() - 0.5) * 44;
+      const rp = sampleRiverOrPool(rx, rz);
+      if (rp.hit) spawnRipple(rx, rz, rp.waterY + 0.05, 2.2);
+      else if (Math.hypot(rx, rz) > shoreRAt(Math.atan2(-rz, rx)) + 1.5) spawnRipple(rx, rz, 0.06, 2.6);
+    }
   }
   for (let i = 0; i < waterfallMistSprites.length; i++) {
     const sp = waterfallMistSprites[i];
@@ -3082,8 +3755,8 @@ function animate() {
   if (lighthouseBeamGroup && voteStructs.lighthouse.visible) {
     lighthouseBeamGroup.rotation.y = elapsed * 0.55;
   }
-  // Subtle distant storm lightning flash when skyMood === 'storm'
-  if (activeSkyMood === 'storm') {
+  // Subtle distant storm lightning flash when skyMood or weather === 'storm'
+  if (activeSkyMood === 'storm' || activeWeather === 'storm') {
     if (elapsed >= nextLightningAt) {
       stormFlash = 0.85;
       nextLightningAt = elapsed + 5.2 + Math.random() * 4.0;
@@ -3147,13 +3820,13 @@ function animate() {
     });
   }
 
-  // Update shallow-water ripples
+  // Update shallow-water ripples (sea, river, pool & rain)
   for (const rm of ripplePool) {
     if (!rm.userData.active) continue;
     rm.userData.age += dt;
     const t = rm.userData.age / 1.4;
     if (t >= 1) { rm.visible = false; rm.userData.active = false; }
-    else { const s = 1 + t * 5.2; rm.scale.set(s, s, 1); rm.material.opacity = 0.55 * (1 - t); }
+    else { const s = 1 + t * (rm.userData.maxScale || 4.6); rm.scale.set(s, s, 1); rm.material.opacity = 0.55 * (1 - t); }
   }
 
   if (markerMesh.visible) {
@@ -3208,6 +3881,7 @@ function animate() {
     const g = sampleGround(camera.position.x, camera.position.z, walkFootY);
     currentSurface = g.surface;
     playerInWater = g.inWater;
+    currentWaterSurfaceY = g.waterSurfaceY ?? 0.06;
 
     if (!isGrounded) {
       jumpVelocity += WALK_GRAVITY * dt;
@@ -3217,14 +3891,14 @@ function animate() {
         jumpVelocity = 0;
         isGrounded = true;
         pushOutSolid(camera.position, walkFootY);
-        if (playerInWater) { playWaterSplash(); spawnRipple(camera.position.x, camera.position.z); }
+        if (playerInWater) { playWaterSplash(); spawnRipple(camera.position.x, camera.position.z, currentWaterSurfaceY + 0.05); }
         else playFootstep(currentSurface, false);
       }
       headBobOffset = THREE.MathUtils.lerp(headBobOffset, 0, Math.min(1, dt * 10));
     } else {
-      if (!wasInWater && playerInWater && prevFootY - g.y > 0.35) {
+      if (!wasInWater && playerInWater) {
         playWaterSplash();
-        spawnRipple(camera.position.x, camera.position.z);
+        spawnRipple(camera.position.x, camera.position.z, currentWaterSurfaceY + 0.05);
       }
       walkFootY = THREE.MathUtils.lerp(walkFootY, g.y, 0.24);
       if (moveDist > 0.0005 && mvMag > 0.05) {
@@ -3236,16 +3910,26 @@ function animate() {
         while (stepDistanceAccum >= stride) {
           stepDistanceAccum -= stride;
           playFootstep(currentSurface, isSprinting);
-          if (playerInWater) spawnRipple(camera.position.x, camera.position.z);
+          if (playerInWater) spawnRipple(camera.position.x, camera.position.z, currentWaterSurfaceY + 0.05);
         }
       } else {
         headBobOffset = THREE.MathUtils.lerp(headBobOffset, 0, Math.min(1, dt * 12));
       }
     }
 
-    camera.position.y = walkFootY + WALK_EYE_HEIGHT + headBobOffset;
+    // Under-waterfall immersion (screen-space spray + sliding lens droplets + subtle shake + loud roar!)
+    const inWfCol = Math.abs(camera.position.x - wfImpactZone.cx) < 4.8 &&
+      camera.position.z >= wfImpactZone.minZ && camera.position.z <= wfImpactZone.maxZ &&
+      walkFootY < wfImpactZone.maxY;
+    underWaterfallIntensity = THREE.MathUtils.lerp(underWaterfallIntensity, inWfCol ? 1.0 : 0.0, Math.min(1, dt * 11.0));
+    const shakeX = underWaterfallIntensity > 0.02 ? (Math.sin(elapsed * 52) * 0.012 * underWaterfallIntensity) : 0;
+    const shakeY = underWaterfallIntensity > 0.02 ? (Math.cos(elapsed * 43) * 0.010 * underWaterfallIntensity) : 0;
+
+    camera.position.y = walkFootY + WALK_EYE_HEIGHT + headBobOffset + shakeY;
+    camera.position.x += shakeX;
     camera.rotation.set(walkPitch, walkYaw, 0);
   } else {
+    underWaterfallIntensity = THREE.MathUtils.lerp(underWaterfallIntensity, 0.0, Math.min(1, dt * 8.0));
     const panSpd = 65.0 * dt;
     camera.getWorldDirection(_vFwd); _vFwd.y = 0; _vFwd.normalize();
     _vRight.crossVectors(_vFwd, _vUp).normalize();
@@ -3266,13 +3950,41 @@ function animate() {
     controls.update();
   }
 
+  // Render soft translucent screen-space water droplets sliding on the camera lens while under waterfall
+  if (wfImmersionEl) {
+    wfImmersionEl.style.opacity = underWaterfallIntensity > 0.02 ? underWaterfallIntensity.toFixed(3) : '0';
+    if (underWaterfallIntensity > 0.02 && wfLensCtx && wfLensCanvas) {
+      const w = wfLensCanvas.width, h = wfLensCanvas.height;
+      wfLensCtx.clearRect(0, 0, w, h);
+      for (let i = 0; i < lensDrops.length; i++) {
+        const d = lensDrops[i];
+        d.y = (d.y + dt * d.spd) % 1.08;
+        const dx = d.x * w, dy = d.y * h;
+        const rx = d.r * 0.72, ry = d.r * 1.42;
+        const g = wfLensCtx.createRadialGradient(dx - rx * 0.25, dy - ry * 0.25, 0.5, dx, dy, ry);
+        g.addColorStop(0.0, 'rgba(255, 255, 255, 0.72)');
+        g.addColorStop(0.55, 'rgba(205, 240, 255, 0.34)');
+        g.addColorStop(1.0, 'rgba(180, 228, 255, 0.0)');
+        wfLensCtx.fillStyle = g;
+        wfLensCtx.beginPath();
+        wfLensCtx.ellipse(dx, dy, rx, ry, 0, 0, Math.PI * 2);
+        wfLensCtx.fill();
+      }
+    }
+  }
+
   if (audioCtx && soundEnabled && audioCtx.state === 'running' && oceanGain && wfGain) {
     const distWf = camera.position.distanceTo(WATERFALL_POS);
-    wfGain.gain.setTargetAtTime(Math.max(0.01, 0.12 * (1 - Math.min(1, distWf / 220))), audioCtx.currentTime, 0.2);
+    const wfBoost = 1.0 + underWaterfallIntensity * 2.2;
+    wfGain.gain.setTargetAtTime(Math.max(0.01, 0.12 * (1 - Math.min(1, distWf / 220)) * wfBoost), audioCtx.currentTime, 0.18);
     const distShore = Math.max(0, Math.abs(Math.hypot(camera.position.x, camera.position.z) - 135));
     const swell = 0.85 + 0.22 * Math.sin(elapsed * 0.42);
     const waterBoost = (walkMode && playerInWater) ? 1.85 : 1.0;
     oceanGain.gain.setTargetAtTime((0.06 + 0.06 * (1 - Math.min(1, distShore / 180))) * swell * waterBoost, audioCtx.currentTime, 0.2);
+    if (rainGain) {
+      const rTgt = (activeWeather === 'storm' || activeSkyMood === 'storm') ? 0.135 : (activeWeather === 'rain' ? 0.075 : 0.0);
+      rainGain.gain.setTargetAtTime(rTgt, audioCtx.currentTime, 0.35);
+    }
   }
 
   renderer.render(scene, camera);
@@ -3297,6 +4009,7 @@ const onViewportChange = () => {
   if (walkMode) camera.fov = getWalkFov(isSprinting);
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  resizeLensCanvas();
 };
 window.addEventListener('resize', onViewportChange);
 window.addEventListener('orientationchange', onViewportChange);
@@ -3399,9 +4112,52 @@ window.__getUpgradeState = () => {
       fortress: voteStructs.fortress.visible,
     },
     tsunamiBadgeText: document.getElementById('tsunami-badge')?.textContent || '',
+    weather: activeWeather,
+    waterfallOverlayRemoved,
+    riverContinuous,
+    riverPointCount: riverSpinePts.length,
+    summitPos: mountainSummitPos,
+    trailStart: mountainTrailStart,
+    underWaterfallIntensity: Number(underWaterfallIntensity.toFixed(3)),
+    inWater: playerInWater,
+    playerRadius: PLAYER_RADIUS,
+    wfImpactZone,
+    rainVisible: rainSystem.visible,
+    fogDensity: Number(scene.fog.density.toFixed(5)),
+    canStandOnMosqueStep: sampleGround(0, 5.75, 5.15),
+    canBlockMosqueCore: hitsSolidObstacle(0, 0, 5.2),
+    canPassBetweenVilla1And2: !hitsSolidObstacle(8.3, 21.5, 4.4),
   };
 };
 window.__applyWorldState = (ws) => { applyWorldState(ws, true); renderer.render(scene, camera); };
+window.__setWeather = (w) => {
+  worldState.weather = w;
+  activeWeather = w;
+  lastAppliedWeather = w;
+  applyEnvironment();
+  renderer.render(scene, camera);
+};
+window.__getSummitPos = () => ({ ...mountainSummitPos });
+window.__getMountainTrailStart = () => ({ ...mountainTrailStart });
+window.__getRiverSamplePoint = () => {
+  const pt = riverSpinePts[Math.floor(riverSpinePts.length * 0.25)];
+  return pt ? { x: pt.x, y: pt.y, z: pt.z } : null;
+};
+window.__sampleGroundAt = (x, z, refY = 6.0) => sampleGround(x, z, refY);
+window.__isBlockedAt = (x, z, footY = 4.4) => hitsSolidObstacle(x, z, footY);
+window.__setWalkPos = (x, z, yaw = 0, pitch = 0.04, refY = 45.0) => {
+  if (!walkMode) enterWalkMode();
+  const g = sampleGround(x, z, refY);
+  walkFootY = g.y; jumpVelocity = 0; isGrounded = true;
+  currentSurface = g.surface; playerInWater = g.inWater;
+  currentWaterSurfaceY = g.waterSurfaceY ?? 0.06;
+  stepDistanceAccum = 0; headBobOffset = 0;
+  camera.position.set(x, walkFootY + WALK_EYE_HEIGHT, z);
+  walkYaw = yaw; walkPitch = pitch;
+  camera.rotation.set(walkPitch, walkYaw, 0);
+  if (playerInWater) spawnRipple(x, z, currentWaterSurfaceY + 0.05);
+  renderer.render(scene, camera);
+};
 window.__openStoryCard = () => openIsolatedStoryCard(selectedPlot || basePlotsById.get(1));
 window.__openHelpModal = openHelpModal;
 window.__applyUrlHash = applyUrlHash;
@@ -3409,16 +4165,6 @@ window.__selectLandmark = selectLandmark;
 window.__setQualityMode = (m) => applyQualityMode(m, false);
 window.__enterWalkMode = enterWalkMode;
 window.__triggerWalkJump = triggerWalkJump;
-window.__setWalkPos = (x, z, yaw = 0) => {
-  if (!walkMode) enterWalkMode();
-  const g = sampleGround(x, z, 6.0);
-  walkFootY = g.y; jumpVelocity = 0; isGrounded = true;
-  stepDistanceAccum = 0; headBobOffset = 0;
-  camera.position.set(x, walkFootY + WALK_EYE_HEIGHT, z);
-  walkYaw = yaw; walkPitch = 0.04;
-  camera.rotation.set(walkPitch, walkYaw, 0);
-  renderer.render(scene, camera);
-};
 window.__applyLiveData = (d) => { applyLiveData(d); renderer.render(scene, camera); };
 
 loadWorld().then(() => { applyUrlHash(); animate(); }).catch((err) => {
