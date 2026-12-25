@@ -18,10 +18,12 @@
       --muted: #9AC7B6;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; overflow-x: hidden; }
     body {
       font-family: 'Cairo', system-ui, sans-serif;
       background: radial-gradient(circle at 20% 10%, #0D3326 0%, var(--bg) 60%);
-      color: var(--text); min-height: 100vh; padding: 16px;
+      color: var(--text); min-height: 100vh; min-height: 100dvh;
+      padding: calc(16px + env(safe-area-inset-top, 0px)) calc(14px + env(safe-area-inset-right, 0px)) calc(24px + env(safe-area-inset-bottom, 0px)) calc(14px + env(safe-area-inset-left, 0px));
     }
     .wrap { max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
     .card {
@@ -38,28 +40,34 @@
     .btn {
       border: 1px solid var(--border); background: rgba(255,255,255,0.06); color: var(--text);
       font-family: 'Cairo', sans-serif; font-size: 13px; font-weight: 800;
-      padding: 8px 14px; border-radius: 999px; cursor: pointer;
+      padding: 9px 15px; min-height: 42px; border-radius: 999px; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      white-space: nowrap;
     }
-    .btn.primary { background: linear-gradient(135deg, var(--primary), #05B86E); color: #052016; border: none; }
+    .btn.primary { background: linear-gradient(135deg, var(--primary), #05B86E); color: #052016; border: none; min-height: 44px; }
     .btn.gold { background: rgba(250, 190, 35, 0.16); color: #FFE394; border-color: rgba(250, 190, 35, 0.55); }
     .btn.danger { background: rgba(248, 113, 113, 0.14); color: #FECACA; border-color: rgba(248, 113, 113, 0.5); }
-    .btn.sm { padding: 4px 10px; font-size: 11.5px; }
+    .btn.sm { padding: 5px 11px; min-height: 36px; font-size: 11.5px; }
     input, select, textarea {
-      width: 100%; padding: 9px 12px; border-radius: 12px;
+      width: 100%; min-width: 0; min-height: 44px; padding: 9px 12px; border-radius: 12px;
       border: 1px solid rgba(255,255,255,0.14); background: rgba(0,0,0,0.28);
-      color: var(--text); font-family: 'Cairo', sans-serif; font-size: 13px; outline: none;
+      color: var(--text); font-family: 'Cairo', sans-serif; font-size: 13.5px; outline: none;
     }
     input:focus, select:focus { border-color: var(--primary); }
     label { font-size: 12px; font-weight: 800; color: var(--muted); display: block; margin-bottom: 4px; }
-    .login-box { max-width: 440px; margin: 12vh auto 0; display: flex; flex-direction: column; gap: 12px; }
+    .login-box { max-width: 440px; width: 100%; margin: 8vh auto 0; display: flex; flex-direction: column; gap: 14px; }
+    .login-form { display: flex; flex-direction: column; gap: 12px; }
     .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
-    .stat-card { padding: 14px; border-radius: 16px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.09); }
+    .stat-card { padding: 14px; border-radius: 16px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.09); min-width: 0; }
     .stat-label { font-size: 12px; color: var(--muted); font-weight: 700; }
-    .stat-val { font-size: 26px; font-weight: 900; color: var(--primary); margin-top: 2px; }
-    .stat-val.gold { color: var(--gold); font-size: 18px; }
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
-    .sec-title { font-size: 16px; font-weight: 900; color: #FFE8A3; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .stat-val { font-size: 24px; font-weight: 900; color: var(--primary); margin-top: 2px; word-break: break-word; }
+    .stat-val.gold { color: var(--gold); font-size: 17px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+    .sec-title { font-size: 16px; font-weight: 900; color: #FFE8A3; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
     .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .cfg-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .vote-opt-row { display: flex; gap: 8px; align-items: center; }
+    .vote-opt-row .badge { flex: none; min-width: 28px; text-align: center; }
     .ep-row { display: grid; grid-template-columns: 70px 1fr 1.2fr auto; gap: 6px; margin-bottom: 6px; }
     .feed-list { display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow-y: auto; }
     .feed-item {
@@ -81,7 +89,25 @@
     .toast.show { display: block; }
     [hidden] { display: none !important; }
     @media (max-width: 640px) {
+      .wrap { gap: 12px; }
+      .card { padding: 13px; border-radius: 16px; }
+      header { flex-direction: column; align-items: stretch; }
+      header .row { width: 100%; }
+      header .row .btn, header .row a.btn { flex: 1 1 auto; font-size: 12px; padding: 9px 10px; }
+      .brand h1 { font-size: 18px; }
+      .login-box { margin: 4vh auto 0; }
+      .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+      .stat-card { padding: 11px; }
+      .stat-val { font-size: 20px; }
+      .stat-val.gold { font-size: 15px; }
+      .grid-2 { grid-template-columns: 1fr; }
+      .cfg-pair { grid-template-columns: 1fr; }
+      .vote-opt-row { flex-wrap: wrap; }
+      .vote-opt-row input { flex: 1 1 120px; }
       .ep-row { grid-template-columns: 1fr 1fr; }
+      .feed-item { flex-wrap: wrap; }
+      #mod-search { max-width: 100% !important; }
+      input, select, textarea { font-size: 16px; }
     }
   </style>
 </head>
@@ -95,15 +121,38 @@
         <small>متابعة المزامنة الحيّة وإعداد الحلقات</small>
       </div>
     </div>
-    <div>
-      <label for="worker-url">رابط الـ Cloudflare Worker</label>
-      <input id="worker-url" type="url" dir="ltr" placeholder="https://nizamy-island-sync.yourname.workers.dev" />
-    </div>
-    <div>
-      <label for="admin-pin">رمز الأدمن (ADMIN_PIN)</label>
-      <input id="admin-pin" type="password" dir="ltr" placeholder="••••••" />
-    </div>
-    <button class="btn primary" id="login-btn" type="button">دخول للوحة التحكم</button>
+    <form id="login-form" class="login-form" autocomplete="off">
+      <div>
+        <label for="worker-url">رابط الـ Cloudflare Worker</label>
+        <input
+          id="worker-url"
+          name="island_worker_url"
+          type="url"
+          dir="ltr"
+          value="https://nizamy-island-sync.tawdeanjuman.workers.dev"
+          placeholder="https://nizamy-island-sync.tawdeanjuman.workers.dev"
+          autocomplete="off"
+          autocorrect="off"
+          autocapitalize="off"
+          spellcheck="false"
+          data-lpignore="true"
+          data-form-type="other"
+        />
+      </div>
+      <div>
+        <label for="admin-pin">رمز الأدمن (ADMIN_PIN)</label>
+        <input
+          id="admin-pin"
+          name="island_admin_pin"
+          type="password"
+          dir="ltr"
+          placeholder="••••••"
+          autocomplete="new-password"
+          data-lpignore="true"
+        />
+      </div>
+      <button class="btn primary" id="login-btn" type="submit">دخول للوحة التحكم</button>
+    </form>
     <div id="login-err" style="color:var(--danger);font-size:12.5px;font-weight:800;"></div>
   </section>
 
@@ -120,7 +169,7 @@
       <div class="row">
         <button class="btn primary" id="sync-now-btn" type="button">🔄 تحديث من إنستجرام الآن</button>
         <a class="btn gold" href="./island.html" target="_blank" style="text-decoration:none;">معاينة الجزيرة 3D</a>
-        <button class="btn danger sm" id="logout-btn" type="button">خروج</button>
+        <button class="btn danger" id="logout-btn" type="button">تسجيل خروج</button>
       </div>
     </header>
 
@@ -155,8 +204,8 @@
           </div>
         </div>
         <div style="display:flex;flex-direction:column;gap:10px;">
-          <div class="row">
-            <div style="flex:1;">
+          <div class="cfg-pair">
+            <div>
               <label>وضع التشغيل</label>
               <select id="cfg-mode">
                 <option value="demo">تجربة (12 بيتاً)</option>
@@ -164,17 +213,17 @@
                 <option value="live">بث حي من إنستجرام</option>
               </select>
             </div>
-            <div style="flex:1;">
+            <div>
               <label>تسمية المسجد (اختياري Override)</label>
               <input id="cfg-mosque" type="text" placeholder="اتركه فارغاً للاستخراج التلقائي" />
             </div>
           </div>
-          <div class="row">
-            <div style="flex:1;">
+          <div class="cfg-pair">
+            <div>
               <label>موعد الموجة (ISO)</label>
               <input id="cfg-wave" type="text" dir="ltr" />
             </div>
-            <div style="flex:1;">
+            <div>
               <label>رابط آخر ريل</label>
               <input id="cfg-reel" type="url" dir="ltr" />
             </div>
@@ -246,8 +295,18 @@
   <div class="toast" id="toast"></div>
 
   <script>
+    const DEFAULT_WORKER_URL = 'https://nizamy-island-sync.tawdeanjuman.workers.dev';
+    const LS_URL_KEY = 'nizamy_island_worker_url';
+    const LS_PIN_KEY = 'nizamy_island_admin_pin';
     const $ = (id) => document.getElementById(id);
     let stateData = null;
+    let userEditedUrl = false;
+
+    function resolveWorkerUrl(raw) {
+      const cleaned = String(raw || '').trim().replace(/\/+$/, '');
+      if (!cleaned || !cleaned.includes('nizamy-island-sync')) return DEFAULT_WORKER_URL;
+      return cleaned;
+    }
 
     function showToast(msg) {
       const t = $('toast');
@@ -258,13 +317,13 @@
 
     function creds() {
       return {
-        base: (sessionStorage.getItem('nizamy_worker_url') || '').replace(/\/+$/, ''),
-        pin: sessionStorage.getItem('nizamy_admin_pin') || '',
+        base: resolveWorkerUrl(localStorage.getItem(LS_URL_KEY)),
+        pin: localStorage.getItem(LS_PIN_KEY) || '',
       };
     }
 
-    async function api(path, opts = {}) {
-      const { base, pin } = creds();
+    async function api(path, opts = {}, overrideCreds = null) {
+      const { base, pin } = overrideCreds || creds();
       const resp = await fetch(`${base}${path}`, {
         ...opts,
         headers: {
@@ -311,7 +370,7 @@
         { key: 'ج', label: 'قلعة محصّنة', keywords: ['قلعة'] },
       ];
       $('vote-opts-editor').innerHTML = opts.map((o) => `
-        <div class="row" style="flex-wrap:nowrap;">
+        <div class="vote-opt-row">
           <span class="badge">${o.key}</span>
           <input type="text" data-vk="${o.key}" data-vf="label" value="${o.label || ''}" placeholder="نص الاختيار" />
           <input type="text" data-vk="${o.key}" data-vf="kw" value="${(o.keywords || []).join(',')}" placeholder="كلمات مفتاحية" />
@@ -404,8 +463,8 @@
       });
     }
 
-    async function loadState() {
-      stateData = await api('/admin/state');
+    async function loadState(overrideCreds = null) {
+      stateData = await api('/admin/state', {}, overrideCreds);
       const { config, stats, directorFeed } = stateData;
       $('st-houses').textContent = `${stats.activePlots || 0} / 1,000`;
       $('st-founders').textContent = `${stats.foundersCount || 0} / 125`;
@@ -424,25 +483,55 @@
       renderModeration();
     }
 
-    $('login-btn').onclick = async () => {
-      const base = $('worker-url').value.trim().replace(/\/+$/, '');
+    $('worker-url').addEventListener('input', () => { userEditedUrl = true; });
+
+    function ensureDefaultWorkerUrl() {
+      if (userEditedUrl) return;
+      const cur = $('worker-url').value;
+      const resolved = resolveWorkerUrl(localStorage.getItem(LS_URL_KEY));
+      if (!cur || !cur.includes('nizamy-island-sync')) {
+        $('worker-url').value = resolved;
+      }
+    }
+
+    $('login-form').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const base = resolveWorkerUrl($('worker-url').value);
       const pin = $('admin-pin').value.trim();
-      if (!base || !pin) { $('login-err').textContent = 'أدخل الرابط والرمز أولاً'; return; }
-      sessionStorage.setItem('nizamy_worker_url', base);
-      sessionStorage.setItem('nizamy_admin_pin', pin);
+      $('worker-url').value = base;
+      if (!pin) { $('login-err').textContent = 'أدخل رمز الأدمن أولاً'; return; }
+      const btn = $('login-btn');
+      btn.disabled = true;
+      btn.textContent = 'جاري التحقق...';
+      $('login-err').textContent = '';
       try {
-        await loadState();
+        // Verify credentials FIRST before persisting to localStorage
+        await loadState({ base, pin });
+        localStorage.setItem(LS_URL_KEY, base);
+        localStorage.setItem(LS_PIN_KEY, pin);
         $('login-view').hidden = true;
         $('app-view').hidden = false;
       } catch (e) {
         $('login-err').textContent = 'تعذر الدخول: ' + e.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'دخول للوحة التحكم';
       }
-    };
+    });
 
     $('logout-btn').onclick = () => {
+      localStorage.removeItem(LS_URL_KEY);
+      localStorage.removeItem(LS_PIN_KEY);
+      sessionStorage.removeItem('nizamy_worker_url');
       sessionStorage.removeItem('nizamy_admin_pin');
+      stateData = null;
+      userEditedUrl = false;
+      $('admin-pin').value = '';
+      $('worker-url').value = DEFAULT_WORKER_URL;
+      $('login-err').textContent = '';
       $('app-view').hidden = true;
       $('login-view').hidden = false;
+      showToast('تم تسجيل الخروج');
     };
 
     $('add-ep-btn').onclick = () => {
@@ -485,11 +574,30 @@
       }
     };
 
-    // Auto-restore session if already logged in
-    if (sessionStorage.getItem('nizamy_worker_url') && sessionStorage.getItem('nizamy_admin_pin')) {
-      $('worker-url').value = sessionStorage.getItem('nizamy_worker_url');
-      $('admin-pin').value = sessionStorage.getItem('nizamy_admin_pin');
-      loadState().then(() => { $('login-view').hidden = true; $('app-view').hidden = false; }).catch(() => {});
+    // Guard against stale storage or late browser autofill (e.g. old nizamy-dm-inbox URL)
+    const initialUrl = resolveWorkerUrl(localStorage.getItem(LS_URL_KEY));
+    $('worker-url').value = initialUrl;
+    requestAnimationFrame(ensureDefaultWorkerUrl);
+    setTimeout(ensureDefaultWorkerUrl, 250);
+    setTimeout(ensureDefaultWorkerUrl, 900);
+
+    // Persistent auto-login via localStorage (instant skip of login view while verifying)
+    const savedPin = localStorage.getItem(LS_PIN_KEY);
+    if (savedPin) {
+      $('login-view').hidden = true;
+      loadState({ base: initialUrl, pin: savedPin })
+        .then(() => {
+          localStorage.setItem(LS_URL_KEY, initialUrl);
+          $('app-view').hidden = false;
+        })
+        .catch(() => {
+          localStorage.removeItem(LS_PIN_KEY);
+          $('admin-pin').value = '';
+          $('worker-url').value = DEFAULT_WORKER_URL;
+          $('app-view').hidden = true;
+          $('login-view').hidden = false;
+          $('login-err').textContent = 'انتهت الجلسة أو الرمز غير صحيح — سجّل الدخول مجدداً';
+        });
     }
   </script>
 </body>
