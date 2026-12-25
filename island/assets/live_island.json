@@ -1,0 +1,170 @@
+{
+  "updatedAt": "2026-12-24T22:10:00+02:00",
+  "activePlots": 12,
+  "mosqueBuilt": true,
+  "mosqueName": "مسجد النور — بتسمية أوّل مؤسّس @ahmed_dev",
+  "waveTargetIso": "2026-12-31T20:00:00+02:00",
+  "latestReelUrl": "https://www.instagram.com/nizamy.app/",
+  "activeVote": {
+    "question": "نبني إيه الأول قبل الموجة؟",
+    "totalVotes": 428,
+    "options": [
+      { "key": "أ", "label": "سور بحري", "count": 214, "percent": 50 },
+      { "key": "ب", "label": "منارة إنذار", "count": 128, "percent": 30 },
+      { "key": "ج", "label": "قلعة محصّنة", "count": 86, "percent": 20 }
+    ]
+  },
+  "landmarks": {
+    "mosque": {
+      "name": "مسجد النور",
+      "namedBy": "@ahmed_dev",
+      "subtitle": "قلب الجزيرة — أوّل معلم مبني"
+    },
+    "mountain": {
+      "name": "جبل الصمود",
+      "namedBy": "متاح للتسمية",
+      "subtitle": "أعلى نقطة تحمي الجزيرة"
+    },
+    "waterfall": {
+      "name": "شلال الحياة",
+      "namedBy": "متاح للتسمية",
+      "subtitle": "مصدر المياه العذبة الوحيد"
+    },
+    "pier": {
+      "name": "ميناء الجزيرة",
+      "namedBy": "متاح للتسمية",
+      "subtitle": "بوابة وصول السكان الجدد"
+    }
+  },
+  "residents": [
+    {
+      "plotId": 1,
+      "name": "أحمد المنصوري",
+      "handle": "@ahmed_dev",
+      "role": "مهندس السد",
+      "episodesCount": 12,
+      "tier": "👑 مجلس المؤسسين — الصف الأول",
+      "joinedAt": "2026-12-24T18:05:00+02:00",
+      "extraProperties": [
+        { "plotId": 3, "type": "fountain", "label": "نافورة النور" }
+      ]
+    },
+    {
+      "plotId": 2,
+      "name": "يوسف الشافعي",
+      "handle": "@youssef_cairo",
+      "role": "حارس المنارة",
+      "episodesCount": 8,
+      "tier": "👑 مجلس المؤسسين — الصف الأول",
+      "joinedAt": "2026-12-24T18:18:00+02:00",
+      "extraProperties": [
+        { "plotId": 12, "type": "tree", "label": "شجرة الزيتون المباركة" }
+      ]
+    },
+    {
+      "plotId": 4,
+      "name": "عمر الخطيب",
+      "handle": "@omar_fit",
+      "role": "مخطّط الطرق",
+      "episodesCount": 5,
+      "tier": "👑 مجلس المؤسسين — الصف الأول",
+      "joinedAt": "2026-12-24T18:32:00+02:00",
+      "extraProperties": [
+        { "plotId": 5, "type": "fountain", "label": "نافورة السلام" }
+      ]
+    },
+    {
+      "plotId": 8,
+      "name": "كريم نظامي",
+      "handle": "@karim.nizamy",
+      "role": "أمين المسجد",
+      "episodesCount": 11,
+      "tier": "👑 مجلس المؤسسين — الصف الأول",
+      "joinedAt": "2026-12-24T18:45:00+02:00",
+      "extraProperties": [
+        { "plotId": 6, "type": "fountain", "label": "نافورة نظامي" },
+        { "plotId": 23, "type": "tree", "label": "شجرة الفجر" }
+      ]
+    },
+    {
+      "plotId": 9,
+      "name": "خالد الدسوقي",
+      "handle": "@khaled_arch",
+      "role": "معماري القلعة",
+      "episodesCount": 7,
+      "tier": "👑 مجلس المؤسسين — الصف الأول",
+      "joinedAt": "2026-12-24T19:02:00+02:00",
+      "extraProperties": []
+    },
+    {
+      "plotId": 11,
+      "name": "طارق البحيري",
+      "handle": "@tarek_sea",
+      "role": "قبطان المينا",
+      "episodesCount": 4,
+      "tier": "👑 مجلس المؤسسين — الصف الأول",
+      "joinedAt": "2026-12-24T19:14:00+02:00",
+      "extraProperties": []
+    },
+    {
+      "plotId": 15,
+      "name": "زياد الحسيني",
+      "handle": "@ziad_tech",
+      "role": "راصد الموجة",
+      "episodesCount": 2,
+      "tier": "👑 مجلس المؤسسين — الصف الأول",
+      "joinedAt": "2026-12-24T19:26:00+02:00",
+      "extraProperties": []
+    },
+    {
+      "plotId": 17,
+      "name": "مصطفى البدري",
+      "handle": "@mostafa_green",
+      "role": "مهندس الحدائق",
+      "episodesCount": 1,
+      "tier": "👑 مجلس المؤسسين — الصف الأول",
+      "joinedAt": "2026-12-24T19:39:00+02:00",
+      "extraProperties": []
+    },
+    {
+      "plotId": 18,
+      "name": "حمزة سليمان",
+      "handle": "@hamza_design",
+      "role": "رسّام الجزيرة",
+      "episodesCount": 3,
+      "tier": "👑 مجلس المؤسسين — الصف الأول",
+      "joinedAt": "2026-12-24T19:50:00+02:00",
+      "extraProperties": []
+    },
+    {
+      "plotId": 19,
+      "name": "بلال الشرقاوي",
+      "handle": "@bilal_pro",
+      "role": "قائد الفجر",
+      "episodesCount": 1,
+      "tier": "👑 مجلس المؤسسين — الصف الأول",
+      "joinedAt": "2026-12-24T20:04:00+02:00",
+      "extraProperties": []
+    },
+    {
+      "plotId": 21,
+      "name": "علي رضوان",
+      "handle": "@ali_egy",
+      "role": "حارس الشلال",
+      "episodesCount": 2,
+      "tier": "👑 مجلس المؤسسين — الصف الأول",
+      "joinedAt": "2026-12-24T20:19:00+02:00",
+      "extraProperties": []
+    },
+    {
+      "plotId": 22,
+      "name": "إبراهيم نصار",
+      "handle": "@ibrahim_hub",
+      "role": "مؤرّخ الجزيرة",
+      "episodesCount": 1,
+      "tier": "👑 مجلس المؤسسين — الصف الأول",
+      "joinedAt": "2026-12-24T20:33:00+02:00",
+      "extraProperties": []
+    }
+  ]
+}

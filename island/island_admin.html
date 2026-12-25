@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>لوحة إدارة جزيرة نظامي — Admin</title>
+  <link rel="icon" type="image/png" href="./assets/app_icon.png" />
+  <link rel="stylesheet" href="./assets/fonts/cairo.css" />
+  <style>
+    :root {
+      --bg: #061410;
+      --card: rgba(9, 29, 23, 0.9);
+      --border: rgba(11, 231, 138, 0.28);
+      --primary: #0BE78A;
+      --gold: #FABE23;
+      --danger: #F87171;
+      --text: #ECFEF6;
+      --muted: #9AC7B6;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Cairo', system-ui, sans-serif;
+      background: radial-gradient(circle at 20% 10%, #0D3326 0%, var(--bg) 60%);
+      color: var(--text); min-height: 100vh; padding: 16px;
+    }
+    .wrap { max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 18px; padding: 16px; box-shadow: 0 12px 32px rgba(0,0,0,0.34);
+    }
+    header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand img { width: 42px; height: 42px; border-radius: 12px; }
+    .brand h1 { font-size: 20px; font-weight: 900; }
+    .brand small { color: var(--muted); font-size: 12px; display: block; }
+    .btn {
+      border: 1px solid var(--border); background: rgba(255,255,255,0.06); color: var(--text);
+      font-family: 'Cairo', sans-serif; font-size: 13px; font-weight: 800;
+      padding: 8px 14px; border-radius: 999px; cursor: pointer;
+    }
+    .btn.primary { background: linear-gradient(135deg, var(--primary), #05B86E); color: #052016; border: none; }
+    .btn.gold { background: rgba(250, 190, 35, 0.16); color: #FFE394; border-color: rgba(250, 190, 35, 0.55); }
+    .btn.danger { background: rgba(248, 113, 113, 0.14); color: #FECACA; border-color: rgba(248, 113, 113, 0.5); }
+    .btn.sm { padding: 4px 10px; font-size: 11.5px; }
+    input, select, textarea {
+      width: 100%; padding: 9px 12px; border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.14); background: rgba(0,0,0,0.28);
+      color: var(--text); font-family: 'Cairo', sans-serif; font-size: 13px; outline: none;
+    }
+    input:focus, select:focus { border-color: var(--primary); }
+    label { font-size: 12px; font-weight: 800; color: var(--muted); display: block; margin-bottom: 4px; }
+    .login-box { max-width: 440px; margin: 12vh auto 0; display: flex; flex-direction: column; gap: 12px; }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+    .stat-card { padding: 14px; border-radius: 16px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.09); }
+    .stat-label { font-size: 12px; color: var(--muted); font-weight: 700; }
+    .stat-val { font-size: 26px; font-weight: 900; color: var(--primary); margin-top: 2px; }
+    .stat-val.gold { color: var(--gold); font-size: 18px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+    .sec-title { font-size: 16px; font-weight: 900; color: #FFE8A3; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .ep-row { display: grid; grid-template-columns: 70px 1fr 1.2fr auto; gap: 6px; margin-bottom: 6px; }
+    .feed-list { display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow-y: auto; }
+    .feed-item {
+      padding: 9px 11px; border-radius: 12px; background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.08); display: flex; justify-content: space-between; gap: 8px; align-items: center;
+    }
+    .feed-item .meta { font-size: 11.5px; color: var(--gold); direction: ltr; display: inline-block; }
+    .feed-item .txt { font-size: 12.5px; color: var(--text); margin-top: 2px; }
+    .table-wrap { overflow-x: auto; max-height: 360px; overflow-y: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { padding: 8px 6px; border-bottom: 1px solid rgba(255,255,255,0.07); text-align: right; }
+    th { color: var(--primary); font-weight: 900; position: sticky; top: 0; background: #0A2019; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; background: rgba(11,231,138,0.14); color: #B9FCE0; }
+    .toast {
+      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+      padding: 9px 18px; border-radius: 999px; background: var(--primary); color: #052016;
+      font-weight: 900; font-size: 13px; display: none; z-index: 90;
+    }
+    .toast.show { display: block; }
+    [hidden] { display: none !important; }
+    @media (max-width: 640px) {
+      .ep-row { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Login Screen -->
+  <section id="login-view" class="card login-box">
+    <div class="brand">
+      <img src="./assets/app_icon.png" alt="Nizamy" />
+      <div>
+        <h1>لوحة إدارة جزيرة نظامي</h1>
+        <small>متابعة المزامنة الحيّة وإعداد الحلقات</small>
+      </div>
+    </div>
+    <div>
+      <label for="worker-url">رابط الـ Cloudflare Worker</label>
+      <input id="worker-url" type="url" dir="ltr" placeholder="https://nizamy-island-sync.yourname.workers.dev" />
+    </div>
+    <div>
+      <label for="admin-pin">رمز الأدمن (ADMIN_PIN)</label>
+      <input id="admin-pin" type="password" dir="ltr" placeholder="••••••" />
+    </div>
+    <button class="btn primary" id="login-btn" type="button">دخول للوحة التحكم</button>
+    <div id="login-err" style="color:var(--danger);font-size:12.5px;font-weight:800;"></div>
+  </section>
+
+  <!-- Main Admin App -->
+  <main id="app-view" class="wrap" hidden>
+    <header class="card">
+      <div class="brand">
+        <img src="./assets/app_icon.png" alt="Nizamy" />
+        <div>
+          <h1>لوحة إدارة جزيرة نظامي</h1>
+          <small id="last-sync-txt">آخر مزامنة: --</small>
+        </div>
+      </div>
+      <div class="row">
+        <button class="btn primary" id="sync-now-btn" type="button">🔄 تحديث من إنستجرام الآن</button>
+        <a class="btn gold" href="./island.html" target="_blank" style="text-decoration:none;">معاينة الجزيرة 3D</a>
+        <button class="btn danger sm" id="logout-btn" type="button">خروج</button>
+      </div>
+    </header>
+
+    <!-- Stats Cards -->
+    <section class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">البيوت المبنية</div>
+        <div class="stat-val" id="st-houses">0 / 1,000</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">مجلس المؤسسين</div>
+        <div class="stat-val" id="st-founders">0 / 125</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">المسجد المركزي</div>
+        <div class="stat-val gold" id="st-mosque">مستني أوّل مؤسّس</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">التعليقات المفلترة تلقائياً</div>
+        <div class="stat-val" id="st-filtered">0</div>
+      </div>
+    </section>
+
+    <!-- Config: Launch Mode, Mosque, Episodes & Live Poll -->
+    <section class="grid-2">
+      <div class="card">
+        <div class="sec-title">
+          <span>⚙️ إعدادات الإطلاق والمسجد والحلقات</span>
+          <div class="row">
+            <button class="btn sm gold" id="mode-demo-btn" type="button">تجربة (12 بيتاً)</button>
+            <button class="btn sm danger" id="mode-clean-btn" type="button">إطلاق نظيف (0 بيوت)</button>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <div class="row">
+            <div style="flex:1;">
+              <label>وضع التشغيل</label>
+              <select id="cfg-mode">
+                <option value="demo">تجربة (12 بيتاً)</option>
+                <option value="clean">إطلاق نظيف (0 بيوت قبل الحلقة 1)</option>
+                <option value="live">بث حي من إنستجرام</option>
+              </select>
+            </div>
+            <div style="flex:1;">
+              <label>تسمية المسجد (اختياري Override)</label>
+              <input id="cfg-mosque" type="text" placeholder="اتركه فارغاً للاستخراج التلقائي" />
+            </div>
+          </div>
+          <div class="row">
+            <div style="flex:1;">
+              <label>موعد الموجة (ISO)</label>
+              <input id="cfg-wave" type="text" dir="ltr" />
+            </div>
+            <div style="flex:1;">
+              <label>رابط آخر ريل</label>
+              <input id="cfg-reel" type="url" dir="ltr" />
+            </div>
+          </div>
+          <div>
+            <div class="row" style="justify-content:space-between;margin-bottom:6px;">
+              <label style="margin:0;">الحلقات المفعّلة (Media IDs)</label>
+              <button class="btn sm" id="add-ep-btn" type="button">+ إضافة حلقة</button>
+            </div>
+            <div id="episodes-list"></div>
+          </div>
+          <button class="btn primary" id="save-cfg-btn" type="button">💾 حفظ الإعدادات وتحديث الجزيرة</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="sec-title"><span>🗳️ إعداد التصويت الحي (أ / ب / ج)</span></div>
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <div>
+            <label>سؤال الاستفتاء</label>
+            <input id="vote-q" type="text" />
+          </div>
+          <div id="vote-opts-editor" style="display:flex;flex-direction:column;gap:8px;"></div>
+          <button class="btn primary" id="save-vote-btn" type="button">💾 حفظ الاستفتاء</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Director Feed (Top 10 & Least Liked) -->
+    <section class="grid-2">
+      <div class="card">
+        <div class="sec-title"><span>🔥 مُعدّ الحلقة — أعلى 10 تعليقات لايكات</span></div>
+        <div class="feed-list" id="top-liked-list"></div>
+      </div>
+      <div class="card">
+        <div class="sec-title"><span>🌱 مُعدّ الحلقة — أقل لايكات (0–1 لايك)</span></div>
+        <div class="feed-list" id="least-liked-list"></div>
+      </div>
+    </section>
+
+    <!-- Resident Moderation -->
+    <section class="card">
+      <div class="sec-title">
+        <span>🛡️ الإشراف السريع وتعديل السكان</span>
+        <input id="mod-search" type="text" placeholder="ابحث باليوزر أو الاسم أو رقم البيت..." style="max-width:260px;" />
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>الاسم</th>
+              <th>اليوزر</th>
+              <th>الدور</th>
+              <th>الحلقات</th>
+              <th>إجراء</th>
+            </tr>
+          </thead>
+          <tbody id="mod-tbody"></tbody>
+        </table>
+      </div>
+      <div style="margin-top:12px;">
+        <label>المحظورون حالياً:</label>
+        <div id="banned-list" class="row"></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let stateData = null;
+
+    function showToast(msg) {
+      const t = $('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 2400);
+    }
+
+    function creds() {
+      return {
+        base: (sessionStorage.getItem('nizamy_worker_url') || '').replace(/\/+$/, ''),
+        pin: sessionStorage.getItem('nizamy_admin_pin') || '',
+      };
+    }
+
+    async function api(path, opts = {}) {
+      const { base, pin } = creds();
+      const resp = await fetch(`${base}${path}`, {
+        ...opts,
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Admin-Pin': pin,
+          ...(opts.headers || {}),
+        },
+      });
+      const json = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(json.error || `HTTP ${resp.status}`);
+      return json;
+    }
+
+    function renderEpisodes(eps = []) {
+      const box = $('episodes-list');
+      box.innerHTML = '';
+      eps.forEach((ep, i) => {
+        const div = document.createElement('div');
+        div.className = 'ep-row';
+        div.innerHTML = `
+          <input type="number" min="1" value="${ep.episodeNumber || i + 1}" data-f="num" placeholder="رقم" />
+          <input type="text" value="${ep.title || ''}" data-f="title" placeholder="عنوان الحلقة" />
+          <input type="text" dir="ltr" value="${ep.mediaId || ''}" data-f="mediaId" placeholder="Media ID" />
+          <button class="btn sm danger" type="button">حذف</button>
+        `;
+        div.querySelector('button').onclick = () => div.remove();
+        box.appendChild(div);
+      });
+    }
+
+    function collectEpisodes() {
+      return [...$('episodes-list').querySelectorAll('.ep-row')].map((r, i) => ({
+        episodeNumber: Number(r.querySelector('[data-f="num"]').value) || i + 1,
+        title: r.querySelector('[data-f="title"]').value.trim(),
+        mediaId: r.querySelector('[data-f="mediaId"]').value.trim(),
+      })).filter((e) => e.mediaId);
+    }
+
+    function renderVoteEditor(vote) {
+      $('vote-q').value = vote?.question || '';
+      const opts = vote?.options || [
+        { key: 'أ', label: 'سور بحري', keywords: ['سور'] },
+        { key: 'ب', label: 'منارة إنذار', keywords: ['منارة'] },
+        { key: 'ج', label: 'قلعة محصّنة', keywords: ['قلعة'] },
+      ];
+      $('vote-opts-editor').innerHTML = opts.map((o) => `
+        <div class="row" style="flex-wrap:nowrap;">
+          <span class="badge">${o.key}</span>
+          <input type="text" data-vk="${o.key}" data-vf="label" value="${o.label || ''}" placeholder="نص الاختيار" />
+          <input type="text" data-vk="${o.key}" data-vf="kw" value="${(o.keywords || []).join(',')}" placeholder="كلمات مفتاحية" />
+        </div>
+      `).join('');
+    }
+
+    function collectVote() {
+      const keys = ['أ', 'ب', 'ج'];
+      return {
+        question: $('vote-q').value.trim(),
+        options: keys.map((k) => {
+          const lbl = document.querySelector(`[data-vk="${k}"][data-vf="label"]`)?.value.trim() || k;
+          const kw = (document.querySelector(`[data-vk="${k}"][data-vf="kw"]`)?.value || '')
+            .split(',').map((s) => s.trim()).filter(Boolean);
+          return { key: k, label: lbl, keywords: kw };
+        }),
+      };
+    }
+
+    function renderFeedList(containerId, items = []) {
+      const box = $(containerId);
+      if (!items.length) {
+        box.innerHTML = '<div style="color:var(--muted);font-size:12.5px;">لا توجد تعليقات بعد.</div>';
+        return;
+      }
+      box.innerHTML = items.map((it) => `
+        <div class="feed-item">
+          <div style="min-width:0;">
+            <div><span class="meta">${it.handle}</span> • <span class="badge">❤️ ${it.like_count || 0}</span></div>
+            <div class="txt">${(it.text || '').replace(/</g, '&lt;')}</div>
+          </div>
+          <button class="btn sm" type="button" data-copy="${encodeURIComponent(`${it.handle}: ${it.text}`)}">📋 نسخ</button>
+        </div>
+      `).join('');
+      box.querySelectorAll('[data-copy]').forEach((b) => {
+        b.onclick = async () => {
+          try { await navigator.clipboard.writeText(decodeURIComponent(b.dataset.copy)); showToast('تم النسخ للتصوير!'); } catch {}
+        };
+      });
+    }
+
+    function renderModeration() {
+      const q = ($('mod-search').value || '').trim().toLowerCase().replace(/^@/, '');
+      const list = (stateData?.residents || []).filter((r) =>
+        !q || r.name.toLowerCase().includes(q) || r.handle.toLowerCase().includes(q) || String(r.plotId) === q
+      );
+      $('mod-tbody').innerHTML = list.map((r) => `
+        <tr>
+          <td>${r.plotId}</td>
+          <td><input type="text" value="${r.name}" data-ed-name="${r.handle}" style="min-width:110px;padding:4px 8px;" /></td>
+          <td dir="ltr">${r.handle}</td>
+          <td><input type="text" value="${r.role || ''}" data-ed-role="${r.handle}" style="min-width:110px;padding:4px 8px;" /></td>
+          <td><span class="badge">${r.episodesCount || 1}</span></td>
+          <td>
+            <div class="row" style="flex-wrap:nowrap;">
+              <button class="btn sm primary" data-act="edit" data-h="${r.handle}">حفظ</button>
+              <button class="btn sm danger" data-act="ban" data-h="${r.handle}">حظر</button>
+            </div>
+          </td>
+        </tr>
+      `).join('');
+      $('mod-tbody').querySelectorAll('[data-act]').forEach((b) => {
+        b.onclick = async () => {
+          const handle = b.dataset.h;
+          const action = b.dataset.act;
+          const payload = { handle, action };
+          if (action === 'edit') {
+            payload.name = document.querySelector(`[data-ed-name="${handle}"]`).value;
+            payload.role = document.querySelector(`[data-ed-role="${handle}"]`).value;
+          }
+          try {
+            await api('/admin/moderate', { method: 'POST', body: JSON.stringify(payload) });
+            showToast(action === 'ban' ? 'تم الحظر وتحديث الجزيرة' : 'تم حفظ التعديل');
+            await loadState();
+          } catch (e) { showToast('خطأ: ' + e.message); }
+        };
+      });
+
+      const banned = stateData?.bannedUsers || [];
+      $('banned-list').innerHTML = banned.length ? banned.map((u) =>
+        `<button class="btn sm gold" type="button" data-unban="${u}">🔓 فك حظر @${u}</button>`
+      ).join('') : '<span style="color:var(--muted);font-size:12px;">لا يوجد محظورون</span>';
+      $('banned-list').querySelectorAll('[data-unban]').forEach((b) => {
+        b.onclick = async () => {
+          await api('/admin/moderate', { method: 'POST', body: JSON.stringify({ handle: b.dataset.unban, action: 'unban' }) });
+          showToast('تم فك الحظر');
+          await loadState();
+        };
+      });
+    }
+
+    async function loadState() {
+      stateData = await api('/admin/state');
+      const { config, stats, directorFeed } = stateData;
+      $('st-houses').textContent = `${stats.activePlots || 0} / 1,000`;
+      $('st-founders').textContent = `${stats.foundersCount || 0} / 125`;
+      $('st-mosque').textContent = stats.mosqueBuilt ? (stats.mosqueName || 'مبني') : 'مستني أوّل مؤسّس';
+      $('st-filtered').textContent = String(stats.filteredComments || 0);
+      $('last-sync-txt').textContent = `آخر مزامنة: ${stats.lastSyncAt || 'لم تتم بعد'}`;
+
+      $('cfg-mode').value = config.launchMode || 'demo';
+      $('cfg-mosque').value = config.mosqueNameOverride || '';
+      $('cfg-wave').value = config.waveTargetIso || '';
+      $('cfg-reel').value = config.latestReelUrl || '';
+      renderEpisodes(config.episodes || []);
+      renderVoteEditor(config.activeVote);
+      renderFeedList('top-liked-list', directorFeed?.topLiked || []);
+      renderFeedList('least-liked-list', directorFeed?.leastLiked || []);
+      renderModeration();
+    }
+
+    $('login-btn').onclick = async () => {
+      const base = $('worker-url').value.trim().replace(/\/+$/, '');
+      const pin = $('admin-pin').value.trim();
+      if (!base || !pin) { $('login-err').textContent = 'أدخل الرابط والرمز أولاً'; return; }
+      sessionStorage.setItem('nizamy_worker_url', base);
+      sessionStorage.setItem('nizamy_admin_pin', pin);
+      try {
+        await loadState();
+        $('login-view').hidden = true;
+        $('app-view').hidden = false;
+      } catch (e) {
+        $('login-err').textContent = 'تعذر الدخول: ' + e.message;
+      }
+    };
+
+    $('logout-btn').onclick = () => {
+      sessionStorage.removeItem('nizamy_admin_pin');
+      $('app-view').hidden = true;
+      $('login-view').hidden = false;
+    };
+
+    $('add-ep-btn').onclick = () => {
+      const eps = collectEpisodes();
+      eps.push({ episodeNumber: eps.length + 1, title: `الحلقة ${eps.length + 1}`, mediaId: '' });
+      renderEpisodes(eps);
+    };
+
+    async function saveConfig(overrideMode = null) {
+      const payload = {
+        launchMode: overrideMode || $('cfg-mode').value,
+        mosqueNameOverride: $('cfg-mosque').value.trim(),
+        waveTargetIso: $('cfg-wave').value.trim(),
+        latestReelUrl: $('cfg-reel').value.trim(),
+        episodes: collectEpisodes(),
+        activeVote: collectVote(),
+      };
+      await api('/admin/config', { method: 'POST', body: JSON.stringify(payload) });
+      showToast('✅ تم حفظ الإعدادات وتحديث live.json');
+      await loadState();
+    }
+
+    $('save-cfg-btn').onclick = () => saveConfig();
+    $('save-vote-btn').onclick = () => saveConfig();
+    $('mode-demo-btn').onclick = () => saveConfig('demo');
+    $('mode-clean-btn').onclick = () => saveConfig('clean');
+    $('mod-search').oninput = renderModeration;
+
+    $('sync-now-btn').onclick = async () => {
+      const btn = $('sync-now-btn');
+      btn.disabled = true; btn.textContent = 'جاري المزامنة...';
+      try {
+        const res = await api('/admin/sync', { method: 'POST' });
+        showToast(`✅ تم التحديث (${res.activePlots} بيت • ${res.totalVotes} صوت)`);
+        await loadState();
+      } catch (e) {
+        showToast('فشلت المزامنة: ' + e.message);
+      } finally {
+        btn.disabled = false; btn.textContent = '🔄 تحديث من إنستجرام الآن';
+      }
+    };
+
+    // Auto-restore session if already logged in
+    if (sessionStorage.getItem('nizamy_worker_url') && sessionStorage.getItem('nizamy_admin_pin')) {
+      $('worker-url').value = sessionStorage.getItem('nizamy_worker_url');
+      $('admin-pin').value = sessionStorage.getItem('nizamy_admin_pin');
+      loadState().then(() => { $('login-view').hidden = true; $('app-view').hidden = false; }).catch(() => {});
+    }
+  </script>
+</body>
+</html>

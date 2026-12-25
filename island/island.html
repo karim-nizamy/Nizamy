@@ -1,0 +1,932 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+  <title>جزيرة نظامي — 1,000 بيت تفاعلي 3D</title>
+  <link rel="icon" type="image/png" href="./assets/app_icon.png" />
+  <link rel="stylesheet" href="./assets/fonts/cairo.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three.module.js",
+      "three/addons/": "./vendor/"
+    }
+  }
+  </script>
+  <style>
+    :root {
+      --bg-glass: rgba(6, 20, 16, 0.78);
+      --bg-glass-strong: rgba(7, 25, 19, 0.94);
+      --border: rgba(11, 231, 138, 0.28);
+      --border-gold: rgba(250, 190, 35, 0.48);
+      --primary: #0BE78A;
+      --gold: #FABE23;
+      --text: #ECFEF6;
+      --muted: #9AC7B6;
+      --sat: env(safe-area-inset-top, 0px);
+      --sab: env(safe-area-inset-bottom, 0px);
+      --sal: env(safe-area-inset-left, 0px);
+      --sar: env(safe-area-inset-right, 0px);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #061410; color: var(--text);
+      font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+      user-select: none; overscroll-behavior: none;
+    }
+    body { position: fixed; inset: 0; }
+    #scene-canvas {
+      position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh;
+      display: block; touch-action: none; outline: none;
+    }
+
+    /* Loading Overlay */
+    #loader {
+      position: fixed; inset: 0; z-index: 90;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+      padding: 20px; text-align: center;
+      background: radial-gradient(circle at 50% 42%, #0C2A21 0%, #05110D 100%);
+      transition: opacity 0.45s ease, visibility 0.45s ease;
+    }
+    #loader.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+    #loader img { width: 72px; height: 72px; border-radius: 18px; box-shadow: 0 0 32px rgba(11, 231, 138, 0.35); }
+    #loader .title { font-size: 24px; font-weight: 900; color: var(--text); }
+    #loader .bar-wrap { width: 240px; height: 6px; border-radius: 99px; background: rgba(255,255,255,0.12); overflow: hidden; }
+    #loader .bar { width: 18%; height: 100%; background: linear-gradient(90deg, var(--primary), var(--gold)); border-radius: 99px; transition: width 0.25s ease; }
+    #loader .status { font-size: 13px; font-weight: 700; color: var(--muted); max-width: 360px; line-height: 1.5; }
+    #loader .file-warn {
+      display: none; max-width: 420px; padding: 12px 16px; border-radius: 14px;
+      background: rgba(250, 190, 35, 0.14); border: 1px solid rgba(250, 190, 35, 0.55);
+      color: #FFE8A3; font-size: 14px; font-weight: 800; line-height: 1.6;
+    }
+
+    /* Glass Base */
+    .glass {
+      background: var(--bg-glass);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.32);
+    }
+
+    /* Floating 3D-to-2D Projected Nameplates (Object Pool) */
+    .nameplates-layer {
+      position: fixed; inset: 0; pointer-events: none; z-index: 12; overflow: hidden;
+    }
+    .nameplate {
+      position: absolute; left: 0; top: 0;
+      padding: 2px 8px; border-radius: 999px;
+      background: rgba(6, 20, 16, 0.78);
+      border: 1px solid rgba(11, 231, 138, 0.44);
+      color: #ECFEF6;
+      font-family: 'Cairo', sans-serif; font-size: 11px; font-weight: 800; line-height: 1.3;
+      white-space: nowrap; direction: rtl;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+      pointer-events: auto; cursor: pointer;
+      will-change: transform, opacity;
+      transform: translate3d(-9999px, -9999px, 0);
+      opacity: 0; display: none;
+    }
+    .nameplate::after {
+      content: ''; position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%);
+      border-left: 4px solid transparent; border-right: 4px solid transparent;
+      border-top: 5px solid rgba(11, 231, 138, 0.55);
+    }
+    .nameplate.founder { border-color: rgba(250, 190, 35, 0.65); color: #FFE8A3; }
+    .nameplate.founder::after { border-top-color: rgba(250, 190, 35, 0.72); }
+    .nameplate.mosque {
+      background: rgba(14, 34, 24, 0.88);
+      border-color: rgba(250, 190, 35, 0.85); color: #FFF0B8;
+      font-size: 12px; padding: 3px 10px;
+      box-shadow: 0 0 14px rgba(250, 190, 35, 0.25);
+    }
+    .nameplate.mosque::after { border-top-color: rgba(250, 190, 35, 0.85); }
+    .nameplate.selected { border-color: #0BE78A; box-shadow: 0 0 16px rgba(11, 231, 138, 0.55); }
+
+    /* ================================================================
+       ELEMENT 1: Transparent Minimal Top Bar (Zero bulky boxes on mobile)
+       ================================================================ */
+    .top-bar {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 22;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: calc(8px + var(--sat)) calc(12px + var(--sar)) 10px calc(12px + var(--sal));
+      background: linear-gradient(to bottom, rgba(4, 15, 11, 0.74) 0%, rgba(4, 15, 11, 0.22) 72%, transparent 100%);
+      pointer-events: none;
+    }
+    .top-bar > * { pointer-events: auto; }
+    .brand-inline {
+      display: flex; align-items: center; gap: 8px;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65);
+    }
+    .brand-inline img {
+      width: 30px; height: 30px; border-radius: 9px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+    }
+    .brand-inline .b-title { font-size: 15px; font-weight: 900; line-height: 1.1; color: #FFFFFF; }
+    .brand-inline .b-sub { font-size: 11px; font-weight: 800; color: #7CFFBF; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85); }
+
+    .desktop-metrics {
+      display: none; align-items: center; gap: 6px;
+    }
+    .chip {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+      color: var(--text); white-space: nowrap;
+    }
+    .chip.gold { border-color: rgba(250, 190, 35, 0.45); color: #FFE394; }
+    .chip.moon { border-color: rgba(168, 198, 240, 0.4); color: #DCEAFF; }
+
+    .top-actions { display: flex; align-items: center; gap: 7px; }
+    .icon-btn {
+      width: 36px; height: 36px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--bg-glass);
+      color: var(--text); font-size: 15px; font-family: 'Cairo', sans-serif; font-weight: 800;
+      display: grid; place-items: center; cursor: pointer;
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      transition: transform 0.15s ease, border-color 0.2s;
+    }
+    .icon-btn:hover { transform: scale(1.05); border-color: var(--primary); }
+    .icon-btn.gold-edge { border-color: var(--border-gold); color: #FFE394; }
+    .quality-top-btn {
+      padding: 5px 11px; border-radius: 999px; border: 1px solid rgba(11, 231, 138, 0.48);
+      background: var(--bg-glass); color: #B9FCE0;
+      font-family: 'Cairo', sans-serif; font-size: 11.5px; font-weight: 800;
+      cursor: pointer; white-space: nowrap;
+    }
+
+    /* ================================================================
+       ELEMENT 2: Single 44px Search Bar + ★ Landmarks + 🚶 Walk
+       ================================================================ */
+    .search-bar-wrap {
+      position: fixed; z-index: 24;
+      top: calc(52px + var(--sat));
+      left: calc(12px + var(--sal));
+      right: calc(12px + var(--sar));
+      max-width: 500px; margin-inline: auto;
+      display: flex; align-items: center; gap: 7px;
+    }
+    .search-box {
+      position: relative; flex: 1; min-width: 0; height: 44px;
+      border-radius: 22px; padding: 0 14px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .search-box input {
+      flex: 1; min-width: 0; background: transparent; border: none; outline: none;
+      color: var(--text); font-family: 'Cairo', sans-serif; font-size: 14px; font-weight: 700;
+    }
+    .search-box input::placeholder { color: rgba(154, 199, 182, 0.88); font-weight: 600; font-size: 13px; }
+    .circle-action {
+      width: 44px; height: 44px; flex: none; border-radius: 22px;
+      border: 1px solid var(--border); background: var(--bg-glass);
+      color: var(--text); font-size: 18px; cursor: pointer;
+      display: grid; place-items: center;
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      transition: transform 0.14s ease, background 0.16s ease;
+    }
+    .circle-action.star { color: var(--gold); border-color: var(--border-gold); }
+    .circle-action.walk { color: #B9FCE0; border-color: rgba(11, 231, 138, 0.5); }
+    .circle-action:hover, .circle-action.active {
+      background: var(--primary); color: #052016; border-color: var(--primary);
+    }
+
+    .search-results {
+      position: absolute; top: 50px; right: 0; left: 0;
+      max-height: 230px; overflow-y: auto; border-radius: 16px;
+      display: none; flex-direction: column; z-index: 40;
+      background: var(--bg-glass-strong);
+    }
+    .search-results.open { display: flex; }
+    .search-item {
+      padding: 10px 14px; min-height: 44px;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      font-size: 13px; cursor: pointer; border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+    .search-item:last-child { border-bottom: none; }
+    .search-item:hover { background: rgba(11, 231, 138, 0.14); }
+    .search-item .h { color: var(--muted); font-size: 11.5px; direction: ltr; }
+
+    /* Landmarks Dropdown Menu (under ★) */
+    .landmarks-menu {
+      position: fixed; z-index: 30;
+      top: calc(102px + var(--sat));
+      left: calc(12px + var(--sal));
+      width: min(210px, calc(100vw - 24px));
+      padding: 6px; border-radius: 16px;
+      display: none; flex-direction: column; gap: 4px;
+      background: var(--bg-glass-strong);
+    }
+    .landmarks-menu.open { display: flex; }
+    .lm-opt {
+      width: 100%; padding: 9px 12px; border-radius: 11px; border: none;
+      background: transparent; color: var(--text);
+      font-family: 'Cairo', sans-serif; font-size: 13px; font-weight: 800;
+      display: flex; align-items: center; gap: 8px; cursor: pointer; text-align: right;
+    }
+    .lm-opt:hover { background: rgba(11, 231, 138, 0.16); color: #B9FCE0; }
+
+    /* ================================================================
+       ELEMENT 3: Bottom-Left Floating '?' Button (44×44px)
+       ================================================================ */
+    .help-fab {
+      position: fixed; z-index: 23;
+      left: calc(14px + var(--sal));
+      bottom: calc(16px + var(--sab));
+      width: 44px; height: 44px; border-radius: 22px;
+      border: 1px solid var(--border-gold); background: var(--bg-glass);
+      color: var(--gold); font-family: 'Cairo', sans-serif; font-size: 20px; font-weight: 900;
+      display: grid; place-items: center; cursor: pointer;
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+      transition: opacity 0.2s ease, transform 0.15s ease;
+    }
+    .help-fab:hover { transform: scale(1.06); background: rgba(250, 190, 35, 0.16); }
+    /* Auto-hide '?' when a card, drawer, or Walk Mode is open */
+    body:has(#plot-card.open) .help-fab,
+    body:has(#landmark-card.open) .help-fab,
+    body:has(#tools-drawer.open) .help-fab,
+    body.walk-mode .help-fab {
+      visibility: hidden; pointer-events: none;
+    }
+
+    /* ================================================================
+       Tools Drawer (☰ — holds counters, time slider, vote, quality, CTA)
+       ================================================================ */
+    .drawer-backdrop {
+      position: fixed; inset: 0; z-index: 44; display: none;
+      background: rgba(2, 10, 7, 0.56);
+      backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+    }
+    .drawer-backdrop.open { display: block; }
+    .tools-drawer {
+      position: fixed; top: 0; left: 0; bottom: 0; z-index: 45;
+      width: min(340px, 90vw);
+      padding: calc(14px + var(--sat)) 14px calc(18px + var(--sab));
+      background: rgba(7, 23, 18, 0.97);
+      border-right: 1px solid var(--border);
+      box-shadow: 12px 0 40px rgba(0, 0, 0, 0.5);
+      display: none; flex-direction: column; gap: 12px;
+      overflow-y: auto;
+    }
+    .tools-drawer.open { display: flex; }
+    .dr-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    .dr-head h3 { font-size: 16px; font-weight: 900; color: var(--text); }
+    .dr-close {
+      width: 34px; height: 34px; border-radius: 999px; border: 1px solid var(--border);
+      background: rgba(255,255,255,0.06); color: var(--text); font-size: 20px; cursor: pointer;
+    }
+    .dr-section {
+      padding: 10px 12px; border-radius: 14px;
+      background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .dr-label { font-size: 11.5px; font-weight: 800; color: var(--primary); }
+    .dr-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+    .live-ticker-box {
+      font-size: 11.5px; font-weight: 700; color: var(--text); line-height: 1.5;
+    }
+    .live-ticker-box .handle { color: #FFE394; direction: ltr; display: inline-block; }
+
+    .time-top { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 800; }
+    .time-top .clock { color: var(--gold); direction: ltr; font-variant-numeric: tabular-nums; }
+    .time-slider { width: 100%; accent-color: var(--primary); cursor: pointer; height: 6px; }
+    .time-presets { display: flex; gap: 4px; flex-wrap: wrap; }
+    .t-btn {
+      flex: 1; min-width: 44px; padding: 5px 6px; border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.05);
+      color: var(--text); font-family: 'Cairo', sans-serif; font-size: 11px; font-weight: 800; cursor: pointer;
+    }
+    .t-btn.active { background: var(--gold); color: #191200; border-color: var(--gold); }
+
+    .vote-q { font-size: 12.5px; font-weight: 800; color: #FFE394; line-height: 1.35; }
+    .vote-opt { display: flex; flex-direction: column; gap: 2px; font-size: 11.5px; font-weight: 700; }
+    .vote-opt-row { display: flex; justify-content: space-between; align-items: center; }
+    .vote-track { width: 100%; height: 6px; border-radius: 99px; background: rgba(255,255,255,0.1); overflow: hidden; }
+    .vote-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, #05B86E, var(--primary)); transition: width 0.35s ease; }
+    .vote-cta {
+      text-align: center; text-decoration: none; padding: 7px 10px; border-radius: 10px;
+      background: rgba(11, 231, 138, 0.14); border: 1px solid rgba(11, 231, 138, 0.42);
+      color: var(--text); font-size: 11.5px; font-weight: 800;
+    }
+    .q-row { display: flex; gap: 6px; }
+    .q-btn {
+      flex: 1; padding: 7px 8px; border-radius: 999px; border: 1px solid var(--border);
+      background: rgba(255,255,255,0.05); color: var(--text);
+      font-family: 'Cairo', sans-serif; font-size: 11.5px; font-weight: 800; cursor: pointer;
+    }
+    .q-btn.active { background: var(--primary); color: #052016; border-color: var(--primary); }
+    .dr-cta-btn {
+      display: block; text-align: center; text-decoration: none;
+      padding: 10px 14px; border-radius: 999px;
+      background: linear-gradient(135deg, var(--primary), #05B86E); color: #052016;
+      font-size: 13px; font-weight: 900;
+      box-shadow: 0 8px 20px rgba(11, 231, 138, 0.28);
+    }
+
+    /* Desktop-only compact bottom bar & time dock (hidden on mobile < 1024px) */
+    .desktop-time-dock, .desktop-cta { display: none; }
+
+    /* ================================================================
+       Bottom Sheet: Plot Card & Landmark Card
+       ================================================================ */
+    .plot-card, .landmark-card {
+      position: fixed; z-index: 28;
+      left: calc(12px + var(--sal)); right: calc(12px + var(--sar));
+      bottom: calc(12px + var(--sab));
+      max-width: 460px; margin-inline: auto;
+      max-height: calc(100dvh - 110px); overflow-y: auto;
+      border-radius: 20px; padding: 14px 16px 12px;
+      display: none; flex-direction: column; gap: 8px;
+      background: var(--bg-glass-strong);
+      border-color: rgba(250, 190, 35, 0.52);
+      box-shadow: 0 14px 44px rgba(0, 0, 0, 0.52);
+      animation: rise 0.28s ease-out;
+    }
+    @keyframes rise { from { transform: translateY(18px); opacity: 0; } to { transform: none; opacity: 1; } }
+    .plot-card.open, .landmark-card.open { display: flex; }
+    .pc-head, .mc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .pc-title-wrap { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+    .pc-name-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+    .pc-name { font-size: 16px; font-weight: 900; line-height: 1.2; color: #FFE8A3; }
+    .pc-id-pill {
+      padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 800;
+      background: rgba(255,255,255,0.1); color: #ECFEF6;
+    }
+    .pc-handle { font-size: 12px; color: var(--primary); direction: ltr; text-align: right; font-weight: 800; }
+    .pc-compact-row { display: flex; align-items: center; gap: 6px; }
+    .pc-compact-row .pc-story { flex: 1; height: 40px; font-size: 12.5px; padding: 0 10px; white-space: nowrap; }
+    .pc-details-toggle {
+      height: 40px; padding: 0 11px; border-radius: 999px;
+      border: 1px solid var(--border-gold); background: rgba(250, 190, 35, 0.12);
+      color: #FFE394; font-family: 'Cairo', sans-serif; font-size: 11.5px; font-weight: 800;
+      cursor: pointer; white-space: nowrap;
+    }
+    .pc-details-body {
+      display: none; flex-direction: column; gap: 7px;
+      padding-top: 7px; border-top: 1px solid rgba(255,255,255,0.09);
+    }
+    .plot-card.expanded .pc-details-body { display: flex; }
+    .mc-title { font-size: 16.5px; font-weight: 900; color: #FFE8A3; }
+    .mc-named {
+      display: inline-flex; align-self: flex-start;
+      padding: 3px 10px; border-radius: 99px; font-size: 11px; font-weight: 800;
+      background: rgba(11, 231, 138, 0.14); color: #B9FCE0; border: 1px solid rgba(11, 231, 138, 0.34);
+    }
+    .mc-sub { font-size: 12.5px; font-weight: 700; color: var(--muted); line-height: 1.5; }
+    .pc-close, .mc-close {
+      background: none; border: none; color: var(--muted); font-size: 24px; line-height: 1;
+      width: 34px; height: 34px; cursor: pointer;
+    }
+
+    .pc-level-btn {
+      display: inline-flex; align-items: center; gap: 6px; align-self: flex-start;
+      padding: 5px 11px; border-radius: 999px;
+      border: 1px solid rgba(250, 190, 35, 0.45);
+      background: rgba(250, 190, 35, 0.14); color: #FFE8A3;
+      font-family: 'Cairo', sans-serif; font-size: 11.5px; font-weight: 800;
+      cursor: pointer; text-align: right;
+    }
+    .pc-level-btn:hover { background: rgba(250, 190, 35, 0.24); }
+    .pc-meta { display: flex; flex-wrap: wrap; gap: 5px; font-size: 11.5px; font-weight: 700; }
+    .pc-tag { padding: 3px 9px; border-radius: 99px; background: rgba(255,255,255,0.08); }
+    .pc-tag.role { background: rgba(11, 231, 138, 0.14); color: #B9FCE0; }
+    .pc-props-wrap {
+      display: flex; flex-direction: column; gap: 4px;
+      padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.08);
+    }
+    .pc-props-label { font-size: 10.5px; font-weight: 700; color: var(--muted); }
+    .pc-props-list { display: flex; flex-wrap: wrap; gap: 5px; }
+    .pc-prop-chip {
+      border: 1px solid rgba(11, 231, 138, 0.38); background: rgba(11, 231, 138, 0.12);
+      color: var(--text); font-family: 'Cairo', sans-serif; font-size: 11px; font-weight: 800;
+      padding: 4px 9px; border-radius: 99px; cursor: pointer;
+    }
+    .pc-prop-chip:hover { background: var(--primary); color: #052016; }
+    .pc-story {
+      width: 100%; height: 46px; border-radius: 999px; border: none; cursor: pointer;
+      background: linear-gradient(135deg, var(--primary), #05B86E); color: #052016;
+      font-family: 'Cairo', sans-serif; font-size: 14px; font-weight: 900;
+      box-shadow: 0 6px 18px rgba(11, 231, 138, 0.3);
+    }
+    .pc-actions { display: flex; gap: 6px; align-items: center; }
+    .pc-share {
+      flex: 1; height: 38px; border-radius: 999px;
+      border: 1px solid var(--border); background: rgba(255,255,255,0.06);
+      color: var(--text); font-family: 'Cairo', sans-serif; font-size: 12.5px; font-weight: 800;
+      cursor: pointer;
+    }
+    .pc-share:hover { border-color: var(--gold); color: #FFE394; }
+    .pc-nav {
+      width: 38px; height: 38px; border-radius: 999px; border: 1px solid var(--border);
+      background: rgba(255,255,255,0.06); color: var(--text); cursor: pointer; font-weight: 900;
+    }
+
+    /* ================================================================
+       Help & House Levels Modal (Tabbed)
+       ================================================================ */
+    .help-modal {
+      position: fixed; inset: 0; z-index: 60;
+      display: none; align-items: center; justify-content: center; padding: 16px;
+      background: rgba(3, 12, 9, 0.68);
+      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    }
+    .help-modal.open { display: flex; }
+    .help-panel {
+      width: min(520px, 100%); max-height: calc(100dvh - 36px); overflow-y: auto;
+      border-radius: 22px; padding: 18px 20px;
+      display: flex; flex-direction: column; gap: 12px;
+      background: rgba(7, 24, 19, 0.97); border: 1px solid rgba(11, 231, 138, 0.42);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.58);
+    }
+    .help-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .help-panel h2 { font-size: 18px; font-weight: 900; color: #FFE8A3; }
+    .help-tabs {
+      display: flex; gap: 6px; padding: 4px; border-radius: 999px;
+      background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.08);
+    }
+    .help-tab {
+      flex: 1; padding: 8px 10px; border-radius: 999px; border: none;
+      background: transparent; color: var(--muted);
+      font-family: 'Cairo', sans-serif; font-size: 13px; font-weight: 800; cursor: pointer;
+    }
+    .help-tab.active { background: var(--primary); color: #052016; }
+    .tab-pane { display: none; flex-direction: column; gap: 10px; }
+    .tab-pane.active { display: flex; }
+
+    .levels-list { display: flex; flex-direction: column; gap: 8px; list-style: none; }
+    .lv-item {
+      display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 10px;
+      padding: 10px 12px; border-radius: 14px;
+      background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08);
+    }
+    .lv-item.mine {
+      background: rgba(250, 190, 35, 0.14); border-color: rgba(250, 190, 35, 0.55);
+    }
+    .lv-icon { font-size: 24px; text-align: center; }
+    .lv-name { font-size: 13.5px; font-weight: 900; color: #FFE8A3; }
+    .lv-desc { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+    .lv-req {
+      font-size: 11.5px; font-weight: 800; color: #B9FCE0;
+      padding: 3px 9px; border-radius: 99px; background: rgba(11, 231, 138, 0.14);
+      white-space: nowrap;
+    }
+    .help-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .help-box {
+      padding: 11px 12px; border-radius: 14px;
+      background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.09);
+      display: flex; flex-direction: column; gap: 5px;
+    }
+    .help-box h3 { font-size: 13px; font-weight: 900; color: var(--primary); }
+    .help-box p { font-size: 12px; font-weight: 600; color: var(--text); line-height: 1.65; }
+    .help-start {
+      align-self: center; padding: 10px 28px; border-radius: 999px; border: none; cursor: pointer;
+      background: linear-gradient(135deg, var(--primary), #05B86E); color: #052016;
+      font-family: 'Cairo', sans-serif; font-size: 14px; font-weight: 900;
+    }
+
+    /* ================================================================
+       Isolated 3D Story Preview Modal (1080×1920)
+       ================================================================ */
+    .story-modal {
+      position: fixed; inset: 0; z-index: 70;
+      display: none; align-items: center; justify-content: center; padding: 16px;
+      background: rgba(4, 12, 9, 0.88);
+      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    }
+    .story-modal.open { display: flex; }
+    .story-box {
+      position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px;
+      max-height: calc(100dvh - 30px); width: min(390px, 94vw);
+    }
+    .story-close {
+      position: absolute; top: -8px; left: -6px; z-index: 2;
+      width: 40px; height: 40px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--bg-glass-strong);
+      color: var(--text); font-size: 22px; cursor: pointer;
+    }
+    .story-frame {
+      position: relative; height: min(62dvh, 620px); aspect-ratio: 9 / 16;
+      border-radius: 16px; overflow: hidden;
+      border: 1px solid rgba(250, 190, 35, 0.4);
+      box-shadow: 0 18px 52px rgba(0, 0, 0, 0.65);
+      background: linear-gradient(135deg, #061410, #0D2D22);
+    }
+    #story-img { width: 100%; height: 100%; display: block; object-fit: cover; }
+    #story-img:not([src]) { visibility: hidden; }
+    .story-loading {
+      position: absolute; inset: 0; display: grid; place-items: center;
+      color: var(--muted); font-size: 13px; font-weight: 800; padding: 16px; text-align: center;
+    }
+    .story-ig-hint {
+      display: none; font-size: 12.5px; font-weight: 800; color: #FFE394; text-align: center;
+      padding: 6px 12px; border-radius: 12px;
+      background: rgba(250, 190, 35, 0.14); border: 1px solid rgba(250, 190, 35, 0.42);
+    }
+    .story-actions { display: flex; gap: 8px; width: 100%; justify-content: center; }
+    .story-btn-primary, .story-btn-secondary {
+      flex: 1; height: 42px; border-radius: 999px; text-decoration: none;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      font-family: 'Cairo', sans-serif; font-size: 13.5px; font-weight: 900; cursor: pointer;
+    }
+    .story-btn-primary {
+      border: none; background: linear-gradient(135deg, var(--primary), #05B86E); color: #052016;
+    }
+    .story-btn-secondary {
+      border: 1px solid var(--border); background: rgba(255,255,255,0.08); color: var(--text);
+    }
+    .story-mention { font-size: 12px; font-weight: 700; color: var(--muted); text-align: center; }
+    .story-mention b { color: var(--primary); direction: ltr; display: inline-block; }
+
+    /* ================================================================
+       Walk Mode HUD (Strict Zero-Overlap Mobile + Desktop Split)
+       ================================================================ */
+    #walk-hud { position: fixed; inset: 0; pointer-events: none; z-index: 35; display: none; }
+    #walk-hud.open { display: block; }
+    .walk-banner-desktop {
+      position: fixed; top: calc(14px + var(--sat)); left: 50%; transform: translateX(-50%);
+      padding: 7px 14px; border-radius: 999px; font-size: 12px; font-weight: 800;
+      pointer-events: auto; display: flex; align-items: center; gap: 10px; white-space: nowrap;
+    }
+    .walk-exit-pill {
+      position: fixed; top: calc(12px + var(--sat)); left: 50%; transform: translateX(-50%);
+      padding: 8px 18px; border-radius: 999px;
+      border: 1px solid rgba(11, 231, 138, 0.55); background: rgba(6, 20, 16, 0.86);
+      color: #ECFEF6; font-family: 'Cairo', sans-serif; font-size: 13px; font-weight: 900;
+      pointer-events: auto; cursor: pointer; display: none;
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45); white-space: nowrap;
+    }
+    /* PUBG Mobile Multi-Touch Layout: Joystick LEFT, Jump + Sprint RIGHT */
+    .joystick {
+      position: fixed; bottom: calc(24px + var(--sab)); left: calc(18px + var(--sal)); right: auto;
+      width: 114px; height: 114px; border-radius: 50%;
+      background: rgba(6,20,16,0.52); border: 1.5px solid rgba(11,231,138,0.5);
+      pointer-events: auto; touch-action: none; display: none;
+    }
+    .joystick-knob {
+      position: absolute; top: 50%; left: 50%; width: 44px; height: 44px;
+      transform: translate(-50%, -50%); border-radius: 50%;
+      background: rgba(11,231,138,0.82); box-shadow: 0 0 14px rgba(11,231,138,0.5);
+      pointer-events: none;
+    }
+    .walk-mobile-btns {
+      position: fixed; bottom: calc(24px + var(--sab)); right: calc(18px + var(--sar)); left: auto;
+      display: none; align-items: center; gap: 10px; pointer-events: auto; touch-action: none;
+    }
+    .walk-act-btn {
+      width: 66px; height: 66px; border-radius: 50%;
+      border: 1.5px solid rgba(250,190,35,0.72);
+      background: rgba(6,20,16,0.74); color: #FFE394;
+      font-family: 'Cairo', sans-serif; font-size: 12px; font-weight: 900;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      touch-action: none; cursor: pointer;
+      box-shadow: 0 8px 22px rgba(0,0,0,0.42);
+    }
+    .walk-act-btn.sprint {
+      border-color: rgba(11,231,138,0.62); color: #B9FCE0;
+    }
+    .walk-act-btn.sprint.active {
+      background: var(--primary); color: #052016; border-color: var(--primary);
+      box-shadow: 0 0 18px rgba(11,231,138,0.55);
+    }
+    .walk-act-btn:active { transform: scale(0.94); }
+
+    /* When Walk Mode is active on mobile/touch: ONLY exit pill + joystick + jump + sprint */
+    body.walk-mode .top-bar,
+    body.walk-mode .search-bar-wrap,
+    body.walk-mode .landmarks-menu,
+    body.walk-mode .tools-drawer,
+    body.walk-mode .drawer-backdrop,
+    body.walk-mode .plot-card,
+    body.walk-mode .landmark-card,
+    body.walk-mode .desktop-time-dock,
+    body.walk-mode .desktop-cta {
+      display: none !important;
+    }
+
+    @media (max-width: 900px), (pointer: coarse) {
+      .walk-banner-desktop { display: none !important; }
+      body.walk-mode .walk-exit-pill { display: inline-flex; align-items: center; gap: 6px; }
+      body.walk-mode .joystick { display: block; }
+      body.walk-mode .walk-mobile-btns { display: flex; }
+    }
+
+    @media (max-width: 600px) {
+      .help-grid { grid-template-columns: 1fr; }
+    }
+
+    /* Compact Landscape Phone (e.g. 844×390) */
+    @media (max-height: 460px) and (max-width: 960px) {
+      .top-bar { padding: calc(6px + var(--sat)) calc(12px + var(--sar)) 6px calc(12px + var(--sal)); }
+      .brand-inline img { width: 26px; height: 26px; }
+      .brand-inline .b-title { font-size: 13.5px; }
+      .brand-inline .b-sub { font-size: 10px; }
+      .search-bar-wrap { top: calc(44px + var(--sat)); max-width: 420px; }
+      .search-box, .circle-action { height: 40px; }
+      .circle-action { width: 40px; }
+      .landmarks-menu { top: calc(90px + var(--sat)); }
+      .help-fab { width: 40px; height: 40px; bottom: calc(12px + var(--sab)); }
+      .plot-card, .landmark-card {
+        left: calc(12px + var(--sal)); right: auto; width: min(330px, 46vw);
+        bottom: calc(10px + var(--sab)); max-height: calc(100dvh - 102px); padding: 11px 13px;
+      }
+      .joystick { width: 96px; height: 96px; bottom: calc(16px + var(--sab)); left: calc(16px + var(--sal)); right: auto; }
+      .walk-mobile-btns { bottom: calc(18px + var(--sab)); right: calc(16px + var(--sar)); left: auto; }
+      .walk-act-btn { width: 58px; height: 58px; font-size: 11px; }
+    }
+
+    /* Desktop Enhancement (>= 1024px) */
+    @media (min-width: 1024px) {
+      .desktop-metrics { display: flex; }
+      .search-bar-wrap { top: calc(10px + var(--sat)); max-width: 420px; }
+      .landmarks-menu { top: calc(60px + var(--sat)); left: 50%; transform: translateX(-110px); }
+      .desktop-time-dock {
+        position: fixed; right: 14px; bottom: 14px; z-index: 22;
+        width: 320px; border-radius: 16px; padding: 8px 12px;
+        display: flex; flex-direction: column; gap: 6px;
+      }
+      .desktop-cta {
+        position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 21;
+        padding: 6px 12px; border-radius: 999px;
+        display: flex; align-items: center; gap: 10px;
+        font-size: 12px; font-weight: 700; white-space: nowrap;
+      }
+      .desktop-cta a {
+        text-decoration: none; padding: 5px 12px; border-radius: 999px;
+        background: var(--primary); color: #052016; font-weight: 900;
+      }
+      .plot-card, .landmark-card {
+        left: 16px; right: auto; bottom: 68px; width: 320px; margin-inline: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="scene-canvas"></canvas>
+  <div id="nameplates-layer" class="nameplates-layer"></div>
+
+  <!-- Loader -->
+  <div id="loader">
+    <img src="./assets/app_icon.png" alt="نظامي" />
+    <div class="title">جزيرة نظامي 3D</div>
+    <div class="bar-wrap" id="load-bar-wrap"><div class="bar" id="load-bar"></div></div>
+    <div class="status" id="load-status">جاري تجهيز الجزيرة...</div>
+    <div class="file-warn" id="file-warn">افتح الموقع عبر ملف <b>start_preview.bat</b> أو عبر الرابط الأونلاين حتى يعمل العرض الـ 3D.</div>
+  </div>
+
+  <!-- Inline file:// guard -->
+  <script>
+    if (window.location.protocol === 'file:') {
+      var bar = document.getElementById('load-bar-wrap');
+      var st = document.getElementById('load-status');
+      var fw = document.getElementById('file-warn');
+      if (bar) bar.style.display = 'none';
+      if (st) st.style.display = 'none';
+      if (fw) fw.style.display = 'block';
+    }
+  </script>
+
+  <!-- ELEMENT 1: Clean Transparent Top Bar -->
+  <header class="top-bar" id="top-bar">
+    <div class="brand-inline">
+      <img src="./assets/app_icon.png" alt="Nizamy" />
+      <div>
+        <div class="b-title">جزيرة نظامي</div>
+        <div class="b-sub" id="built-counter">اتبنَى 12 من 1,000 بيت</div>
+      </div>
+    </div>
+
+    <div class="desktop-metrics">
+      <div class="chip glass gold" id="wave-chip">🌊 الموجة: --</div>
+      <div class="chip glass" id="ramadan-chip">🌙 رمضان 2027: --</div>
+      <div class="chip glass moon" id="moon-chip">🌕 --</div>
+      <button class="quality-top-btn" id="quality-top-btn" type="button" title="تبديل جودة الرسوم">⚡ جودة: عالية</button>
+    </div>
+
+    <div class="top-actions">
+      <button class="icon-btn" id="audio-btn" type="button" title="صوت الموج والشلال (0% موسيقى)">🔊</button>
+      <button class="icon-btn gold-edge" id="tools-btn" type="button" title="أدوات الجزيرة">☰</button>
+    </div>
+  </header>
+
+  <!-- ELEMENT 2: Single 44px Search Bar + ★ Landmarks + 🚶 Walk -->
+  <div class="search-bar-wrap" id="search-bar-wrap">
+    <div class="search-box glass">
+      <span>🔎</span>
+      <input id="search-input" type="text" placeholder="اكتب يوزرك أو رقم بيتك..." autocomplete="off" />
+      <div class="search-results glass" id="search-results"></div>
+    </div>
+    <button class="circle-action star" id="landmarks-btn" type="button" title="المعالم">★</button>
+    <button class="circle-action walk" id="walk-toggle" type="button" title="انزل اتمشى في الجزيرة">🚶</button>
+  </div>
+
+  <!-- Landmarks Dropdown -->
+  <div class="landmarks-menu glass" id="landmarks-menu">
+    <button class="lm-opt" type="button" data-landmark="mosque">🕌 المسجد</button>
+    <button class="lm-opt" type="button" data-landmark="mountain">⛰️ الجبل</button>
+    <button class="lm-opt" type="button" data-landmark="waterfall">💧 الشلال</button>
+    <button class="lm-opt" type="button" data-landmark="pier">⚓ الرصيف</button>
+  </div>
+
+  <!-- ELEMENT 3: Floating '?' Help & House Levels Circle -->
+  <button class="help-fab" id="help-btn" type="button" title="مستويات البيوت وطريقة التحكم">؟</button>
+
+  <!-- Tools Drawer (Opened by ☰) -->
+  <div class="drawer-backdrop" id="drawer-backdrop"></div>
+  <aside class="tools-drawer" id="tools-drawer">
+    <div class="dr-head">
+      <h3>⚙️ أدوات الجزيرة</h3>
+      <button class="dr-close" id="tools-close" type="button" aria-label="إغلاق">×</button>
+    </div>
+
+    <div class="dr-section">
+      <div class="dr-label">حالة الجزيرة الحيّة</div>
+      <div class="dr-chips">
+        <div class="chip glass gold" id="dr-wave-chip">🌊 الموجة: --</div>
+        <div class="chip glass" id="dr-ramadan-chip">🌙 رمضان: --</div>
+        <div class="chip glass moon" id="dr-moon-chip">🌕 --</div>
+      </div>
+      <div class="live-ticker-box" id="live-ticker">🟢 جاري التحديث...</div>
+    </div>
+
+    <div class="dr-section">
+      <div class="dr-label">دورة اليوم (24 ساعة)</div>
+      <div class="time-top">
+        <span id="dr-time-label">☀️ الظهر</span>
+        <span class="clock" id="dr-time-clock">12:30</span>
+      </div>
+      <input type="range" min="0" max="24" step="0.05" value="12.5" id="dr-time-slider" class="time-slider" />
+      <div class="time-presets">
+        <button class="t-btn" data-hour="5.4">الفجر</button>
+        <button class="t-btn" data-hour="6.8">الشروق</button>
+        <button class="t-btn" data-hour="12.5">الظهر</button>
+        <button class="t-btn" data-hour="17.6">الغروب</button>
+        <button class="t-btn" data-hour="22.0">الليل</button>
+        <button class="t-btn time-now-trigger">الآن</button>
+      </div>
+    </div>
+
+    <div class="dr-section" id="vote-card">
+      <div class="dr-label">🗳️ تصويت الجزيرة الحيّ (<span id="vote-total">0</span>)</div>
+      <div class="vote-q" id="vote-question">نبني إيه الأول قبل الموجة؟</div>
+      <div id="vote-options"></div>
+      <a class="vote-cta" id="vote-reel-link" href="https://www.instagram.com/nizamy.app/" target="_blank" rel="noopener">شارك بصوتك على آخر ريل</a>
+    </div>
+
+    <div class="dr-section">
+      <div class="dr-label">⚡ جودة العرض</div>
+      <div class="q-row">
+        <button class="q-btn" id="q-high-btn" data-quality="high" type="button">جودة عالية</button>
+        <button class="q-btn" id="q-low-btn" data-quality="low" type="button">وضع خفيف</button>
+      </div>
+    </div>
+
+    <a class="dr-cta-btn" href="https://karim-nizamy.github.io/Nizamy/" target="_blank" rel="noopener">حمّل تطبيق نظامي مجاناً 💚</a>
+  </aside>
+
+  <!-- Desktop-Only Compact Time Dock & CTA -->
+  <div class="desktop-time-dock glass" id="desktop-time-dock">
+    <div class="time-top">
+      <span id="time-label">☀️ الظهر</span>
+      <span class="clock" id="time-clock">12:30</span>
+    </div>
+    <input type="range" min="0" max="24" step="0.05" value="12.5" id="time-slider" class="time-slider" />
+    <div class="time-presets">
+      <button class="t-btn" data-hour="5.4">الفجر</button>
+      <button class="t-btn" data-hour="6.8">الشروق</button>
+      <button class="t-btn" data-hour="12.5">الظهر</button>
+      <button class="t-btn" data-hour="17.6">الغروب</button>
+      <button class="t-btn" data-hour="22.0">الليل</button>
+      <button class="t-btn time-now-trigger" id="time-now-btn">الآن</button>
+    </div>
+  </div>
+  <div class="desktop-cta glass" id="desktop-cta">
+    <span>عايز تعمل حديقة خاصة بيك وتكبّرها بالتزامك؟</span>
+    <a href="https://karim-nizamy.github.io/Nizamy/" target="_blank" rel="noopener">حمّل نظامي مجاناً 💚</a>
+  </div>
+
+  <!-- Landmark Info Card -->
+  <section class="landmark-card glass" id="landmark-card">
+    <div class="mc-head">
+      <div class="mc-title" id="lm-title">🕌 مسجد النور</div>
+      <button class="mc-close" id="lm-close" type="button" aria-label="إغلاق">×</button>
+    </div>
+    <div class="mc-named" id="lm-named-by">🏷️ التسمية / المسؤول: @ahmed_dev</div>
+    <div class="mc-sub" id="lm-sub">قلب الجزيرة — أوّل معلم مبني</div>
+  </section>
+
+  <!-- Selected Plot Card (Compact Bottom Sheet + Expandable Details) -->
+  <section class="plot-card glass" id="plot-card">
+    <div class="pc-head">
+      <div class="pc-title-wrap">
+        <div class="pc-name-row">
+          <div class="pc-name" id="pc-name">أحمد المنصوري</div>
+          <span class="pc-id-pill" id="pc-id">بيت #1</span>
+        </div>
+        <div class="pc-handle" id="pc-handle">@ahmed_dev</div>
+      </div>
+      <button class="pc-close" id="pc-close" type="button" aria-label="إغلاق">×</button>
+    </div>
+    <div class="pc-compact-row">
+      <button class="pc-story" id="pc-story" type="button">صوّر بيتك للستوري 📸</button>
+      <button class="pc-details-toggle" id="pc-details-toggle" type="button">تفاصيل ▾</button>
+      <button class="pc-nav" id="pc-prev" type="button" title="السابق">→</button>
+      <button class="pc-nav" id="pc-next" type="button" title="التالي">←</button>
+    </div>
+    <div class="pc-details-body" id="pc-details-body">
+      <button class="pc-level-btn" id="pc-level-btn" type="button">⛺ بيت البداية</button>
+      <div class="pc-meta">
+        <span class="pc-tag role" id="pc-role">🛠️ مهندس السد</span>
+        <span class="pc-tag" id="pc-rank">👑 مجلس المؤسسين</span>
+      </div>
+      <div class="pc-props-wrap" id="pc-props-wrap">
+        <div class="pc-props-label">ممتلكاته في الجزيرة:</div>
+        <div class="pc-props-list" id="pc-props-list"></div>
+      </div>
+      <button class="pc-share" id="pc-share" type="button">🔗 شارك البيت</button>
+    </div>
+  </section>
+
+  <!-- Help & House Levels Modal -->
+  <div class="help-modal" id="help-modal">
+    <div class="help-panel">
+      <div class="help-panel-head">
+        <h2>جزيرة نظامي — دليل السكان</h2>
+        <button class="dr-close" id="help-close-btn" type="button" aria-label="إغلاق">×</button>
+      </div>
+      <div class="help-tabs">
+        <button class="help-tab active" id="tab-levels" type="button" data-tab="levels">🏠 مستويات البيوت</button>
+        <button class="help-tab" id="tab-controls" type="button" data-tab="controls">🎮 طريقة التحكم</button>
+      </div>
+
+      <div class="tab-pane active" id="pane-levels">
+        <p style="font-size:12px;color:var(--muted);line-height:1.55;">كل ما تعلّق وتشارك في حلقات أكثر على @nizamy.app، بيتك بيترقّى تلقائياً في الجزيرة:</p>
+        <ul class="levels-list" id="levels-list"></ul>
+      </div>
+
+      <div class="tab-pane" id="pane-controls">
+        <div class="help-grid">
+          <div class="help-box">
+            <h3>📱 على الموبايل</h3>
+            <p>
+              • إصبع واحد لتحريك الخريطة<br />
+              • إصبعين للتقريب والتدوير معاً<br />
+              • لمسة على أي بيت أو لافتة للطيران إليه<br />
+              • في وضع المشي: جويستيك يسار للمشي + سحب الشاشة للالتفات في نفس الوقت + أزرار القفز والجري يمين
+            </p>
+          </div>
+          <div class="help-box">
+            <h3>💻 على الكمبيوتر</h3>
+            <p>
+              • كليك يسار لتحريك الخريطة • يمين للتدوير<br />
+              • البكرة للتقريب والإبعاد<br />
+              • في وضع المشي: <b>WASD</b> للمشي • ضغطتين <b>W</b> أو <b>Shift</b> للجري • <b>Space</b> للقفز • <b>ESC</b> للخروج
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <button class="help-start" id="help-start-btn" type="button">فهمت، يلا نبدأ!</button>
+    </div>
+  </div>
+
+  <!-- Isolated 3D Story Preview Modal -->
+  <div class="story-modal" id="story-modal">
+    <div class="story-box">
+      <button class="story-close" id="story-close" type="button" aria-label="إغلاق">×</button>
+      <div class="story-frame">
+        <img id="story-img" alt="صورة بيتك للستوري" />
+        <div class="story-loading" id="story-loading">جاري تصوير بيتك على القاعدة الـ 3D...</div>
+      </div>
+      <div class="story-ig-hint" id="story-ig-hint">اضغط مطوّلاً على الصورة لحفظها داخل إنستجرام</div>
+      <div class="story-actions">
+        <a class="story-btn-primary" id="story-download" download="nizamy_story.jpg" href="#">حمّل الصورة</a>
+        <button class="story-btn-secondary" id="story-share" type="button">شارك</button>
+      </div>
+      <div class="story-mention">في الستوري أضف منشن <b>@nizamy.app</b></div>
+    </div>
+  </div>
+
+  <!-- Walk Mode HUD -->
+  <div id="walk-hud">
+    <div class="walk-banner-desktop glass">
+      <span>اضغط على الشاشة للالتفات • WASD للمشي • ضغطتين W أو Shift للجري • Space للقفز • ESC لتحرير الماوس</span>
+      <button class="quality-top-btn" id="exit-walk-btn" type="button">ارجع للجزيرة من فوق</button>
+    </div>
+    <button class="walk-exit-pill" id="walk-exit-pill" type="button">✖ ارجع للجزيرة من فوق</button>
+    <div class="walk-mobile-btns">
+      <button class="walk-act-btn" id="walk-jump-btn" type="button">قفز ↑</button>
+      <button class="walk-act-btn sprint" id="walk-sprint-btn" type="button">🏃 جري</button>
+    </div>
+    <div class="joystick" id="touch-joystick">
+      <div class="joystick-knob" id="joystick-knob"></div>
+    </div>
+  </div>
+
+  <script type="module" src="./island_app.js"></script>
+</body>
+</html>
