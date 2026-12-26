@@ -74,6 +74,7 @@ const loaderEl = document.getElementById('loader');
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _v3 = new THREE.Vector3();
+const _vSailCam = new THREE.Vector3();
 const _vFwd = new THREE.Vector3();
 const _vRight = new THREE.Vector3();
 const _vUp = new THREE.Vector3(0, 1, 0);
@@ -1700,6 +1701,18 @@ function enterSailingMode(boatRec) {
   sailBoostMobile = false;
   sailCamYawOffset = 0;
   sailCamPitch = 0.26;
+  // Snap Chase Camera directly behind the stern on frame 1 (zero swooping from top-down!)
+  {
+    const p0 = boatRec.group.position;
+    const fx0 = Math.sin(boatRec.yaw), fz0 = Math.cos(boatRec.yaw);
+    const cd0 = boatRec.boatType === 'royal_yacht' ? 17.0 : 14.8;
+    camera.position.set(
+      p0.x - fx0 * cd0 * Math.cos(sailCamPitch),
+      Math.max(p0.y + cd0 * Math.sin(sailCamPitch) + 2.4, 4.2),
+      p0.z - fz0 * cd0 * Math.cos(sailCamPitch)
+    );
+    camera.lookAt(p0.x + fx0 * 3.8, p0.y + 2.2, p0.z + fz0 * 3.8);
+  }
   tsunamiEncounterIntensity = 0;
   tsunamiDrenchLevel = 0;
   camAnim = null;
@@ -5684,20 +5697,26 @@ function animate() {
       tsunamiSpraySystem.visible = false;
     }
 
-    // Cinematic Chase Camera (frames ENTIRE boat + sea ahead) + Dramatic Tsunami Shake
+    // Auto-recenter Chase Camera behind the stern while sailing (when user isn't dragging)
+    if (sailDragPointerId === null && Math.abs(boatSpeed) > 1.5) {
+      sailCamYawOffset = THREE.MathUtils.lerp(sailCamYawOffset, 0, Math.min(1, dt * 1.8));
+    }
+    sailCamPitch = THREE.MathUtils.clamp(sailCamPitch, 0.14, 0.52);
+
+    // Cinematic Chase Camera using dedicated _vSailCam (NEVER alias _v1 across sampleGround!)
     const chaseYaw = activeBoat.yaw + sailCamYawOffset;
     const chaseDist = activeBoat.boatType === 'royal_yacht' ? 17.0 : 14.8;
     const shakeAmt = Math.max(tsunamiEncounterIntensity * 0.28, tsunamiDrenchLevel * 0.42);
     const sx = shakeAmt > 0.01 ? (Math.sin(elapsed * 48) * shakeAmt) : 0;
     const sy = shakeAmt > 0.01 ? (Math.cos(elapsed * 39) * shakeAmt * 0.7) : 0;
-    const desiredCam = _v1.set(
+    _vSailCam.set(
       pos.x - Math.sin(chaseYaw) * chaseDist * Math.cos(sailCamPitch) + sx,
       pos.y + chaseDist * Math.sin(sailCamPitch) + 2.4 + sy,
       pos.z - Math.cos(chaseYaw) * chaseDist * Math.cos(sailCamPitch)
     );
-    const camGround = sampleGround(desiredCam.x, desiredCam.z, desiredCam.y);
-    desiredCam.y = Math.max(desiredCam.y, surfY + 3.2, camGround.surface !== 'water' ? camGround.y + 1.8 : 0);
-    camera.position.lerp(desiredCam, Math.min(1, dt * 7.5));
+    const camGround = sampleGround(_vSailCam.x, _vSailCam.z, _vSailCam.y);
+    _vSailCam.y = Math.max(_vSailCam.y, surfY + 3.0, camGround.surface !== 'water' ? camGround.y + 1.8 : 0);
+    camera.position.lerp(_vSailCam, Math.min(1, dt * 7.5));
     const lookTgt = _v2.set(pos.x + fx * 3.8, pos.y + 2.2, pos.z + fz * 3.8);
     camera.lookAt(lookTgt);
   } else {
