@@ -153,7 +153,7 @@ renderer.shadowMap.needsUpdate = true;
 let fpsEMA = 60, fpsFrames = 0, lastPerfTime = performance.now();
 let lastStoryWebGLReleased = false, storyImgReady = false;
 let lastStoryHasUpgrade = false, lastStoryPreset = '';
-let grassBladesIM = null, grassTuftCandidates = [], grassActiveCount = 0;
+let grassBladesIM = null, grassTuftCandidates = [], grassActiveCount = 0, grassBuildMs = 0;
 let mobileSprintToggle = false;
 let storedArchGroups = null;
 
@@ -2152,16 +2152,17 @@ function extractLanternHalosFromMesh(mesh) {
 }
 
 async function loadWorld() {
-  setProgress(15, 'جاري تحميل بيانات القطع...');
-  const plotsResp = await fetch('./assets/plots_data.json');
-  const plotsJson = await plotsResp.json();
+  setProgress(20, 'جاري تحميل الجزيرة والبيوت بالتوازي...');
+  const [plotsJson, terrainGltf, archGltf] = await Promise.all([
+    fetch('./assets/plots_data.json').then((r) => r.json()),
+    gltfLoader.loadAsync('./assets/island_terrain_and_mosque.glb?v=422'),
+    gltfLoader.loadAsync('./assets/archetypes.glb'),
+  ]);
   plotsData = (plotsJson.plots || []).map((p) => ({
     ...p, rank: getRankForPlot(p.id), role: getDefaultRole(p.id),
   }));
   basePlotsById = new Map(plotsData.map((p) => [p.id, p]));
-
-  setProgress(38, 'جاري تحميل تضاريس الجزيرة والمسجد (Draco)...');
-  const terrainGltf = await gltfLoader.loadAsync('./assets/island_terrain_and_mosque.glb?v=422');
+  setProgress(62, 'جاري تجهيز التضاريس والطبيعة...');
   terrainGltf.scene.traverse((obj) => {
     if (obj.name && obj.name.includes('Nizamy_Central_Mosque') && !mosqueRoot) mosqueRoot = obj;
     if (!obj.isMesh) return;
@@ -2326,13 +2327,13 @@ float mzNoise(vec2 p) {
   buildMountainWaterfallLights(terrainGltf.scene);
   buildContinuousRiver(terrainGltf.scene);
   buildMountainSpiralTrail(terrainGltf.scene);
-  buildLivingGrassMeadow();
+  buildLivingGrassMeadow(terrainGltf.scene);
   buildVoteStructures();
   applyWorldState(worldState, false);
   initNameplatePool();
 
-  setProgress(68, 'جاري تحميل النماذج الفردية وبناء InstancedMesh...');
-  const archGltf = await gltfLoader.loadAsync('./assets/archetypes.glb');
+  setProgress(74, 'جاري بناء الـ 1,000 بيت والحدائق...');
+  await new Promise((r) => requestAnimationFrame(r));
   const archGroups = { villa: [], cottage: [], cottage_sand: [], tree: [], fountain: [] };
   archGltf.scene.updateMatrixWorld(true);
   archGltf.scene.traverse((obj) => {
@@ -2547,6 +2548,7 @@ float mzNoise(vec2 p) {
     totalTriangles: Math.round(totalTriangles),
     instancedDraws: instancedCount,
     loadTimeMs: loadMs,
+    grassBuildMs,
     lanternHaloCount: lanternHaloGroup.children.length,
     lunarAgeDays: Number(lunarInfo.age.toFixed(2)),
     lunarPhase: lunarInfo.phaseName,
@@ -3917,11 +3919,142 @@ function isNearRiverOrPool(x, z, margin = 2.5) {
   return false;
 }
 
-function buildLivingGrassMeadow() {
+function buildLivingGrassMeadow(terrainScene) {
   if (grassBladesIM) return;
+  const t0 = performance.now();
   grassTuftCandidates = [];
   const palette = ['#3FA645', '#4EB84A', '#62C852', '#35943E', '#76D358'];
   const tipGold = '#96D95E';
+
+  // Build 256×256 road/plaza/mountain exclusion mask (0 raycasts!)
+  const GRID = 256;
+  const HALF = 120;
+  const SPAN = HALF * 2;
+  const CELL = SPAN / GRID;
+  const TOL2 = 0.48 * 0.48;
+  const roadMask = new Uint8Array(GRID * GRID);
+
+  const distSeg2 = (px, pz, ax, az, bx, bz) => {
+    const abx = bx - ax, abz = bz - az;
+    const len2 = abx * abx + abz * abz;
+    if (len2 < 1e-8) { const dx = px - ax, dz = pz - az; return dx * dx + dz * dz; }
+    const t = Math.max(0, Math.min(1, ((px - ax) * abx + (pz - az) * abz) / len2));
+    const dx = px - (ax + abx * t), dz = pz - (az + abz * t);
+    return dx * dx + dz * dz;
+  };
+  const rasterizeTriToMask = (ax, az, bx, bz, cx, cz) => {
+    const minX = Math.min(ax, bx, cx) - 0.5;
+    const maxX = Math.max(ax, bx, cx) + 0.5;
+    const minZ = Math.min(az, bz, cz) - 0.5;
+    const maxZ = Math.max(az, bz, cz) + 0.5;
+    const ix0 = Math.max(0, Math.floor((minX + HALF) / CELL));
+    const ix1 = Math.min(GRID - 1, Math.floor((maxX + HALF) / CELL));
+    const iz0 = Math.max(0, Math.floor((minZ + HALF) / CELL));
+    const iz1 = Math.min(GRID - 1, Math.floor((maxZ + HALF) / CELL));
+    for (let iz = iz0; iz <= iz1; iz++) {
+      const pz = -HALF + (iz + 0.5) * CELL;
+      const row = iz * GRID;
+      for (let ix = ix0; ix <= ix1; ix++) {
+        if (roadMask[row + ix]) continue;
+        const px = -HALF + (ix + 0.5) * CELL;
+        const d1 = (px - bx) * (az - bz) - (ax - bx) * (pz - bz);
+        const d2 = (px - cx) * (bz - cz) - (bx - cx) * (pz - cz);
+        const d3 = (px - ax) * (cz - az) - (cx - ax) * (pz - az);
+        const hasNeg = (d1 < 0) || (d2 < 0) || (d3 < 0);
+        const hasPos = (d1 > 0) || (d2 > 0) || (d3 > 0);
+        if (!(hasNeg && hasPos)
+          || distSeg2(px, pz, ax, az, bx, bz) <= TOL2
+          || distSeg2(px, pz, bx, bz, cx, cz) <= TOL2
+          || distSeg2(px, pz, cx, cz, ax, az) <= TOL2) {
+          roadMask[row + ix] = 1;
+        }
+      }
+    }
+  };
+
+  const _va = new THREE.Vector3(), _vb = new THREE.Vector3(), _vc = new THREE.Vector3();
+  const _e1 = new THREE.Vector3(), _e2 = new THREE.Vector3(), _cn = new THREE.Vector3();
+  const greenTris = [];
+  let totalArea = 0;
+
+  if (terrainScene) {
+    terrainScene.updateMatrixWorld(true);
+    terrainScene.traverse((obj) => {
+      if (!obj.isMesh || !obj.visible) return;
+      const fullName = `${obj.parent?.name || ''} ${obj.name || ''}`;
+      const pos = obj.geometry?.attributes?.position;
+      if (!pos) return;
+      const idx = obj.geometry.index;
+      const triCount = idx ? Math.floor(idx.count / 3) : Math.floor(pos.count / 3);
+      const isBlocker = /Central_Plaza|Roads_And_Rings|Wooden_Pier|Mountain_Realistic|Bridge/.test(fullName);
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      const isMeadow = mats.some((m) => m && m.name === 'Mat_Island_Terrain_Web') || /Island_Land/.test(fullName);
+      const colAttr = obj.geometry.attributes.color;
+
+      if (isBlocker) {
+        for (let t = 0; t < triCount; t++) {
+          const i0 = idx ? idx.getX(t * 3) : t * 3;
+          const i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1;
+          const i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
+          _va.fromBufferAttribute(pos, i0).applyMatrix4(obj.matrixWorld);
+          _vb.fromBufferAttribute(pos, i1).applyMatrix4(obj.matrixWorld);
+          _vc.fromBufferAttribute(pos, i2).applyMatrix4(obj.matrixWorld);
+          rasterizeTriToMask(_va.x, _va.z, _vb.x, _vb.z, _vc.x, _vc.z);
+        }
+      }
+      if (isMeadow && colAttr) {
+        for (let t = 0; t < triCount; t++) {
+          const i0 = idx ? idx.getX(t * 3) : t * 3;
+          const i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1;
+          const i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
+          const cr = (colAttr.getX(i0) + colAttr.getX(i1) + colAttr.getX(i2)) / 3;
+          const cg = (colAttr.getY(i0) + colAttr.getY(i1) + colAttr.getY(i2)) / 3;
+          const cb = (colAttr.getZ(i0) + colAttr.getZ(i1) + colAttr.getZ(i2)) / 3;
+          if (cg - Math.max(cr, cb) <= 0.05) continue;
+
+          _va.fromBufferAttribute(pos, i0).applyMatrix4(obj.matrixWorld);
+          _vb.fromBufferAttribute(pos, i1).applyMatrix4(obj.matrixWorld);
+          _vc.fromBufferAttribute(pos, i2).applyMatrix4(obj.matrixWorld);
+          const mx = (_va.x + _vb.x + _vc.x) / 3;
+          const my = (_va.y + _vb.y + _vc.y) / 3;
+          const mz = (_va.z + _vb.z + _vc.z) / 3;
+          if (my <= 1.35 || my >= 7.6) continue;
+          const r = Math.hypot(mx, mz);
+          if (r < 21.5 || r > 108.0) continue;
+
+          _e1.subVectors(_vb, _va);
+          _e2.subVectors(_vc, _va);
+          _cn.crossVectors(_e1, _e2);
+          const len = _cn.length();
+          if (len < 1e-5) continue;
+          if (Math.abs(_cn.y / len) <= 0.88) continue;
+
+          totalArea += len * 0.5;
+          greenTris.push({
+            ax: _va.x, ay: _va.y, az: _va.z,
+            bx: _vb.x, by: _vb.y, bz: _vb.z,
+            cx: _vc.x, cy: _vc.y, cz: _vc.z,
+            cumArea: totalArea,
+          });
+        }
+      }
+    });
+  }
+
+  // Dilate road/plaza/mountain mask by radius 2 cells (~1.9m margin)
+  const dilatedRoadMask = new Uint8Array(GRID * GRID);
+  for (let iz = 0; iz < GRID; iz++) {
+    const row = iz * GRID;
+    for (let ix = 0; ix < GRID; ix++) {
+      if (!roadMask[row + ix]) continue;
+      const z0 = Math.max(0, iz - 2), z1 = Math.min(GRID - 1, iz + 2);
+      const x0 = Math.max(0, ix - 2), x1 = Math.min(GRID - 1, ix + 2);
+      for (let zz = z0; zz <= z1; zz++) {
+        const dr = zz * GRID;
+        for (let xx = x0; xx <= x1; xx++) dilatedRoadMask[dr + xx] = 1;
+      }
+    }
+  }
 
   // Deterministic PRNG (Mulberry32) so meadow clusters look natural & identical every load
   let seed = 0x4E495A41;
@@ -3932,45 +4065,57 @@ function buildLivingGrassMeadow() {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 
-  const MAX_TESTS = 7200;
+  // Area-weighted barycentric sampling directly on green meadow triangles (O(log N), 0 raycasts!)
+  const MAX_TESTS = 9000;
   const TARGET_TUFTS = 3800;
-  for (let i = 0; i < MAX_TESTS && grassTuftCandidates.length < TARGET_TUFTS; i++) {
-    const ang = rand() * Math.PI * 2;
-    const r = Math.sqrt(rand() * (108 * 108 - 21.5 * 21.5) + 21.5 * 21.5);
-    const x = Math.cos(ang) * r;
-    const z = Math.sin(ang) * r;
+  if (greenTris.length && totalArea > 0) {
+    for (let i = 0; i < MAX_TESTS && grassTuftCandidates.length < TARGET_TUFTS; i++) {
+      const target = rand() * totalArea;
+      let lo = 0, hi = greenTris.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (greenTris[mid].cumArea < target) lo = mid + 1;
+        else hi = mid;
+      }
+      const tri = greenTris[lo];
+      let u = rand(), v = rand();
+      if (u + v > 1) { u = 1 - u; v = 1 - v; }
+      const w = 1 - u - v;
+      const x = tri.ax * w + tri.bx * u + tri.cx * v;
+      const y = tri.ay * w + tri.by * u + tri.cy * v;
+      const z = tri.az * w + tri.bz * u + tri.cz * v;
 
-    // Gentle organic clustering so meadow shows lush beds & mown open pockets
-    const patch = Math.sin(x * 0.085) * Math.cos(z * 0.085) + 0.45 * Math.sin(x * 0.21 + z * 0.17);
-    if (patch < -0.58 && rand() < 0.72) continue;
+      if (y <= 1.35 || y >= 7.6) continue;
+      const r = Math.hypot(x, z);
+      if (r < 21.5 || r > 108.0) continue;
 
-    if (isNearRiverOrPool(x, z, 2.5)) continue;
-    let nearBoulder = false;
-    for (let bi = 0; bi < boulderColliders.length; bi++) {
-      const b = boulderColliders[bi];
-      if (Math.hypot(x - b.x, z - b.z) < b.r + 1.3) { nearBoulder = true; break; }
+      const ix = Math.floor((x + HALF) / CELL);
+      const iz = Math.floor((z + HALF) / CELL);
+      if (ix < 0 || ix >= GRID || iz < 0 || iz >= GRID) continue;
+      if (dilatedRoadMask[iz * GRID + ix]) continue;
+
+      // Gentle organic clustering so meadow shows lush beds & mown open pockets
+      const patch = Math.sin(x * 0.085) * Math.cos(z * 0.085) + 0.45 * Math.sin(x * 0.21 + z * 0.17);
+      if (patch < -0.58 && rand() < 0.72) continue;
+
+      if (isNearRiverOrPool(x, z, 2.5)) continue;
+      let nearBoulder = false;
+      for (let bi = 0; bi < boulderColliders.length; bi++) {
+        const b = boulderColliders[bi];
+        if (Math.hypot(x - b.x, z - b.z) < b.r + 1.3) { nearBoulder = true; break; }
+      }
+      if (nearBoulder) continue;
+
+      const isGold = rand() < 0.07;
+      const colorHex = isGold ? tipGold : palette[Math.floor(rand() * palette.length)];
+      grassTuftCandidates.push({
+        x, y: y - 0.03, z,
+        rotY: rand() * Math.PI * 2,
+        sx: 0.95 + rand() * 0.60,
+        sy: 0.85 + rand() * 0.55,
+        colorHex,
+      });
     }
-    if (nearBoulder) continue;
-
-    const g = sampleGround(x, z, 8.0);
-    if (g.surface !== 'grass' || g.y <= 1.35 || g.y >= 7.6 || g.normalY <= 0.88) continue;
-
-    // 4 cardinal margin checks so zero tufts ever poke into stone ring roads, walkways, or plaza borders
-    const gE = sampleGround(x + 1.25, z, 8.0);
-    const gW = sampleGround(x - 1.25, z, 8.0);
-    const gN = sampleGround(x, z - 1.25, 8.0);
-    const gS = sampleGround(x, z + 1.25, 8.0);
-    if (gE.surface !== 'grass' || gW.surface !== 'grass' || gN.surface !== 'grass' || gS.surface !== 'grass') continue;
-
-    const isGold = rand() < 0.07;
-    const colorHex = isGold ? tipGold : palette[Math.floor(rand() * palette.length)];
-    grassTuftCandidates.push({
-      x, y: g.y - 0.03, z,
-      rotY: rand() * Math.PI * 2,
-      sx: 0.95 + rand() * 0.60,
-      sy: 0.85 + rand() * 0.55,
-      colorHex,
-    });
   }
 
   const tuftGeo = buildGrassTuftGeometry();
@@ -4010,6 +4155,7 @@ transformed.y -= abs(gust) * 0.032 * bendSq;`);
   grassBladesIM.frustumCulled = false;
   scene.add(grassBladesIM);
   refreshLivingGrassMeadow();
+  grassBuildMs = Math.round(performance.now() - t0);
 }
 
 function refreshLivingGrassMeadow() {
@@ -6775,6 +6921,7 @@ window.__getUpgradeState = () => {
     interiorTexActive: Boolean(archMats?.glass?.map),
     grassTuftCount: grassBladesIM ? grassBladesIM.count : 0,
     grassActiveCount,
+    grassBuildMs,
     grassVisible: grassBladesIM ? grassBladesIM.visible : false,
     lastStoryHasUpgrade,
     lastStoryPreset,
