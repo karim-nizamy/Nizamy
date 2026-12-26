@@ -952,7 +952,49 @@ let sprayCursor = 0;
 let archMats = null;
 let oldFlatBridgeMesh = null;
 let archedBridgeBuilt = false;
+let bridgeEnds = null;
+let pendingBoatRebuild = false;
 let stairStepRiseMin = 0, stairStepRiseMax = 0;
+let villaMetrics = {
+  roofCenterX: -0.37,
+  roofCenterZ: -0.51,
+  roofSizeX: 3.70,
+  roofSizeZ: 2.90,
+  roofTopY: 4.13,
+  frontWallZ: 0.90,
+  frontWallCenterX: -0.25,
+  frontWallWidth: 3.40,
+};
+function computeVillaMetrics(villaMeshes) {
+  if (!villaMeshes || !villaMeshes.length) return;
+  const roofBox = new THREE.Box3();
+  const frontBox = new THREE.Box3();
+  const v = new THREE.Vector3();
+  for (const m of villaMeshes) {
+    m.updateMatrixWorld(true);
+    const pos = m.geometry?.attributes?.position;
+    if (!pos) continue;
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+      if (v.y >= 3.20 && v.y <= 4.35) roofBox.expandByPoint(v);
+      if (v.y >= 1.30 && v.y <= 2.35 && v.z > 0.10) frontBox.expandByPoint(v);
+    }
+  }
+  if (!roofBox.isEmpty()) {
+    const c = roofBox.getCenter(new THREE.Vector3());
+    const s = roofBox.getSize(new THREE.Vector3());
+    villaMetrics.roofCenterX = c.x;
+    villaMetrics.roofCenterZ = c.z;
+    villaMetrics.roofSizeX = s.x;
+    villaMetrics.roofSizeZ = s.z;
+    villaMetrics.roofTopY = roofBox.max.y;
+  }
+  if (!frontBox.isEmpty()) {
+    villaMetrics.frontWallZ = frontBox.max.z;
+    villaMetrics.frontWallCenterX = (frontBox.min.x + frontBox.max.x) * 0.5;
+    villaMetrics.frontWallWidth = frontBox.max.x - frontBox.min.x;
+  }
+}
 function ensureArchMaterials() {
   if (archMats) return archMats;
   const lanternGlass = new THREE.MeshStandardMaterial({ color: '#FFE8B6', roughness: 0.14, emissive: '#FFBD66', emissiveIntensity: 0.45 });
@@ -1018,9 +1060,9 @@ function addPlanterTree(grp, x, z, mats) {
 }
 
 function addVillaThirdStory(grp, mats, railMat, height = 2.22, hasColumns = true) {
-  // Clean architectural setback (~82% of 2nd-floor roof slab centered at (-0.37, -0.51))
-  const cx = -0.37, cz = -0.51, y0 = 4.13;
-  const w = 3.04, d = 2.34;
+  // Clean architectural setback centered strictly on measured Villa roofBox!
+  const cx = villaMetrics.roofCenterX, cz = villaMetrics.roofCenterZ, y0 = villaMetrics.roofTopY - 0.08;
+  const w = Math.min(3.04, villaMetrics.roofSizeX * 0.84), d = Math.min(2.34, villaMetrics.roofSizeZ * 0.84);
   // Off-white stucco core + recessed dark reflective glass facade
   const core = new THREE.Mesh(new THREE.BoxGeometry(w, height, d), mats.whiteStucco);
   core.position.set(cx, y0 + height * 0.5, cz);
@@ -1094,11 +1136,15 @@ function addVillaThirdStory(grp, mats, railMat, height = 2.22, hasColumns = true
 
 function buildArchitecturalUpgrade(preset, grp) {
   const mats = ensureArchMaterials();
-  const cx = -0.37, cz = -0.51;
+  const cx = villaMetrics.roofCenterX, cz = villaMetrics.roofCenterZ;
+  const roofTopY = villaMetrics.roofTopY;
+  const awnW = Math.min(2.10, villaMetrics.frontWallWidth * 0.65);
+  const awnD = 0.68;
+  const awnZ = villaMetrics.frontWallZ + 0.22; // back edge embeds 0.12m INSIDE front wall — zero floating!
 
   if (preset === 'founder_l1' || preset === 'resident_l4') {
-    const awning = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.12, 0.85), mats.darkBronze);
-    awning.position.set(cx + 0.15, 2.22, 1.24);
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(awnW, 0.12, awnD), mats.darkBronze);
+    awning.position.set(villaMetrics.frontWallCenterX, 2.15, awnZ);
     grp.add(awning);
     addGroundLantern(grp, -1.68, 1.82, 0.72, mats);
     addGroundLantern(grp, 1.35, 1.82, 0.72, mats);
@@ -1106,35 +1152,38 @@ function buildArchitecturalUpgrade(preset, grp) {
   }
 
   if (preset === 'founder_l2') {
-    const awning = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.12, 0.85), mats.darkBronze);
-    awning.position.set(cx + 0.15, 2.22, 1.24);
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(awnW, 0.12, awnD), mats.darkBronze);
+    awning.position.set(villaMetrics.frontWallCenterX, 2.15, awnZ);
     grp.add(awning);
     addGroundLantern(grp, -1.68, 1.82, 0.72, mats);
     addGroundLantern(grp, 1.35, 1.82, 0.72, mats);
     addPlanterTree(grp, -1.96, 1.48, mats);
     addPlanterTree(grp, 1.62, 1.48, mats);
 
-    // Compact Rooftop Wooden Pergola (~78% of roof slab, centered at (-0.37,-0.51), ZERO overhang!)
-    const yBase = 4.13, pH = 1.22, halfX = 1.04, halfZ = 0.82;
+    // Rooftop Wooden Pergola strictly centered on roofBox (<= 72% width/depth, legs embedded 15-18cm INTO roof!)
+    const colBottomY = roofTopY - 0.18;
+    const pH = 1.38;
+    const halfX = Math.min(villaMetrics.roofSizeX * 0.32, 0.98);
+    const halfZ = Math.min(villaMetrics.roofSizeZ * 0.32, 0.76);
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
         const col = new THREE.Mesh(new THREE.BoxGeometry(0.13, pH, 0.13), mats.darkWood);
-        col.position.set(cx + sx * halfX, yBase + pH * 0.5, cz + sz * halfZ);
+        col.position.set(cx + sx * halfX, colBottomY + pH * 0.5, cz + sz * halfZ);
         grp.add(col);
       }
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.14, halfZ * 2 + 0.24), mats.darkWood);
-      beam.position.set(cx + sx * halfX, yBase + pH + 0.05, cz);
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.14, halfZ * 2 + 0.16), mats.darkWood);
+      beam.position.set(cx + sx * halfX, colBottomY + pH + 0.05, cz);
       grp.add(beam);
     }
     for (let i = -3; i <= 3; i++) {
-      const slat = new THREE.Mesh(new THREE.BoxGeometry(halfX * 2 + 0.28, 0.08, 0.11), mats.cedarWood);
-      slat.position.set(cx, yBase + pH + 0.15, cz + i * 0.24);
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(halfX * 2 + 0.18, 0.08, 0.11), mats.cedarWood);
+      slat.position.set(cx, colBottomY + pH + 0.15, cz + i * ((halfZ * 2) / 6.5));
       grp.add(slat);
     }
-    for (const sx of [-0.62, 0, 0.62]) {
-      for (const sz of [-0.38, 0.38]) {
+    for (const sx of [-0.55, 0, 0.55]) {
+      for (const sz of [-0.34, 0.34]) {
         const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.12, 0.10), mats.lanternGlass);
-        bulb.position.set(cx + sx, yBase + pH - 0.06, cz + sz);
+        bulb.position.set(cx + sx, colBottomY + pH - 0.06, cz + sz);
         grp.add(bulb);
       }
     }
@@ -1155,8 +1204,10 @@ function buildArchitecturalUpgrade(preset, grp) {
     addPlanterTree(grp, 1.66, 1.50, mats);
     addVillaThirdStory(grp, mats, mats.goldTrim, 2.22, true);
 
-    // 4th-Story Penthouse Sky-Tower with clean setback (71% of 3rd story, y = 6.35..8.52)
-    const y4 = 6.35, h4 = 2.16, tw = 2.16, td = 1.74;
+    // 4th-Story Penthouse Sky-Tower with clean setback directly atop 3rd story
+    const y3Base = roofTopY - 0.08;
+    const w3 = Math.min(3.04, villaMetrics.roofSizeX * 0.84), d3 = Math.min(2.34, villaMetrics.roofSizeZ * 0.84);
+    const y4 = y3Base + 2.22, h4 = 2.16, tw = Math.min(2.16, w3 * 0.72), td = Math.min(1.74, d3 * 0.74);
     const towerCore = new THREE.Mesh(new THREE.BoxGeometry(tw, h4, td), mats.glass);
     towerCore.position.set(cx, y4 + h4 * 0.5, cz);
     grp.add(towerCore);
@@ -1180,11 +1231,11 @@ function buildArchitecturalUpgrade(preset, grp) {
     crownTrim.position.set(cx, y4 + h4 + 0.22, cz);
     grp.add(midBand, roofCap, crownTrim);
 
-    // FLUSH vertical LED corner strips attached directly to 3rd-story & 4th-story corners (ZERO floating!)
+    // FLUSH vertical LED corner strips attached directly to 3rd-story & 4th-story corners
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
         const led3 = new THREE.Mesh(new THREE.BoxGeometry(0.075, 2.20, 0.075), mats.ledStrip);
-        led3.position.set(cx + sx * 1.52, 4.13 + 1.10, cz + sz * 1.17);
+        led3.position.set(cx + sx * (w3 * 0.5), y3Base + 1.10, cz + sz * (d3 * 0.5));
         const led4 = new THREE.Mesh(new THREE.BoxGeometry(0.075, h4, 0.075), mats.ledStrip);
         led4.position.set(cx + sx * (tw * 0.5 + 0.04), y4 + h4 * 0.5, cz + sz * (td * 0.5 + 0.04));
         grp.add(led3, led4);
@@ -1506,6 +1557,12 @@ function buildBoatMesh(boatType) {
 }
 
 function rebuildMooredBoats() {
+  // NEVER destroy or recreate activeBoat during Sailing Mode (protects against 60s live refresh!)
+  if (sailingMode && activeBoat) {
+    pendingBoatRebuild = true;
+    return;
+  }
+  boatsGroup.visible = true;
   boatsGroup.frustumCulled = false;
   while (boatsGroup.children.length) boatsGroup.remove(boatsGroup.children[0]);
   mooredBoats = [];
@@ -1632,6 +1689,11 @@ function enterSailingMode(boatRec) {
   if (walkMode) exitWalkMode();
   sailingMode = true;
   activeBoat = boatRec;
+  boatsGroup.visible = true;
+  boatsGroup.frustumCulled = false;
+  boatRec.group.traverse((c) => { c.frustumCulled = false; c.visible = true; });
+  boatRec.group.visible = true;
+  boatRec.group.updateMatrixWorld(true);
   boatSpeed = 0;
   boatTurnVel = 0;
   boatPushVelX = 0; boatPushVelZ = 0;
@@ -1679,6 +1741,10 @@ function exitSailingMode() {
     controls.update();
   }
   activeBoat = null;
+  if (pendingBoatRebuild) {
+    pendingBoatRebuild = false;
+    rebuildMooredBoats();
+  }
 }
 
 function playTsunamiCrash() {
@@ -1906,6 +1972,7 @@ async function loadWorld() {
     if (foundKey) archGroups[foundKey].push(obj);
   });
   storedArchGroups = archGroups;
+  computeVillaMetrics(archGroups.villa);
 
   // Ensure Founders (#1..#125) NEVER use cottage meshes before partitioning byKind
   plotsData.forEach((pl) => {
@@ -2878,8 +2945,8 @@ function buildContinuousRiver(terrainScene) {
     const nx = -tan.z, nz = tan.x;
     const nLen = Math.hypot(nx, nz) || 1;
     const px = nx / nLen, pz = nz / nLen;
-    // Smoothly widen river mouth to ~9.4m half-width so boats can sail inside cleanly!
-    const hw = 2.6 + Math.pow(t, 1.9) * 6.8;
+    // Smoothly widen river mouth to ~11m half-width (22m wide!) so boats turn & exit effortlessly!
+    const hw = 2.8 + Math.pow(t, 1.75) * 8.2;
     const wy = smoothY[i];
     riverSpinePts.push({ x: p.x, y: wy, z: p.z, hw, tx: tan.x, tz: tan.z });
 
@@ -2946,23 +3013,81 @@ function buildArchedRiverBridge() {
   const cedar = mats.cedarWood;
   const darkW = mats.darkWood;
 
-  // Span endpoints along r≈71.3m diagonal stone ring road (extended +1.2m into road banks for 0 gap!)
-  const pA = new THREE.Vector3(55.4, 4.18, -43.5);
-  const pB = new THREE.Vector3(67.2, 4.18, -27.2);
+  // Compute exact world-space principal axis & endpoints from oldFlatBridgeMesh for 0 gap & exact road alignment!
+  let pA = new THREE.Vector3(55.4, 3.85, -43.5);
+  let pB = new THREE.Vector3(67.2, 3.85, -27.2);
+  if (oldFlatBridgeMesh?.geometry?.attributes?.position) {
+    oldFlatBridgeMesh.updateMatrixWorld(true);
+    const posAttr = oldFlatBridgeMesh.geometry.attributes.position;
+    const v = new THREE.Vector3();
+    let mx = 0, mz = 0;
+    const ptsXZ = [];
+    for (let i = 0; i < posAttr.count; i++) {
+      v.fromBufferAttribute(posAttr, i).applyMatrix4(oldFlatBridgeMesh.matrixWorld);
+      ptsXZ.push([v.x, v.z]);
+      mx += v.x; mz += v.z;
+    }
+    if (ptsXZ.length >= 4) {
+      mx /= ptsXZ.length; mz /= ptsXZ.length;
+      let sxx = 0, sxz = 0, szz = 0;
+      for (const [x, z] of ptsXZ) {
+        const dx = x - mx, dz = z - mz;
+        sxx += dx * dx; sxz += dx * dz; szz += dz * dz;
+      }
+      const theta = 0.5 * Math.atan2(2 * sxz, sxx - szz);
+      const ux = Math.cos(theta), uz = Math.sin(theta);
+      let sMin = Infinity, sMax = -Infinity;
+      for (const [x, z] of ptsXZ) {
+        const pr = (x - mx) * ux + (z - mz) * uz;
+        if (pr < sMin) sMin = pr;
+        if (pr > sMax) sMax = pr;
+      }
+      // Extend both ends +1.4m onto the stone road banks!
+      pA.set(mx + ux * (sMin - 1.4), 3.85, mz + uz * (sMin - 1.4));
+      pB.set(mx + ux * (sMax + 1.4), 3.85, mz + uz * (sMax + 1.4));
+    }
+  }
+  const roadMeshes = walkableMeshes.filter((m) => /Roads_And_Rings/.test(`${m.parent?.name || ''} ${m.name || ''}`));
+  const sampleRoadY = (px, pz, fb = 3.85) => {
+    if (!roadMeshes.length) return fb;
+    _v1.set(px, 20, pz);
+    raycaster.set(_v1, _vDown);
+    const hit = raycaster.intersectObjects(roadMeshes, false);
+    return hit.length ? hit[0].point.y : fb;
+  };
+  const roadYA = sampleRoadY(pA.x, pA.z, 3.85);
+  const roadYB = sampleRoadY(pB.x, pB.z, 3.85);
+  pA.y = roadYA - 0.05;
+  pB.y = roadYB - 0.05;
+
   const dir = pB.clone().sub(pA);
-  const spanLen = dir.length();
+  const spanLen = Math.hypot(dir.x, dir.z);
   const yaw = Math.atan2(dir.x, dir.z);
   const mid = pA.clone().add(pB).multiplyScalar(0.5);
+  bridgeEnds = {
+    endA: { x: Number(pA.x.toFixed(2)), y: Number(pA.y.toFixed(2)), z: Number(pA.z.toFixed(2)) },
+    endB: { x: Number(pB.x.toFixed(2)), y: Number(pB.y.toFixed(2)), z: Number(pB.z.toFixed(2)) },
+    roadYA: Number(roadYA.toFixed(2)),
+    roadYB: Number(roadYB.toFixed(2)),
+    yawDeg: Number(THREE.MathUtils.radToDeg(yaw).toFixed(2)),
+  };
 
   const bridgeGroup = new THREE.Group();
-  bridgeGroup.position.set(mid.x, 4.18, mid.z);
+  bridgeGroup.position.set(mid.x, 0, mid.z);
   bridgeGroup.rotation.y = yaw;
   scene.add(bridgeGroup);
 
   const segs = 26;
   const width = 4.6;
-  const archRise = 1.98; // graceful arch peaking around y=6.16m with generous boat clearance below!
-  const archY = (u) => Math.sin(u * Math.PI) * archRise;
+  const archRise = 1.90; // graceful arch peaking high above river with ends embedded at roadY - 0.05!
+  const archY = (u) => THREE.MathUtils.lerp(pA.y, pB.y, u) + Math.sin(u * Math.PI) * archRise;
+
+  // Solid wooden approach abutments embedded 0.35m straight down into stone road banks (zero gap/shadow slit!)
+  for (const [endZ, endY] of [[-spanLen * 0.5, pA.y], [spanLen * 0.5, pB.y]]) {
+    const ab = new THREE.Mesh(new THREE.BoxGeometry(width + 0.16, 0.55, 0.90), darkW);
+    ab.position.set(0, endY - 0.24, endZ);
+    bridgeGroup.add(ab);
+  }
 
   for (let i = 0; i < segs; i++) {
     const u0 = i / segs, u1 = (i + 1) / segs, um = (u0 + u1) * 0.5;
@@ -3040,7 +3165,7 @@ function buildArchedRiverBridge() {
     }
   }
   const bridgeLight = new THREE.PointLight('#FFB458', 5.5, 24, 1.4);
-  bridgeLight.position.set(mid.x, 4.18 + archRise + 1.8, mid.z);
+  bridgeLight.position.set(mid.x, Math.max(pA.y, pB.y) + archRise + 1.8, mid.z);
   scene.add(bridgeLight);
   wfRockLights.push(bridgeLight);
   archedBridgeBuilt = true;
@@ -3059,7 +3184,7 @@ function sampleLowerRiverChannel(x, z) {
     const cx = a.x + abx * t, cz = a.z + abz * t;
     const d = Math.hypot(x - cx, z - cz);
     const hw = a.hw + (b.hw - a.hw) * t;
-    if (d <= hw + 1.2 && d < bestD) {
+    if (d <= hw + 5.5 && d < bestD) {
       bestD = d;
       const dLen = Math.hypot(abx, abz) || 1;
       best = {
@@ -3073,6 +3198,15 @@ function sampleLowerRiverChannel(x, z) {
     }
   }
   return best || { inChannel: false };
+}
+
+function getWaterSurfaceY(x, z) {
+  const oceanY = 0.06;
+  const lr = sampleLowerRiverChannel(x, z);
+  if (lr.inChannel) return Math.max(oceanY, lr.waterY);
+  const rp = sampleRiverOrPool(x, z);
+  if (rp.hit) return Math.max(oceanY, rp.waterY);
+  return oceanY;
 }
 
 function sampleRiverOrPool(x, z) {
@@ -5402,45 +5536,45 @@ function animate() {
     boatSpeed *= Math.pow(0.28, dt);
     boatSpeed = THREE.MathUtils.clamp(boatSpeed, -maxSpd * 0.45, maxSpd);
 
-    const turnScale = 0.55 + 0.65 * Math.min(1, Math.abs(boatSpeed) / 10);
+    const turnScale = 0.85 + 0.45 * Math.min(1, Math.abs(boatSpeed) / 12);
     boatTurnVel = THREE.MathUtils.lerp(boatTurnVel, sClamp * bMeta.turnRate * turnScale * (boatSpeed < -0.5 ? -1 : 1), Math.min(1, dt * 5.0));
     activeBoat.yaw += boatTurnVel * dt;
 
+    const prevX = pos.x, prevZ = pos.z, prevR = Math.hypot(prevX, prevZ);
     const fx = Math.sin(activeBoat.yaw), fz = Math.cos(activeBoat.yaw);
     pos.x += (fx * boatSpeed + boatPushVelX) * dt;
     pos.z += (fz * boatSpeed + boatPushVelZ) * dt;
     boatPushVelX *= Math.pow(0.18, dt);
     boatPushVelZ *= Math.pow(0.18, dt);
+    const newR = Math.hypot(pos.x, pos.z);
+    const movingOutward = newR > prevR + 1e-4;
 
-    // River Mouth Sailing + Natural Downstream Current toward Ocean!
+    // River Mouth Sailing + Smooth Bank Sliding + Natural Downstream Current!
     const rv = sampleLowerRiverChannel(pos.x, pos.z);
-    let baseWaterY = 0.0;
     if (rv.inChannel) {
-      // Stop gently before the arched bridge pilings (x >= 74)
-      if (pos.x < 74.0) { pos.x = 74.0; boatSpeed = Math.min(boatSpeed, 0); }
-      // Soft bank containment inside widened river channel
-      if (rv.distFromCenter > rv.hw - 1.2) {
-        const pull = (rv.distFromCenter - (rv.hw - 1.2)) / Math.max(0.1, rv.distFromCenter);
-        pos.x = THREE.MathUtils.lerp(pos.x, rv.cx, pull * 0.65);
-        pos.z = THREE.MathUtils.lerp(pos.z, rv.cz, pull * 0.65);
+      // Gently limit upstream past bridge pilings while always allowing turning & exiting toward ocean
+      if (pos.x < 75.0) { pos.x = 75.0; }
+      // Soft dt-scaled nudge toward river center (NEVER hard revert or freeze!)
+      if (rv.distFromCenter > rv.hw - 0.8 && !movingOutward) {
+        const pull = Math.min(1, dt * 3.5);
+        pos.x = THREE.MathUtils.lerp(pos.x, rv.cx, pull);
+        pos.z = THREE.MathUtils.lerp(pos.z, rv.cz, pull);
       }
-      baseWaterY = THREE.MathUtils.lerp(0.0, rv.waterY, Math.max(0, 1 - rv.progress * 0.15));
       // Natural river/waterfall current pushes boat gently toward the ocean!
-      const curSpd = 4.6 * (1.2 - rv.progress * 0.55);
+      const curSpd = 4.2 * (1.15 - rv.progress * 0.45);
       pos.x += rv.dirX * curSpd * dt;
       pos.z += rv.dirZ * curSpd * dt;
     } else {
-      // Inner island shore keep-out (r >= 141.5m) + Pier corridor keep-out
-      const rPost = Math.hypot(pos.x, pos.z);
-      if (rPost < 141.5) {
-        const n = 141.5 / Math.max(0.1, rPost);
-        pos.x *= n; pos.z *= n;
-        boatSpeed *= 0.45;
+      // Rule A: ALWAYS allow moving outward (newR > prevR) so boat NEVER gets stuck!
+      if (newR < 141.5 && !movingOutward) {
+        const n = 141.5 / Math.max(0.1, newR);
+        pos.x *= n; pos.z *= n; // smooth tangential coast slide (preserves boatSpeed!)
       }
-      if (Math.abs(pos.x) < 5.8 && pos.z > 122 && pos.z < 164) {
+      if (Math.abs(pos.x) < 5.8 && pos.z > 122 && pos.z < 164 && !movingOutward) {
         pos.x = pos.x >= 0 ? 5.8 : -5.8;
       }
     }
+    const surfY = getWaterSurfaceY(pos.x, pos.z);
 
     // Outer ocean soft limit (allows sailing all around island & right up to tsunami!)
     const rPost = Math.hypot(pos.x, pos.z);
@@ -5491,10 +5625,12 @@ function animate() {
       tsunamiAlertEl?.classList.remove('show');
     }
 
-    // Dramatic Tsunami Surge, Wobble (pitch/roll/yaw) & Refined V-Wake
+    // Dramatic Tsunami Surge, Wobble (pitch/roll/yaw) & ALWAYS above opaque water surface!
     const turbulence = Math.max(tsunamiEncounterIntensity, tsunamiDrenchLevel);
-    pos.y = baseWaterY + 0.08 + Math.sin(elapsed * (2.1 + turbulence * 1.5)) * (0.14 + turbulence * 1.15) + tsunamiDrenchLevel * 1.05;
+    const rawBoatY = surfY + 0.22 + Math.sin(elapsed * (2.1 + turbulence * 1.5)) * (0.14 + turbulence * 1.15) + tsunamiDrenchLevel * 1.05;
+    pos.y = Math.max(surfY + 0.18, rawBoatY);
     const yawWobble = Math.sin(elapsed * 6.4) * turbulence * 0.18;
+    activeBoat.group.visible = true;
     activeBoat.group.rotation.y = activeBoat.yaw + yawWobble;
     const targetRoll = -sClamp * 0.14 + Math.sin(elapsed * 4.6) * (0.03 + turbulence * 0.34);
     const targetPitch = -THREE.MathUtils.clamp(boatSpeed / 38, -0.06, 0.11) + Math.cos(elapsed * 5.2) * (0.025 + turbulence * 0.26) + turbulence * 0.14;
@@ -5559,6 +5695,8 @@ function animate() {
       pos.y + chaseDist * Math.sin(sailCamPitch) + 2.4 + sy,
       pos.z - Math.cos(chaseYaw) * chaseDist * Math.cos(sailCamPitch)
     );
+    const camGround = sampleGround(desiredCam.x, desiredCam.z, desiredCam.y);
+    desiredCam.y = Math.max(desiredCam.y, surfY + 3.2, camGround.surface !== 'water' ? camGround.y + 1.8 : 0);
     camera.position.lerp(desiredCam, Math.min(1, dt * 7.5));
     const lookTgt = _v2.set(pos.x + fx * 3.8, pos.y + 2.2, pos.z + fz * 3.8);
     camera.lookAt(lookTgt);
@@ -5900,7 +6038,22 @@ window.__getUpgradeState = () => {
       }
       return ok;
     })(),
+    villaMetrics,
+    bridgeEnds,
+    activeBoatVisible: activeBoat ? activeBoat.group.visible : null,
+    activeBoatInScene: activeBoat ? Boolean(activeBoat.group.parent) : null,
+    activeBoatY: activeBoat ? Number(activeBoat.group.position.y.toFixed(3)) : null,
+    activeBoatWaterY: activeBoat ? Number(getWaterSurfaceY(activeBoat.group.position.x, activeBoat.group.position.z).toFixed(3)) : null,
   };
+};
+window.__getPlotWorldPos = (id) => {
+  const pl = basePlotsById.get(Number(id));
+  return pl ? { x: pl.x, y: pl.z, z: -pl.y, rotDeg: pl.rotDeg || 0 } : null;
+};
+window.__setBoatHeadingAndThrottle = (yawRad, throttle = 1) => {
+  if (activeBoat) { activeBoat.yaw = yawRad; activeBoat.group.rotation.y = yawRad; }
+  walkKeys.KeyW = throttle > 0;
+  walkKeys.KeyS = throttle < 0;
 };
 window.__placeBoatInRiverMouth = () => {
   const b = mooredBoats.find((x) => x.boatType === 'royal_yacht') || mooredBoats[0];
