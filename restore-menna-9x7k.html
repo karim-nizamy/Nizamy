@@ -382,7 +382,7 @@
     (function (root) {
       'use strict';
 
-      var CLIENT_ID = '1067069752455-6gdvg51qflr2ne3p6dvrmqp9cp3m4dj4.apps.googleusercontent.com';
+      var CLIENT_ID = '722791814483-r9b77n8ik0j8r2ne10kidrd6o93lnqmf.apps.googleusercontent.com';
       var TARGET_EMAIL = 'mennaelzarka49@gmail.com';
       var SCOPES = 'https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/userinfo.email';
       var MIRROR_FILE_NAME = 'nizamy_mirror_sync_v51.json';
@@ -1118,6 +1118,27 @@
         return buildMergedSnapshotWithReport(existingSnapshot, restorePayload, nowIso).snapshot;
       }
 
+      function checkExistingMirrorSafety(beforeSnapshot) {
+        var mods = (beforeSnapshot && typeof beforeSnapshot === 'object' && beforeSnapshot.modules && typeof beforeSnapshot.modules === 'object')
+          ? beforeSnapshot.modules
+          : null;
+        var untouchedCount = 0;
+        if (mods) {
+          Object.keys(mods).forEach(function (key) {
+            if (MERGE_ONLY_MODULES.indexOf(key) === -1) {
+              untouchedCount += 1;
+            }
+          });
+        }
+        if (!beforeSnapshot || typeof beforeSnapshot !== 'object' || !mods || untouchedCount === 0) {
+          throw new Error('⚠️ لم يتم العثور على نسخة مزامنة حالية على حسابك — تأكدي أولاً من تفعيل المزامنة السحابية والضغط على «مزامنة الآن» داخل تطبيق نظامي بنفس الإيميل mennaelzarka49@gmail.com ثم أعيدي المحاولة هنا (لم يتم تعديل أي ملف على Drive).');
+        }
+        return {
+          ok: true,
+          untouchedCount: untouchedCount
+        };
+      }
+
       function verifyMergedIntegrity(beforeSnapshot, afterSnapshot, assetSpans) {
         var spans = assetSpans || {};
         var beforeMods = (beforeSnapshot && beforeSnapshot.modules) || {};
@@ -1243,6 +1264,7 @@
           mergeBadges: mergeBadges,
           buildMergedSnapshotWithReport: buildMergedSnapshotWithReport,
           buildMergedSnapshot: buildMergedSnapshot,
+          checkExistingMirrorSafety: checkExistingMirrorSafety,
           verifyMergedIntegrity: verifyMergedIntegrity
         };
       }
@@ -1458,6 +1480,8 @@
             var rawMirror = files[0];
             var rawLegacy = files[1];
             beforeSnapshot = rawMirror || (rawLegacy ? snapshotFromLegacyBackup(rawLegacy) : null);
+
+            checkExistingMirrorSafety(beforeSnapshot);
 
             var backupBundle = {
               capturedAt: nowIso,
