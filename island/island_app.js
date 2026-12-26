@@ -5715,8 +5715,11 @@ function animate() {
       pos.z - Math.cos(chaseYaw) * chaseDist * Math.cos(sailCamPitch)
     );
     const camGround = sampleGround(_vSailCam.x, _vSailCam.z, _vSailCam.y);
-    _vSailCam.y = Math.max(_vSailCam.y, surfY + 3.0, camGround.surface !== 'water' ? camGround.y + 1.8 : 0);
+    const maxCamY = pos.y + chaseDist * Math.sin(0.52) + 2.6;
+    const groundClearY = (camGround.surface !== 'water' && camGround.y < surfY + 8.0) ? (camGround.y + 1.6) : 0;
+    _vSailCam.y = THREE.MathUtils.clamp(Math.max(_vSailCam.y, surfY + 3.0, groundClearY), surfY + 3.0, maxCamY);
     camera.position.lerp(_vSailCam, Math.min(1, dt * 7.5));
+    camera.position.y = Math.min(camera.position.y, maxCamY);
     const lookTgt = _v2.set(pos.x + fx * 3.8, pos.y + 2.2, pos.z + fz * 3.8);
     camera.lookAt(lookTgt);
   } else {
