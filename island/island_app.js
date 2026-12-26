@@ -962,22 +962,116 @@ let villaMetrics = {
   roofSizeX: 3.70,
   roofSizeZ: 2.90,
   roofTopY: 4.13,
+  topMinX: -1.15,
+  topMaxX: 0.35,
+  topMinZ: -1.25,
+  topMaxZ: -0.15,
+  topY: 4.345,
+  poolMinX: -0.415,
+  poolMaxX: 1.766,
+  poolMinZ: 0.776,
+  poolMaxZ: 1.916,
+  poolY: 0.28,
   frontWallZ: 0.90,
   frontWallCenterX: -0.25,
   frontWallWidth: 3.40,
 };
+const highDetailGroup = new THREE.Group();
+scene.add(highDetailGroup);
+let interiorRoomTex = null;
+function createInteriorRoomTexture() {
+  if (interiorRoomTex) return interiorRoomTex;
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const ctx = c.getContext('2d');
+  // Warm interior room backdrop gradient
+  const bg = ctx.createLinearGradient(0, 0, 0, 256);
+  bg.addColorStop(0.0, '#FFF1D4');
+  bg.addColorStop(0.45, '#E9D3B0');
+  bg.addColorStop(1.0, '#9E8568');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 256, 256);
+  // Warm ceiling pendant glow
+  const ceil = ctx.createRadialGradient(128, 34, 4, 128, 42, 85);
+  ceil.addColorStop(0.0, 'rgba(255, 248, 220, 0.92)');
+  ceil.addColorStop(1.0, 'rgba(255, 220, 150, 0.0)');
+  ctx.fillStyle = ceil;
+  ctx.fillRect(0, 0, 256, 140);
+  // Bookshelf & wall art silhouettes
+  ctx.fillStyle = 'rgba(72, 54, 40, 0.52)';
+  ctx.fillRect(62, 74, 42, 108);
+  ctx.fillStyle = 'rgba(240, 222, 190, 0.45)';
+  for (let sy = 84; sy < 170; sy += 20) ctx.fillRect(67, sy, 32, 3);
+  ctx.fillStyle = 'rgba(22, 92, 72, 0.55)';
+  ctx.fillRect(128, 86, 56, 38);
+  ctx.strokeStyle = 'rgba(220, 178, 72, 0.65)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(128, 86, 56, 38);
+  // Modern sofa + cozy coffee table + warm floor lamp silhouettes
+  ctx.fillStyle = 'rgba(46, 58, 62, 0.72)';
+  ctx.fillRect(72, 174, 112, 36);
+  ctx.fillRect(64, 184, 14, 28);
+  ctx.fillRect(178, 184, 14, 28);
+  ctx.fillStyle = 'rgba(130, 92, 56, 0.76)';
+  ctx.fillRect(96, 214, 64, 14);
+  // Floor lamp shade + glow
+  const lampG = ctx.createRadialGradient(204, 126, 2, 204, 128, 36);
+  lampG.addColorStop(0.0, 'rgba(255, 240, 195, 0.95)');
+  lampG.addColorStop(1.0, 'rgba(255, 190, 95, 0.0)');
+  ctx.fillStyle = lampG;
+  ctx.fillRect(164, 88, 80, 80);
+  ctx.fillStyle = 'rgba(54, 44, 34, 0.8)';
+  ctx.fillRect(202, 134, 4, 88);
+  // Draped soft curtains on left & right window edges
+  ctx.fillStyle = 'rgba(224, 216, 202, 0.68)';
+  ctx.fillRect(0, 0, 34, 256);
+  ctx.fillRect(222, 0, 34, 256);
+  ctx.fillStyle = 'rgba(155, 142, 126, 0.35)';
+  ctx.fillRect(26, 0, 6, 256);
+  ctx.fillRect(224, 0, 6, 256);
+  // Subtle diagonal glass reflection sheen
+  const sheen = ctx.createLinearGradient(0, 0, 256, 256);
+  sheen.addColorStop(0.0, 'rgba(255, 255, 255, 0.16)');
+  sheen.addColorStop(0.32, 'rgba(255, 255, 255, 0.04)');
+  sheen.addColorStop(0.50, 'rgba(255, 255, 255, 0.14)');
+  sheen.addColorStop(0.56, 'rgba(255, 255, 255, 0.0)');
+  ctx.fillStyle = sheen;
+  ctx.fillRect(0, 0, 256, 256);
+  // Architectural window mullion divider
+  ctx.fillStyle = 'rgba(30, 42, 42, 0.88)';
+  ctx.fillRect(124, 0, 8, 256);
+  ctx.fillRect(0, 124, 256, 8);
+  ctx.strokeStyle = 'rgba(30, 42, 42, 0.92)';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(0, 0, 256, 256);
+
+  interiorRoomTex = new THREE.CanvasTexture(c);
+  interiorRoomTex.colorSpace = THREE.SRGBColorSpace;
+  interiorRoomTex.wrapS = THREE.RepeatWrapping;
+  interiorRoomTex.wrapT = THREE.RepeatWrapping;
+  interiorRoomTex.needsUpdate = true;
+  return interiorRoomTex;
+}
+
 function computeVillaMetrics(villaMeshes) {
   if (!villaMeshes || !villaMeshes.length) return;
   const roofBox = new THREE.Box3();
+  const topBox = new THREE.Box3();
+  const poolBox = new THREE.Box3();
   const frontBox = new THREE.Box3();
   const v = new THREE.Vector3();
   for (const m of villaMeshes) {
     m.updateMatrixWorld(true);
+    const matName = (m.material?.name || '').toLowerCase();
+    const isPoolMat = matName.includes('pool') || matName.includes('water');
     const pos = m.geometry?.attributes?.position;
     if (!pos) continue;
     for (let i = 0; i < pos.count; i++) {
       v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+      if (isPoolMat) poolBox.expandByPoint(v);
       if (v.y >= 3.20 && v.y <= 4.35) roofBox.expandByPoint(v);
+      // Isolate raised brown-capped top stone box sitting ABOVE the main white roof slab (y >= 4.18)
+      if (v.y >= 4.18 && v.y <= 4.45) topBox.expandByPoint(v);
       if (v.y >= 1.30 && v.y <= 2.35 && v.z > 0.10) frontBox.expandByPoint(v);
     }
   }
@@ -990,6 +1084,20 @@ function computeVillaMetrics(villaMeshes) {
     villaMetrics.roofSizeZ = s.z;
     villaMetrics.roofTopY = roofBox.max.y;
   }
+  if (!topBox.isEmpty()) {
+    villaMetrics.topMinX = topBox.min.x;
+    villaMetrics.topMaxX = topBox.max.x;
+    villaMetrics.topMinZ = topBox.min.z;
+    villaMetrics.topMaxZ = topBox.max.z;
+    villaMetrics.topY = topBox.max.y;
+  }
+  if (!poolBox.isEmpty()) {
+    villaMetrics.poolMinX = poolBox.min.x;
+    villaMetrics.poolMaxX = poolBox.max.x;
+    villaMetrics.poolMinZ = poolBox.min.z;
+    villaMetrics.poolMaxZ = poolBox.max.z;
+    villaMetrics.poolY = poolBox.max.y;
+  }
   if (!frontBox.isEmpty()) {
     villaMetrics.frontWallZ = frontBox.max.z;
     villaMetrics.frontWallCenterX = (frontBox.min.x + frontBox.max.x) * 0.5;
@@ -999,11 +1107,19 @@ function computeVillaMetrics(villaMeshes) {
 function ensureArchMaterials() {
   if (archMats) return archMats;
   const lanternGlass = new THREE.MeshStandardMaterial({ color: '#FFE8B6', roughness: 0.14, emissive: '#FFBD66', emissiveIntensity: 0.45 });
-  const glass = new THREE.MeshStandardMaterial({ color: '#14262B', roughness: 0.08, metalness: 0.42, emissive: '#ECC078', emissiveIntensity: 0.0 });
+  const roomTex = createInteriorRoomTexture();
+  const glass = new THREE.MeshStandardMaterial({
+    color: '#9EB8BC',
+    map: qualityMode === 'low' ? null : roomTex,
+    roughness: 0.10,
+    metalness: 0.28,
+    emissive: '#ECC078',
+    emissiveIntensity: 0.0,
+  });
   const ledStrip = new THREE.MeshStandardMaterial({ color: '#0A7A50', roughness: 0.22, emissive: '#0BE78A', emissiveIntensity: 0.28 });
   dynamicGlowMats.push(
     { mat: lanternGlass, dayColor: '#FFE8B8', nightColor: '#FFBD66', max: 2.35 },
-    { mat: glass, dayColor: '#14262B', nightColor: '#ECC078', max: 0.92 },
+    { mat: glass, dayColor: '#9EB8BC', nightColor: '#FFD599', max: 0.85 },
     { mat: ledStrip, dayColor: '#0A7A50', nightColor: '#0BE78A', max: 1.38 }
   );
   archMats = {
@@ -1018,11 +1134,98 @@ function ensureArchMaterials() {
     foliage:     new THREE.MeshStandardMaterial({ color: '#267A39', roughness: 0.82 }),
     foliageLight:new THREE.MeshStandardMaterial({ color: '#349B49', roughness: 0.78 }),
     appleRed:    new THREE.MeshStandardMaterial({ color: '#DF2E2E', roughness: 0.35 }),
+    cushion:     new THREE.MeshStandardMaterial({ color: '#F5EFE6', roughness: 0.88 }),
+    chrome:      new THREE.MeshStandardMaterial({ color: '#DDE3EA', roughness: 0.20, metalness: 0.85 }),
+    parasol:     new THREE.MeshStandardMaterial({ color: '#0E8DA8', roughness: 0.65 }),
     lanternGlass,
     glass,
     ledStrip,
   };
   return archMats;
+}
+
+function addFramedEntranceDoor(detailGrp, mats) {
+  const dx = villaMetrics.frontWallCenterX - 0.18;
+  const dz = villaMetrics.frontWallZ + 0.04;
+  // Dark-wood frame + door leaf + vertical glass side panel + brushed gold handle
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(0.92, 1.80, 0.10), mats.darkBronze);
+  frame.position.set(dx, 0.98, dz);
+  const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.66, 0.12), mats.cedarWood);
+  leaf.position.set(dx - 0.08, 0.96, dz + 0.01);
+  const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.58, 0.12), mats.glass);
+  sideGlass.position.set(dx + 0.30, 0.96, dz + 0.01);
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.28, 0.06), mats.goldTrim);
+  handle.position.set(dx + 0.14, 0.96, dz + 0.09);
+  detailGrp.add(frame, leaf, sideGlass, handle);
+}
+
+function addVillaPoolDetails(detailGrp, mats) {
+  const { poolMinX, poolMaxX, poolMinZ, poolMaxZ, poolY } = villaMetrics;
+  const pw = poolMaxX - poolMinX;
+  const pd = poolMaxZ - poolMinZ;
+  const pcx = (poolMinX + poolMaxX) * 0.5;
+  const pcz = (poolMinZ + poolMaxZ) * 0.5;
+  if (pw < 0.5 || pd < 0.4) return;
+  const rimT = 0.11, rimH = 0.12;
+  const rimY = poolY + 0.04;
+  // 4-sided raised light-stone tiled coping border framing sunken water basin
+  const rimF = new THREE.Mesh(new THREE.BoxGeometry(pw + rimT * 2, rimH, rimT), mats.creamStucco);
+  rimF.position.set(pcx, rimY, poolMaxZ + rimT * 0.5);
+  const rimB = new THREE.Mesh(new THREE.BoxGeometry(pw + rimT * 2, rimH, rimT), mats.creamStucco);
+  rimB.position.set(pcx, rimY, poolMinZ - rimT * 0.5);
+  const rimL = new THREE.Mesh(new THREE.BoxGeometry(rimT, rimH, pd), mats.creamStucco);
+  rimL.position.set(poolMinX - rimT * 0.5, rimY, pcz);
+  const rimR = new THREE.Mesh(new THREE.BoxGeometry(rimT, rimH, pd), mats.creamStucco);
+  rimR.position.set(poolMaxX + rimT * 0.5, rimY, pcz);
+  detailGrp.add(rimF, rimB, rimL, rimR);
+
+  // Shiny Chrome Pool Ladder anchored on front-right edge dipping into water
+  const lx = poolMaxX - 0.32, lz = poolMaxZ + 0.04;
+  for (const ox of [-0.14, 0.14]) {
+    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.48, 6), mats.chrome);
+    rail.position.set(lx + ox, poolY + 0.16, lz);
+    detailGrp.add(rail);
+  }
+  const rung = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.03, 0.05), mats.chrome);
+  rung.position.set(lx, poolY + 0.10, lz - 0.02);
+  detailGrp.add(rung);
+
+  // Poolside sun-lounger cushions + turquoise parasol umbrella
+  const sideX = poolMinX - 0.46;
+  const sideZ = pcz;
+  const umbPole = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 1.55, 6), mats.darkWood);
+  umbPole.position.set(sideX, poolY + 0.78, sideZ);
+  const umbTop = new THREE.Mesh(new THREE.ConeGeometry(0.66, 0.28, 8), mats.parasol);
+  umbTop.position.set(sideX, poolY + 1.62, sideZ);
+  detailGrp.add(umbPole, umbTop);
+  for (const oz of [-0.26, 0.26]) {
+    const chair = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.09, 0.28), mats.cushion);
+    chair.position.set(sideX + 0.04, poolY + 0.09, sideZ + oz);
+    detailGrp.add(chair);
+  }
+}
+
+function addBalconySlidingDoorAndProps(detailGrp, mats, cx, y0, balZ0, balD, w) {
+  // Framed sliding glass door with metallic vertical handle (offset +0.08m to eliminate any glass Z-fighting)
+  const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.18, 1.62, 0.10), mats.darkBronze);
+  doorFrame.position.set(cx, y0 + 0.88, balZ0 + 0.09);
+  const doorGlass = new THREE.Mesh(new THREE.BoxGeometry(1.04, 1.48, 0.10), mats.glass);
+  doorGlass.position.set(cx, y0 + 0.88, balZ0 + 0.11);
+  const midBar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.50, 0.12), mats.darkBronze);
+  midBar.position.set(cx, y0 + 0.88, balZ0 + 0.13);
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.24, 0.06), mats.chrome);
+  handle.position.set(cx + 0.09, y0 + 0.86, balZ0 + 0.17);
+  detailGrp.add(doorFrame, doorGlass, midBar, handle);
+  // Small balcony chair + potted plant
+  const cSeat = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.20, 0.30), mats.darkWood);
+  cSeat.position.set(cx - w * 0.30, y0 + 0.25, balZ0 + balD * 0.55);
+  const cCush = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.06, 0.26), mats.cushion);
+  cCush.position.set(cx - w * 0.30, y0 + 0.38, balZ0 + balD * 0.55);
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.22, 6), mats.stone);
+  pot.position.set(cx + w * 0.32, y0 + 0.26, balZ0 + balD * 0.55);
+  const leaf = new THREE.Mesh(new THREE.IcosahedronGeometry(0.17, 0), mats.foliageLight);
+  leaf.position.set(cx + w * 0.32, y0 + 0.46, balZ0 + balD * 0.55);
+  detailGrp.add(cSeat, cCush, pot, leaf);
 }
 
 function addGroundLantern(grp, x, z, h, mats) {
@@ -1060,7 +1263,7 @@ function addPlanterTree(grp, x, z, mats) {
   grp.add(box, trunk, c1, c2);
 }
 
-function addVillaThirdStory(grp, mats, railMat, height = 2.22, hasColumns = true) {
+function addVillaThirdStory(grp, detailGrp, mats, railMat, height = 2.22, hasColumns = true) {
   // Clean architectural setback centered strictly on measured Villa roofBox!
   const cx = villaMetrics.roofCenterX, cz = villaMetrics.roofCenterZ, y0 = villaMetrics.roofTopY - 0.08;
   const w = Math.min(3.04, villaMetrics.roofSizeX * 0.84), d = Math.min(2.34, villaMetrics.roofSizeZ * 0.84);
@@ -1133,9 +1336,10 @@ function addVillaThirdStory(grp, mats, railMat, height = 2.22, hasColumns = true
       grp.add(hang);
     }
   }
+  if (detailGrp) addBalconySlidingDoorAndProps(detailGrp, mats, cx, y0, balZ0, balD, w);
 }
 
-function buildArchitecturalUpgrade(preset, grp) {
+function buildArchitecturalUpgrade(preset, grp, detailGrp) {
   const mats = ensureArchMaterials();
   const cx = villaMetrics.roofCenterX, cz = villaMetrics.roofCenterZ;
   const roofTopY = villaMetrics.roofTopY;
@@ -1149,6 +1353,10 @@ function buildArchitecturalUpgrade(preset, grp) {
     grp.add(awning);
     addGroundLantern(grp, -1.68, 1.82, 0.72, mats);
     addGroundLantern(grp, 1.35, 1.82, 0.72, mats);
+    if (detailGrp) {
+      addFramedEntranceDoor(detailGrp, mats);
+      addVillaPoolDetails(detailGrp, mats);
+    }
     return;
   }
 
@@ -1161,31 +1369,77 @@ function buildArchitecturalUpgrade(preset, grp) {
     addPlanterTree(grp, -1.96, 1.48, mats);
     addPlanterTree(grp, 1.62, 1.48, mats);
 
-    // Rooftop Wooden Pergola strictly centered on roofBox (<= 72% width/depth, legs embedded 15-18cm INTO roof!)
-    const colBottomY = roofTopY - 0.18;
-    const pH = 1.38;
-    const halfX = Math.min(villaMetrics.roofSizeX * 0.32, 0.98);
-    const halfZ = Math.min(villaMetrics.roofSizeZ * 0.32, 0.76);
-    for (const sx of [-1, 1]) {
-      for (const sz of [-1, 1]) {
-        const col = new THREE.Mesh(new THREE.BoxGeometry(0.13, pH, 0.13), mats.darkWood);
-        col.position.set(cx + sx * halfX, colBottomY + pH * 0.5, cz + sz * halfZ);
+    // Pergola seated EXACTLY on the 4 corners of topStoneBox (ZERO overhang past stone parapet!)
+    const inset = 0.065;
+    const xL = villaMetrics.topMinX + inset;
+    const xR = villaMetrics.topMaxX - inset;
+    const zB = villaMetrics.topMinZ + inset;
+    const zF = villaMetrics.topMaxZ - inset;
+    const pCx = (xL + xR) * 0.5;
+    const pCz = (zB + zF) * 0.5;
+    const spanX = Math.max(0.9, xR - xL);
+    const spanZ = Math.max(0.7, zF - zB);
+    const colBottomY = villaMetrics.topY - 0.14; // embedded 14cm inside top stone box!
+    const pH = 1.18;
+
+    for (const px of [xL, xR]) {
+      for (const pz of [zB, zF]) {
+        const col = new THREE.Mesh(new THREE.BoxGeometry(0.11, pH, 0.11), mats.darkWood);
+        col.position.set(px, colBottomY + pH * 0.5, pz);
         grp.add(col);
       }
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.14, halfZ * 2 + 0.16), mats.darkWood);
-      beam.position.set(cx + sx * halfX, colBottomY + pH + 0.05, cz);
+      // Side beam matches exact Z span of stone corners (0 overhang!)
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.11, spanZ + 0.11), mats.darkWood);
+      beam.position.set(px, colBottomY + pH + 0.03, pCz);
       grp.add(beam);
     }
-    for (let i = -3; i <= 3; i++) {
-      const slat = new THREE.Mesh(new THREE.BoxGeometry(halfX * 2 + 0.18, 0.08, 0.11), mats.cedarWood);
-      slat.position.set(cx, colBottomY + pH + 0.15, cz + i * ((halfZ * 2) / 6.5));
+    // 6 cedar slats match exact X span of stone corners (0 overhang!)
+    for (let i = 0; i < 6; i++) {
+      const sz = zB + (spanZ * i) / 5;
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(spanX + 0.11, 0.065, 0.085), mats.cedarWood);
+      slat.position.set(pCx, colBottomY + pH + 0.11, sz);
       grp.add(slat);
     }
-    for (const sx of [-0.55, 0, 0.55]) {
-      for (const sz of [-0.34, 0.34]) {
-        const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.12, 0.10), mats.lanternGlass);
-        bulb.position.set(cx + sx, colBottomY + pH - 0.06, cz + sz);
+    for (const ox of [-0.26, 0.26]) {
+      for (const oz of [-0.22, 0.22]) {
+        const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.10, 0.08), mats.lanternGlass);
+        bulb.position.set(pCx + ox, colBottomY + pH - 0.05, pCz + oz);
         grp.add(bulb);
+      }
+    }
+
+    // Cozy Rooftop Lounge Furniture & Entrance/Pool Details (HIGH/MEDIUM quality only!)
+    if (detailGrp) {
+      addFramedEntranceDoor(detailGrp, mats);
+      addVillaPoolDetails(detailGrp, mats);
+      const deckY = villaMetrics.topY + 0.025;
+      const deckMat = new THREE.Mesh(new THREE.BoxGeometry(spanX + 0.04, 0.05, spanZ + 0.04), mats.cedarWood);
+      deckMat.position.set(pCx, deckY, pCz);
+      detailGrp.add(deckMat);
+      // 2 Lounge armchairs facing each other inside pergola
+      for (const dir of [-1, 1]) {
+        const ax = pCx + dir * Math.min(0.36, spanX * 0.28);
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.34), mats.darkWood);
+        frame.position.set(ax, deckY + 0.12, pCz);
+        const back = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.28, 0.34), mats.darkWood);
+        back.position.set(ax + dir * 0.11, deckY + 0.28, pCz);
+        const cush = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.06, 0.28), mats.cushion);
+        cush.position.set(ax - dir * 0.02, deckY + 0.23, pCz);
+        detailGrp.add(frame, back, cush);
+      }
+      // Low coffee table + warm tabletop lantern
+      const tbl = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.28), mats.darkWood);
+      tbl.position.set(pCx, deckY + 0.10, pCz);
+      const tLamp = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.10, 0.07), mats.lanternGlass);
+      tLamp.position.set(pCx, deckY + 0.22, pCz);
+      detailGrp.add(tbl, tLamp);
+      // 2 Potted corner plants
+      for (const [ox, oz] of [[xL + 0.16, zB + 0.16], [xR - 0.16, zF - 0.16]]) {
+        const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.06, 0.16, 6), mats.stone);
+        pot.position.set(ox, deckY + 0.10, oz);
+        const leaf = new THREE.Mesh(new THREE.IcosahedronGeometry(0.13, 0), mats.foliageLight);
+        leaf.position.set(ox, deckY + 0.26, oz);
+        detailGrp.add(pot, leaf);
       }
     }
     return;
@@ -1194,7 +1448,11 @@ function buildArchitecturalUpgrade(preset, grp) {
   if (preset === 'founder_l3') {
     addGroundLantern(grp, -1.68, 1.82, 0.76, mats);
     addGroundLantern(grp, 1.35, 1.82, 0.76, mats);
-    addVillaThirdStory(grp, mats, mats.goldTrim, 2.22, true);
+    addVillaThirdStory(grp, detailGrp, mats, mats.goldTrim, 2.22, true);
+    if (detailGrp) {
+      addFramedEntranceDoor(detailGrp, mats);
+      addVillaPoolDetails(detailGrp, mats);
+    }
     return;
   }
 
@@ -1203,7 +1461,11 @@ function buildArchitecturalUpgrade(preset, grp) {
     addGroundLantern(grp, 1.38, 1.84, 0.84, mats);
     addPlanterTree(grp, -2.02, 1.50, mats);
     addPlanterTree(grp, 1.66, 1.50, mats);
-    addVillaThirdStory(grp, mats, mats.goldTrim, 2.22, true);
+    addVillaThirdStory(grp, detailGrp, mats, mats.goldTrim, 2.22, true);
+    if (detailGrp) {
+      addFramedEntranceDoor(detailGrp, mats);
+      addVillaPoolDetails(detailGrp, mats);
+    }
 
     // 4th-Story Penthouse Sky-Tower with clean setback directly atop 3rd story
     const y3Base = roofTopY - 0.08;
@@ -1305,7 +1567,11 @@ function buildArchitecturalUpgrade(preset, grp) {
   if (preset === 'resident_l5') {
     addGroundLantern(grp, -1.68, 1.82, 0.72, mats);
     addGroundLantern(grp, 1.35, 1.82, 0.72, mats);
-    addVillaThirdStory(grp, mats, mats.emeraldTrim, 2.12, true);
+    addVillaThirdStory(grp, detailGrp, mats, mats.emeraldTrim, 2.12, true);
+    if (detailGrp) {
+      addFramedEntranceDoor(detailGrp, mats);
+      addVillaPoolDetails(detailGrp, mats);
+    }
   }
 }
 
@@ -2020,12 +2286,36 @@ async function loadWorld() {
       if (isWater) {
         mat.emissive = new THREE.Color('#000000');
         mat.emissiveIntensity = 0.0;
-        mat.roughness = 0.10;
+        mat.roughness = kind === 'villa' ? 0.05 : 0.10;
+        if (kind === 'villa') {
+          // Animated sparkling swimming-pool caustics shader!
+          mat.color = new THREE.Color('#1CC5DC');
+          mat.metalness = 0.22;
+          mat.onBeforeCompile = (shader) => {
+            shader.uniforms.uPoolTime = oceanUniforms.uTime;
+            shader.vertexShader = shader.vertexShader
+              .replace('#include <common>', '#include <common>\nvarying vec3 vPoolPos;')
+              .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPoolPos = position;');
+            shader.fragmentShader = shader.fragmentShader
+              .replace('#include <common>', '#include <common>\nuniform float uPoolTime;\nvarying vec3 vPoolPos;')
+              .replace(
+                '#include <color_fragment>',
+                `#include <color_fragment>
+                float pw1 = sin(vPoolPos.x * 16.0 + uPoolTime * 2.6 + sin(vPoolPos.z * 11.0 - uPoolTime * 1.4));
+                float pw2 = cos(vPoolPos.z * 19.0 - uPoolTime * 2.2 + cos(vPoolPos.x * 13.0 + uPoolTime * 1.7));
+                float caustic = smoothstep(0.35, 0.96, (pw1 + pw2) * 0.5);
+                diffuseColor.rgb = mix(vec3(0.06, 0.62, 0.78), vec3(0.80, 0.98, 1.0), caustic * 0.58);`
+              );
+          };
+          mat.customProgramCacheKey = () => 'nizamy_pool_caustics_v54';
+        }
       }
       if (isWin) {
-        mat.color = new THREE.Color('#FFFFFF');
+        const roomTex = createInteriorRoomTexture();
+        mat.color = new THREE.Color('#C8D4D8');
+        mat.map = qualityMode === 'low' ? null : roomTex;
         mat.roughness = 0.10;
-        mat.metalness = 0.16;
+        mat.metalness = 0.18;
         mat.emissive = new THREE.Color('#FFB058');
         mat.emissiveIntensity = 0.0;
         // Modulate emissive radiance per instance via instanceColor so 65% glow warm at night, 0% by day!
@@ -2255,6 +2545,7 @@ function applyLiveData(live) {
 
   // Build REAL 3D architectural upgrades (ZERO green domes, ZERO yellow donuts!)
   while (tierAccentsGroup.children.length) tierAccentsGroup.remove(tierAccentsGroup.children[0]);
+  while (highDetailGroup.children.length) highDetailGroup.remove(highDetailGroup.children[0]);
   ensureArchMaterials();
 
   for (const id of visiblePlotIds) {
@@ -2268,9 +2559,16 @@ function applyLiveData(live) {
     grp.rotation.y = THREE.MathUtils.degToRad(pl.rotDeg || 0);
     grp.scale.setScalar(sc);
 
-    buildArchitecturalUpgrade(lvInfo.cur.archPreset, grp);
+    const detailGrp = new THREE.Group();
+    detailGrp.position.set(pl.x, pl.z, -pl.y);
+    detailGrp.rotation.y = THREE.MathUtils.degToRad(pl.rotDeg || 0);
+    detailGrp.scale.setScalar(sc);
+
+    buildArchitecturalUpgrade(lvInfo.cur.archPreset, grp, detailGrp);
     if (grp.children.length) tierAccentsGroup.add(grp);
+    if (detailGrp.children.length) highDetailGroup.add(detailGrp);
   }
+  highDetailGroup.visible = qualityMode !== 'low';
 
   // Track visible fountains & build TIGHT rotated OBB colliders matching real walls
   activeFountains = [];
@@ -2409,7 +2707,20 @@ function applyQualityMode(mode, isManual = true) {
   pierLight.intensity = (activeSkyMood === 'storm' ? 85 : 120 * currentCityOn) * ptMult;
   for (const pt of wfRockLights) pt.intensity = 75 * currentCityOn * ptMult;
 
-  // Weather particle density (100% / 60% / 25%)
+  // Weather particle density (100% / 60% / 25%) + High-Detail Architectural Layer & Interior Room Textures
+  const isLow = qualityMode === 'low';
+  highDetailGroup.visible = !isLow;
+  const rTex = isLow ? null : createInteriorRoomTexture();
+  if (archMats?.glass && archMats.glass.map !== rTex) {
+    archMats.glass.map = rTex;
+    archMats.glass.needsUpdate = true;
+  }
+  for (const h of houseWindowEntries) {
+    if (h.mat && h.mat.map !== rTex) {
+      h.mat.map = rTex;
+      h.mat.needsUpdate = true;
+    }
+  }
   const rainFrac = qualityMode === 'high' ? 1.0 : (qualityMode === 'medium' ? 0.6 : 0.25);
   rainGeo.setDrawRange(0, Math.floor(RAIN_COUNT * rainFrac) * 2);
   cloudLayerGroup.children.forEach((sp, idx) => {
@@ -6066,6 +6377,8 @@ window.__getUpgradeState = () => {
     activeBoatInScene: activeBoat ? Boolean(activeBoat.group.parent) : null,
     activeBoatY: activeBoat ? Number(activeBoat.group.position.y.toFixed(3)) : null,
     activeBoatWaterY: activeBoat ? Number(getWaterSurfaceY(activeBoat.group.position.x, activeBoat.group.position.z).toFixed(3)) : null,
+    highDetailVisible: highDetailGroup.visible,
+    interiorTexActive: Boolean(archMats?.glass?.map),
   };
 };
 window.__getPlotWorldPos = (id) => {
