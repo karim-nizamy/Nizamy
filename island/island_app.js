@@ -126,7 +126,7 @@ function updateCountdowns() {
   const remMs = Math.max(0, waveTargetMs - now.getTime());
   const d = Math.floor(remMs / 86400000);
   const h = Math.floor((remMs % 86400000) / 3600000);
-  const waveTxt = `🌊 الموجة القادمة: ${d}ي ${h}س`;
+  const waveTxt = `🎬 الحلقة القادمة: ${d}ي ${h}س`;
   document.getElementById('wave-chip').textContent = waveTxt;
   const drWave = document.getElementById('dr-wave-chip');
   if (drWave) drWave.textContent = waveTxt;
