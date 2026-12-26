@@ -922,14 +922,14 @@ for (let i = 0; i < WAKE_COUNT; i++) {
   wakePool.push(wm);
 }
 let wakeCursor = 0, wakeTimer = 0, wakeSide = 1;
-function spawnWake(x, z, scale0 = 0.85, scale1 = 3.6) {
+function spawnWake(x, z, scale0 = 0.48, scale1 = 2.15) {
   const wm = wakePool[wakeCursor];
   wakeCursor = (wakeCursor + 1) % WAKE_COUNT;
   wm.position.set(x, 0.14, z);
   wm.scale.set(scale0, 1, scale0);
-  wm.material.opacity = 0.72;
+  wm.material.opacity = 0.48;
   wm.visible = true;
-  wm.userData = { active: true, age: 0, maxAge: 1.55, scale0, scale1 };
+  wm.userData = { active: true, age: 0, maxAge: 1.35, scale0, scale1 };
 }
 
 // 3D Tsunami Sea-Spray particles (soft radial sprites — zero square pixels!)
@@ -948,26 +948,29 @@ tsunamiSpraySystem.visible = false;
 scene.add(tsunamiSpraySystem);
 let sprayCursor = 0;
 
-// Shared Architectural Upgrade Materials (built once, auto day/night glow!)
+// Shared Architectural Upgrade Materials (unified off-white, dark reflective glass, gold/emerald — zero garish orange/brown!)
 let archMats = null;
+let oldFlatBridgeMesh = null;
+let archedBridgeBuilt = false;
+let stairStepRiseMin = 0, stairStepRiseMax = 0;
 function ensureArchMaterials() {
   if (archMats) return archMats;
-  const lanternGlass = new THREE.MeshStandardMaterial({ color: '#FFE4A6', roughness: 0.15, emissive: '#FFAA44', emissiveIntensity: 0.45 });
-  const glass = new THREE.MeshStandardMaterial({ color: '#1F3A3F', roughness: 0.12, metalness: 0.25, emissive: '#EFA449', emissiveIntensity: 0.0 });
-  const ledStrip = new THREE.MeshStandardMaterial({ color: '#0B6E4A', roughness: 0.2, emissive: '#0BE78A', emissiveIntensity: 0.25 });
+  const lanternGlass = new THREE.MeshStandardMaterial({ color: '#FFE8B6', roughness: 0.14, emissive: '#FFBD66', emissiveIntensity: 0.45 });
+  const glass = new THREE.MeshStandardMaterial({ color: '#14262B', roughness: 0.08, metalness: 0.42, emissive: '#ECC078', emissiveIntensity: 0.0 });
+  const ledStrip = new THREE.MeshStandardMaterial({ color: '#0A7A50', roughness: 0.22, emissive: '#0BE78A', emissiveIntensity: 0.28 });
   dynamicGlowMats.push(
-    { mat: lanternGlass, dayColor: '#FFE8B8', nightColor: '#FFBD66', max: 2.3 },
-    { mat: glass, dayColor: '#1F3A3F', nightColor: '#F4AE54', max: 1.05 },
-    { mat: ledStrip, dayColor: '#0A7A50', nightColor: '#0BE78A', max: 1.45 }
+    { mat: lanternGlass, dayColor: '#FFE8B8', nightColor: '#FFBD66', max: 2.35 },
+    { mat: glass, dayColor: '#14262B', nightColor: '#ECC078', max: 0.92 },
+    { mat: ledStrip, dayColor: '#0A7A50', nightColor: '#0BE78A', max: 1.38 }
   );
   archMats = {
-    whiteStucco: new THREE.MeshStandardMaterial({ color: '#F1EEE8', roughness: 0.72, metalness: 0.04 }),
-    creamStucco: new THREE.MeshStandardMaterial({ color: '#E8DFCF', roughness: 0.76, metalness: 0.03 }),
-    darkBronze:  new THREE.MeshStandardMaterial({ color: '#2E2B26', roughness: 0.42, metalness: 0.55 }),
-    cedarWood:   new THREE.MeshStandardMaterial({ color: '#8A5630', roughness: 0.78, metalness: 0.05 }),
-    darkWood:    new THREE.MeshStandardMaterial({ color: '#54341E', roughness: 0.85, metalness: 0.04 }),
-    goldTrim:    new THREE.MeshStandardMaterial({ color: '#E6B330', roughness: 0.28, metalness: 0.78 }),
-    emeraldTrim: new THREE.MeshStandardMaterial({ color: '#0A7E50', roughness: 0.34, metalness: 0.28 }),
+    whiteStucco: new THREE.MeshStandardMaterial({ color: '#F4F3EF', roughness: 0.68, metalness: 0.04 }),
+    creamStucco: new THREE.MeshStandardMaterial({ color: '#EAE7E0', roughness: 0.72, metalness: 0.03 }),
+    darkBronze:  new THREE.MeshStandardMaterial({ color: '#26302E', roughness: 0.40, metalness: 0.55 }),
+    cedarWood:   new THREE.MeshStandardMaterial({ color: '#7D583B', roughness: 0.78, metalness: 0.04 }),
+    darkWood:    new THREE.MeshStandardMaterial({ color: '#4B3626', roughness: 0.85, metalness: 0.04 }),
+    goldTrim:    new THREE.MeshStandardMaterial({ color: '#DFB03A', roughness: 0.28, metalness: 0.78 }),
+    emeraldTrim: new THREE.MeshStandardMaterial({ color: '#0B7E52', roughness: 0.34, metalness: 0.28 }),
     stone:       new THREE.MeshStandardMaterial({ color: '#8C8881', roughness: 0.9, metalness: 0.02 }),
     foliage:     new THREE.MeshStandardMaterial({ color: '#267A39', roughness: 0.82 }),
     foliageLight:new THREE.MeshStandardMaterial({ color: '#349B49', roughness: 0.78 }),
@@ -1015,75 +1018,75 @@ function addPlanterTree(grp, x, z, mats) {
 }
 
 function addVillaThirdStory(grp, mats, railMat, height = 2.22, hasColumns = true) {
-  const cx = -0.35, cz = -0.45, y0 = 4.13;
-  const w = 3.28, d = 2.52;
-  // Stucco side/back core + panoramic recessed glass front wall
+  // Clean architectural setback (~82% of 2nd-floor roof slab centered at (-0.37, -0.51))
+  const cx = -0.37, cz = -0.51, y0 = 4.13;
+  const w = 3.04, d = 2.34;
+  // Off-white stucco core + recessed dark reflective glass facade
   const core = new THREE.Mesh(new THREE.BoxGeometry(w, height, d), mats.whiteStucco);
   core.position.set(cx, y0 + height * 0.5, cz);
   grp.add(core);
 
-  const glassFront = new THREE.Mesh(new THREE.BoxGeometry(w - 0.36, height - 0.42, 0.12), mats.glass);
+  const glassFront = new THREE.Mesh(new THREE.BoxGeometry(w - 0.34, height - 0.42, 0.12), mats.glass);
   glassFront.position.set(cx, y0 + height * 0.52, cz + d * 0.5 + 0.01);
-  const glassBack = new THREE.Mesh(new THREE.BoxGeometry(w - 0.56, height - 0.60, 0.10), mats.glass);
+  const glassBack = new THREE.Mesh(new THREE.BoxGeometry(w - 0.52, height - 0.58, 0.10), mats.glass);
   glassBack.position.set(cx, y0 + height * 0.52, cz - d * 0.5 - 0.01);
-  const glassSideL = new THREE.Mesh(new THREE.BoxGeometry(0.10, height - 0.60, d - 0.60), mats.glass);
+  const glassSideL = new THREE.Mesh(new THREE.BoxGeometry(0.10, height - 0.58, d - 0.56), mats.glass);
   glassSideL.position.set(cx - w * 0.5 - 0.01, y0 + height * 0.52, cz);
-  const glassSideR = new THREE.Mesh(new THREE.BoxGeometry(0.10, height - 0.60, d - 0.60), mats.glass);
+  const glassSideR = new THREE.Mesh(new THREE.BoxGeometry(0.10, height - 0.58, d - 0.56), mats.glass);
   glassSideR.position.set(cx + w * 0.5 + 0.01, y0 + height * 0.52, cz);
   grp.add(glassFront, glassBack, glassSideL, glassSideR);
 
-  // Thin vertical & horizontal bronze mullions for crisp apartment window grids (never solid blocks!)
-  for (const mx of [-0.95, -0.32, 0.32, 0.95]) {
+  // Flush vertical & horizontal slate-bronze mullions (crisp apartment window grid)
+  for (const mx of [-0.88, -0.29, 0.29, 0.88]) {
     const mull = new THREE.Mesh(new THREE.BoxGeometry(0.08, height - 0.36, 0.16), mats.darkBronze);
     mull.position.set(cx + mx, y0 + height * 0.52, cz + d * 0.5 + 0.02);
     grp.add(mull);
   }
-  const hMullF = new THREE.Mesh(new THREE.BoxGeometry(w - 0.32, 0.09, 0.16), mats.darkBronze);
+  const hMullF = new THREE.Mesh(new THREE.BoxGeometry(w - 0.30, 0.09, 0.16), mats.darkBronze);
   hMullF.position.set(cx, y0 + height * 0.52, cz + d * 0.5 + 0.02);
   grp.add(hMullF);
   for (const sx of [-1, 1]) {
-    const sMull = new THREE.Mesh(new THREE.BoxGeometry(0.14, height - 0.56, 0.08), mats.darkBronze);
+    const sMull = new THREE.Mesh(new THREE.BoxGeometry(0.14, height - 0.54, 0.08), mats.darkBronze);
     sMull.position.set(cx + sx * (w * 0.5 + 0.02), y0 + height * 0.52, cz);
     grp.add(sMull);
   }
 
-  // Overhanging cornice slab + gold accent edge
-  const cornice = new THREE.Mesh(new THREE.BoxGeometry(w + 0.42, 0.22, d + 0.50), mats.whiteStucco);
-  cornice.position.set(cx, y0 + height + 0.10, cz + 0.08);
-  const trim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.46, 0.08, d + 0.54), railMat);
-  trim.position.set(cx, y0 + height + 0.21, cz + 0.08);
+  // Refined cornice slab + thin gold/emerald accent edge
+  const cornice = new THREE.Mesh(new THREE.BoxGeometry(w + 0.30, 0.20, d + 0.36), mats.whiteStucco);
+  cornice.position.set(cx, y0 + height + 0.10, cz + 0.05);
+  const trim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.34, 0.07, d + 0.40), railMat);
+  trim.position.set(cx, y0 + height + 0.20, cz + 0.05);
   grp.add(cornice, trim);
 
-  // Cantilevered Front Balcony + Golden Balustrade
+  // Compact recessed front balcony + refined balustrade
   const balZ0 = cz + d * 0.5;
-  const balD = 0.72;
-  const balFloor = new THREE.Mesh(new THREE.BoxGeometry(w + 0.18, 0.14, balD), mats.creamStucco);
+  const balD = 0.56;
+  const balFloor = new THREE.Mesh(new THREE.BoxGeometry(w + 0.10, 0.14, balD), mats.creamStucco);
   balFloor.position.set(cx, y0 + 0.08, balZ0 + balD * 0.5);
   grp.add(balFloor);
 
-  const railY = y0 + 0.68;
-  const topFront = new THREE.Mesh(new THREE.BoxGeometry(w + 0.18, 0.07, 0.08), railMat);
+  const railY = y0 + 0.64;
+  const topFront = new THREE.Mesh(new THREE.BoxGeometry(w + 0.10, 0.065, 0.075), railMat);
   topFront.position.set(cx, railY, balZ0 + balD - 0.04);
   grp.add(topFront);
   for (const sx of [-1, 1]) {
-    const sideRail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.07, balD), railMat);
-    sideRail.position.set(cx + sx * (w * 0.5 + 0.05), railY, balZ0 + balD * 0.5);
+    const sideRail = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.065, balD), railMat);
+    sideRail.position.set(cx + sx * (w * 0.5 + 0.02), railY, balZ0 + balD * 0.5);
     grp.add(sideRail);
   }
   for (let bi = -4; bi <= 4; bi++) {
-    const bal = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.56, 0.055), railMat);
-    bal.position.set(cx + bi * (w * 0.115), y0 + 0.40, balZ0 + balD - 0.04);
+    const bal = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.52, 0.05), railMat);
+    bal.position.set(cx + bi * (w * 0.112), y0 + 0.38, balZ0 + balD - 0.04);
     grp.add(bal);
   }
 
   if (hasColumns) {
     for (const sx of [-1, 1]) {
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, height, 8), railMat);
-      col.position.set(cx + sx * (w * 0.5 - 0.05), y0 + height * 0.5, balZ0 + balD - 0.10);
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.11, height, 8), railMat);
+      col.position.set(cx + sx * (w * 0.5 - 0.06), y0 + height * 0.5, balZ0 + balD - 0.09);
       grp.add(col);
-      // Hanging warm balcony lantern
-      const hang = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.22, 0.14), mats.lanternGlass);
-      hang.position.set(cx + sx * (w * 0.34), y0 + height - 0.24, balZ0 + 0.36);
+      const hang = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.20, 0.12), mats.lanternGlass);
+      hang.position.set(cx + sx * (w * 0.32), y0 + height - 0.22, balZ0 + 0.30);
       grp.add(hang);
     }
   }
@@ -1091,7 +1094,7 @@ function addVillaThirdStory(grp, mats, railMat, height = 2.22, hasColumns = true
 
 function buildArchitecturalUpgrade(preset, grp) {
   const mats = ensureArchMaterials();
-  const cx = -0.35, cz = -0.45;
+  const cx = -0.37, cz = -0.51;
 
   if (preset === 'founder_l1' || preset === 'resident_l4') {
     const awning = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.12, 0.85), mats.darkBronze);
@@ -1108,31 +1111,30 @@ function buildArchitecturalUpgrade(preset, grp) {
     grp.add(awning);
     addGroundLantern(grp, -1.68, 1.82, 0.72, mats);
     addGroundLantern(grp, 1.35, 1.82, 0.72, mats);
-    // Ornamental entrance planter trees
     addPlanterTree(grp, -1.96, 1.48, mats);
     addPlanterTree(grp, 1.62, 1.48, mats);
 
-    // Rooftop Wooden Pergola (tightly seated atop roof terrace, 4 sturdy columns, 2 beams, 7 cedar slats, 6 warm bulbs)
-    const yBase = 4.13, pH = 1.62, halfX = 1.38, halfZ = 1.08;
+    // Compact Rooftop Wooden Pergola (~78% of roof slab, centered at (-0.37,-0.51), ZERO overhang!)
+    const yBase = 4.13, pH = 1.22, halfX = 1.04, halfZ = 0.82;
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
-        const col = new THREE.Mesh(new THREE.BoxGeometry(0.16, pH, 0.16), mats.darkWood);
+        const col = new THREE.Mesh(new THREE.BoxGeometry(0.13, pH, 0.13), mats.darkWood);
         col.position.set(cx + sx * halfX, yBase + pH * 0.5, cz + sz * halfZ);
         grp.add(col);
       }
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, halfZ * 2 + 0.44), mats.darkWood);
-      beam.position.set(cx + sx * halfX, yBase + pH + 0.06, cz);
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.14, halfZ * 2 + 0.24), mats.darkWood);
+      beam.position.set(cx + sx * halfX, yBase + pH + 0.05, cz);
       grp.add(beam);
     }
     for (let i = -3; i <= 3; i++) {
-      const slat = new THREE.Mesh(new THREE.BoxGeometry(halfX * 2 + 0.56, 0.10, 0.14), mats.cedarWood);
-      slat.position.set(cx, yBase + pH + 0.18, cz + i * 0.34);
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(halfX * 2 + 0.28, 0.08, 0.11), mats.cedarWood);
+      slat.position.set(cx, yBase + pH + 0.15, cz + i * 0.24);
       grp.add(slat);
     }
-    for (const sx of [-0.82, 0, 0.82]) {
-      for (const sz of [-0.52, 0.52]) {
-        const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.12), mats.lanternGlass);
-        bulb.position.set(cx + sx, yBase + pH - 0.08, cz + sz);
+    for (const sx of [-0.62, 0, 0.62]) {
+      for (const sz of [-0.38, 0.38]) {
+        const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.12, 0.10), mats.lanternGlass);
+        bulb.position.set(cx + sx, yBase + pH - 0.06, cz + sz);
         grp.add(bulb);
       }
     }
@@ -1153,46 +1155,45 @@ function buildArchitecturalUpgrade(preset, grp) {
     addPlanterTree(grp, 1.66, 1.50, mats);
     addVillaThirdStory(grp, mats, mats.goldTrim, 2.22, true);
 
-    // 4th-Story Glass Penthouse Sky-Tower (y = 6.56..8.74) with crisp window mullions
-    const y4 = 6.56, h4 = 2.18, tw = 2.38, td = 1.96;
+    // 4th-Story Penthouse Sky-Tower with clean setback (71% of 3rd story, y = 6.35..8.52)
+    const y4 = 6.35, h4 = 2.16, tw = 2.16, td = 1.74;
     const towerCore = new THREE.Mesh(new THREE.BoxGeometry(tw, h4, td), mats.glass);
     towerCore.position.set(cx, y4 + h4 * 0.5, cz);
     grp.add(towerCore);
-    for (const mx of [-0.42, 0.42]) {
+    for (const mx of [-0.38, 0.38]) {
       const vm = new THREE.Mesh(new THREE.BoxGeometry(0.08, h4, td + 0.08), mats.darkBronze);
       vm.position.set(cx + mx, y4 + h4 * 0.5, cz);
       grp.add(vm);
     }
-
-    // Emerald & Gold architectural frame mullions
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
-        const corner = new THREE.Mesh(new THREE.BoxGeometry(0.18, h4 + 0.08, 0.18), mats.goldTrim);
+        const corner = new THREE.Mesh(new THREE.BoxGeometry(0.16, h4 + 0.06, 0.16), mats.goldTrim);
         corner.position.set(cx + sx * (tw * 0.5), y4 + h4 * 0.5, cz + sz * (td * 0.5));
         grp.add(corner);
       }
     }
-    const midBand = new THREE.Mesh(new THREE.BoxGeometry(tw + 0.16, 0.14, td + 0.16), mats.emeraldTrim);
+    const midBand = new THREE.Mesh(new THREE.BoxGeometry(tw + 0.14, 0.12, td + 0.14), mats.emeraldTrim);
     midBand.position.set(cx, y4 + h4 * 0.5, cz);
-    const roofCap = new THREE.Mesh(new THREE.BoxGeometry(tw + 0.52, 0.24, td + 0.48), mats.emeraldTrim);
+    const roofCap = new THREE.Mesh(new THREE.BoxGeometry(tw + 0.40, 0.22, td + 0.38), mats.emeraldTrim);
     roofCap.position.set(cx, y4 + h4 + 0.10, cz);
-    const crownTrim = new THREE.Mesh(new THREE.BoxGeometry(tw + 0.56, 0.09, td + 0.52), mats.goldTrim);
-    crownTrim.position.set(cx, y4 + h4 + 0.24, cz);
+    const crownTrim = new THREE.Mesh(new THREE.BoxGeometry(tw + 0.44, 0.08, td + 0.42), mats.goldTrim);
+    crownTrim.position.set(cx, y4 + h4 + 0.22, cz);
     grp.add(midBand, roofCap, crownTrim);
 
-    // 4 vertical LED architectural corner strips (y = 2.0..8.65)
+    // FLUSH vertical LED corner strips attached directly to 3rd-story & 4th-story corners (ZERO floating!)
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
-        const led = new THREE.Mesh(new THREE.BoxGeometry(0.09, 6.45, 0.09), mats.ledStrip);
-        led.position.set(cx + sx * 1.66, 5.38, cz + sz * 1.28);
-        grp.add(led);
+        const led3 = new THREE.Mesh(new THREE.BoxGeometry(0.075, 2.20, 0.075), mats.ledStrip);
+        led3.position.set(cx + sx * 1.52, 4.13 + 1.10, cz + sz * 1.17);
+        const led4 = new THREE.Mesh(new THREE.BoxGeometry(0.075, h4, 0.075), mats.ledStrip);
+        led4.position.set(cx + sx * (tw * 0.5 + 0.04), y4 + h4 * 0.5, cz + sz * (td * 0.5 + 0.04));
+        grp.add(led3, led4);
       }
     }
-    // 4 glowing rooftop corner lanterns
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
-        const rl = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.28, 0.18), mats.lanternGlass);
-        rl.position.set(cx + sx * (tw * 0.5 + 0.12), y4 + h4 + 0.40, cz + sz * (td * 0.5 + 0.12));
+        const rl = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.24, 0.16), mats.lanternGlass);
+        rl.position.set(cx + sx * (tw * 0.5 + 0.08), y4 + h4 + 0.36, cz + sz * (td * 0.5 + 0.08));
         grp.add(rl);
       }
     }
@@ -1294,6 +1295,7 @@ function createTaperedHullGeometry(length, beam, depth, sternRatio = 0.58) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
+  geo.computeBoundingSphere();
   return geo;
 }
 
@@ -1323,6 +1325,7 @@ function buildCurvedSailGeometry(height, foot, belly = 0.72) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
+  geo.computeBoundingSphere();
   return geo;
 }
 
@@ -1351,6 +1354,7 @@ function createHullDeckGeometry(length, beam, sternRatio = 0.62, depth = 0.10) {
   shape.closePath();
   const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false });
   geo.rotateX(-Math.PI / 2);
+  geo.computeBoundingSphere();
   return geo;
 }
 
@@ -1502,6 +1506,7 @@ function buildBoatMesh(boatType) {
 }
 
 function rebuildMooredBoats() {
+  boatsGroup.frustumCulled = false;
   while (boatsGroup.children.length) boatsGroup.remove(boatsGroup.children[0]);
   mooredBoats = [];
   boatByPlotId = new Map();
@@ -1509,6 +1514,7 @@ function rebuildMooredBoats() {
 
   // Register Arabian Pier Sailboat as a public rideable classic boat
   if (arabianBoatGroup) {
+    arabianBoatGroup.frustumCulled = false;
     const pierRec = {
       id: 'pier_public',
       plotId: null,
@@ -1525,6 +1531,7 @@ function rebuildMooredBoats() {
       ph: 0.4,
     };
     arabianBoatGroup.traverse((c) => {
+      c.frustumCulled = false;
       if (c.isMesh) {
         c.userData.boatId = pierRec.id;
         boatClickMeshes.push(c);
@@ -1533,7 +1540,7 @@ function rebuildMooredBoats() {
     mooredBoats.push(pierRec);
   }
 
-  // Moor boats for every visible resident whose level grants a boatType
+  // Moor boats further out in clear turquoise water (6-9m away from sand!)
   let idx = 0;
   for (const id of visiblePlotIds) {
     if (extraOwnerByPlotId.has(id)) continue;
@@ -1543,15 +1550,16 @@ function rebuildMooredBoats() {
     const bType = lvInfo.cur.boatType;
     if (!bType) continue;
 
-    // Distribute smoothly around the shore avoiding the pier corridor (|angle from +Z| >= 0.28 rad)
+    // Distribute smoothly around the shore avoiding the pier corridor & river mouth
     let ang = 0.45 + idx * 0.62;
     if (Math.abs(Math.sin(ang)) < 0.26 && Math.cos(ang) > 0) ang += 0.55;
-    const rad = 154 + (idx % 3) * 6.5;
+    const rad = 162 + (idx % 3) * 6.5;
     const bx = Math.sin(ang) * rad;
     const bz = Math.cos(ang) * rad;
     const yaw = ang + Math.PI * 0.5;
 
     const { group, sailMesh, flagMesh } = buildBoatMesh(bType);
+    group.frustumCulled = false;
     group.position.set(bx, 0.08, bz);
     group.rotation.y = yaw;
     boatsGroup.add(group);
@@ -1574,6 +1582,7 @@ function rebuildMooredBoats() {
       ph: idx * 1.15,
     };
     group.traverse((c) => {
+      c.frustumCulled = false;
       if (c.isMesh) {
         c.userData.boatId = rec.id;
         boatClickMeshes.push(c);
@@ -1628,7 +1637,7 @@ function enterSailingMode(boatRec) {
   boatPushVelX = 0; boatPushVelZ = 0;
   sailBoostMobile = false;
   sailCamYawOffset = 0;
-  sailCamPitch = 0.24;
+  sailCamPitch = 0.28;
   tsunamiEncounterIntensity = 0;
   tsunamiDrenchLevel = 0;
   camAnim = null;
@@ -1643,7 +1652,7 @@ function enterSailingMode(boatRec) {
   const bMeta = BOAT_TYPES[boatRec.boatType] || BOAT_TYPES.classic_wood;
   const labelPrefix = boatRec.boatType === 'royal_yacht' ? 'يخت' : 'قارب';
   const nameEl = document.getElementById('sail-boat-name');
-  if (nameEl) nameEl.textContent = `${bMeta.icon} ${labelPrefix} ${boatRec.handle}`;
+  if (nameEl) nameEl.innerHTML = `${bMeta.icon} ${labelPrefix} <span dir="ltr">${boatRec.handle}</span>`;
   joyPointerId = null;
   unlockAudioOnce();
 }
@@ -1788,10 +1797,17 @@ async function loadWorld() {
       landmarkMeshes.push(obj);
     }
     if (/Island_Land|Central_Plaza|Roads_And_Rings|Wooden_Pier|Mountain_Realistic|Bridge/.test(fullName)) {
-      obj.userData.surfaceTag = /Wooden_Pier|Bridge/.test(fullName) ? 'wood'
-        : (/Central_Plaza|Roads_And_Rings/.test(fullName) ? 'stone'
-        : (/Mountain_Realistic/.test(fullName) ? 'rock' : 'grass'));
-      walkableMeshes.push(obj);
+      const mNameLow = (Array.isArray(obj.material) ? obj.material : [obj.material]).map((m) => (m?.name || '').toLowerCase()).join(' ');
+      if (/Roads_And_Rings/.test(fullName) && mNameLow.includes('mat_pier_wood')) {
+        // Hide old flat wooden bridge deck — replaced with illuminated Arched Wooden Bridge!
+        oldFlatBridgeMesh = obj;
+        obj.visible = false;
+      } else {
+        obj.userData.surfaceTag = /Wooden_Pier|Bridge/.test(fullName) ? 'wood'
+          : (/Central_Plaza|Roads_And_Rings/.test(fullName) ? 'stone'
+          : (/Mountain_Realistic/.test(fullName) ? 'rock' : 'grass'));
+        walkableMeshes.push(obj);
+      }
     }
     if (/Nizamy_Central_Mosque/.test(fullName)) {
       const mNames = (Array.isArray(obj.material) ? obj.material : [obj.material]).map((m) => (m?.name || '').toLowerCase()).join(' ');
@@ -2818,18 +2834,42 @@ function buildContinuousRiver(terrainScene) {
     pts.push(new THREE.Vector3(bx, by, bz));
   }
   const lastPt = pts[pts.length - 1];
-  if (lastPt.x < 146) {
-    pts.push(new THREE.Vector3(144, 0.25, lastPt.z));
-    pts.push(new THREE.Vector3(154, 0.04, lastPt.z));
-  } else {
-    pts.push(new THREE.Vector3(154, 0.04, lastPt.z));
-  }
+  pts.push(new THREE.Vector3(Math.max(142, lastPt.x + 6), 0.34, lastPt.z));
+  pts.push(new THREE.Vector3(158, 0.12, lastPt.z));
 
   const curve = new THREE.CatmullRomCurve3(pts);
-  const segs = 96;
+  const segs = 112;
   const rPos = [], rUvs = [], rIdx = [];
   const terrainOnly = walkableMeshes.filter((m) => /Island_Land/.test(`${m.parent?.name || ''} ${m.name || ''}`));
   riverSpinePts = [];
+  const rawHeights = [];
+  const groundFloor = [];
+
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs;
+    const p = curve.getPoint(t);
+    let gY = 0.0;
+    if (terrainOnly.length) {
+      _v1.set(p.x, 24, p.z);
+      raycaster.set(_v1, _vDown);
+      const th = raycaster.intersectObjects(terrainOnly, false);
+      if (th.length) gY = th[0].point.y;
+    }
+    groundFloor.push(gY);
+    const oceanY = 0.06;
+    const underBridge = (p.x >= 55 && p.x <= 68);
+    let wy = underBridge
+      ? Math.max(gY + 0.14, 3.15)
+      : Math.max(p.y, gY + 0.16, oceanY + 0.06);
+    if (t >= 0.94) wy = Math.max(oceanY + 0.06, Math.min(wy, 0.24));
+    rawHeights.push(wy);
+  }
+  // Gentle 3-point smoothing pass while strictly guaranteeing river NEVER dips below sand or ocean!
+  const smoothY = rawHeights.map((y, i) => {
+    if (i === 0 || i === segs) return y;
+    const avg = (rawHeights[i - 1] + y + rawHeights[i + 1]) / 3;
+    return Math.max(avg, groundFloor[i] + 0.14, 0.12);
+  });
 
   for (let i = 0; i <= segs; i++) {
     const t = i / segs;
@@ -2838,21 +2878,10 @@ function buildContinuousRiver(terrainScene) {
     const nx = -tan.z, nz = tan.x;
     const nLen = Math.hypot(nx, nz) || 1;
     const px = nx / nLen, pz = nz / nLen;
-    const hw = 2.6 + Math.pow(t, 2.2) * 2.4; // gently widens as it enters ocean
-
-    let wy = p.y;
-    const underBridge = (p.x >= 53.5 && p.x <= 68.5);
-    if (underBridge) {
-      wy = 3.22;
-    } else if (t > 0.03 && t < 0.88 && terrainOnly.length) {
-      _v1.set(p.x, 20, p.z);
-      raycaster.set(_v1, _vDown);
-      const th = raycaster.intersectObjects(terrainOnly, false);
-      if (th.length) wy = Math.max(wy, th[0].point.y + 0.16);
-    } else if (t >= 0.94) {
-      wy = Math.max(0.05, wy);
-    }
-    riverSpinePts.push({ x: p.x, y: wy, z: p.z, hw });
+    // Smoothly widen river mouth to ~9.4m half-width so boats can sail inside cleanly!
+    const hw = 2.6 + Math.pow(t, 1.9) * 6.8;
+    const wy = smoothY[i];
+    riverSpinePts.push({ x: p.x, y: wy, z: p.z, hw, tx: tan.x, tz: tan.z });
 
     rPos.push(p.x - px * hw, wy, p.z - pz * hw);
     rPos.push(p.x + px * hw, wy, p.z + pz * hw);
@@ -2892,12 +2921,13 @@ function buildContinuousRiver(terrainScene) {
         float c2 = sin(flow * 1.85 - vRvUv.y * 12.0 + uRvTime * 0.7);
         float streak = smoothstep(0.32, 0.94, c1 * 0.6 + c2 * 0.4);
         float edge = 1.0 - smoothstep(0.0, 0.22, min(vRvUv.y, 1.0 - vRvUv.y));
-        float mouth = smoothstep(0.84, 1.0, vRvUv.x);
-        vec3 base = mix(vec3(0.11, 0.56, 0.70), vec3(0.09, 0.48, 0.62), mouth);
-        diffuseColor.rgb = mix(base, vec3(0.88, 0.97, 1.0), clamp((streak * 0.48 + edge * 0.38) * (1.0 - mouth * 0.5), 0.0, 0.85));`
+        float mouth = smoothstep(0.78, 1.0, vRvUv.x);
+        float mouthFoam = mouth * (1.0 - mouth) * 3.6 * smoothstep(0.25, 0.85, c1 * 0.5 + 0.5);
+        vec3 base = mix(vec3(0.11, 0.56, 0.70), vec3(0.08, 0.46, 0.62), mouth);
+        diffuseColor.rgb = mix(base, vec3(0.90, 0.98, 1.0), clamp((streak * 0.48 + edge * 0.36) * (1.0 - mouth * 0.45) + mouthFoam * 0.45, 0.0, 0.88));`
       );
   };
-  rMat.customProgramCacheKey = () => 'nizamy_continuous_river_v2';
+  rMat.customProgramCacheKey = () => 'nizamy_continuous_river_v3';
 
   const riverMesh = new THREE.Mesh(rGeo, rMat);
   riverMesh.receiveShadow = true;
@@ -2905,6 +2935,144 @@ function buildContinuousRiver(terrainScene) {
   scene.add(riverMesh);
   landmarkMeshes.push(riverMesh);
   riverContinuous = true;
+
+  // Build Illuminated Arched Wooden Bridge spanning the river smoothly with ZERO road gap!
+  buildArchedRiverBridge();
+}
+
+function buildArchedRiverBridge() {
+  if (archedBridgeBuilt) return;
+  const mats = ensureArchMaterials();
+  const cedar = mats.cedarWood;
+  const darkW = mats.darkWood;
+
+  // Span endpoints along r≈71.3m diagonal stone ring road (extended +1.2m into road banks for 0 gap!)
+  const pA = new THREE.Vector3(55.4, 4.18, -43.5);
+  const pB = new THREE.Vector3(67.2, 4.18, -27.2);
+  const dir = pB.clone().sub(pA);
+  const spanLen = dir.length();
+  const yaw = Math.atan2(dir.x, dir.z);
+  const mid = pA.clone().add(pB).multiplyScalar(0.5);
+
+  const bridgeGroup = new THREE.Group();
+  bridgeGroup.position.set(mid.x, 4.18, mid.z);
+  bridgeGroup.rotation.y = yaw;
+  scene.add(bridgeGroup);
+
+  const segs = 26;
+  const width = 4.6;
+  const archRise = 1.98; // graceful arch peaking around y=6.16m with generous boat clearance below!
+  const archY = (u) => Math.sin(u * Math.PI) * archRise;
+
+  for (let i = 0; i < segs; i++) {
+    const u0 = i / segs, u1 = (i + 1) / segs, um = (u0 + u1) * 0.5;
+    const z0 = (u0 - 0.5) * spanLen, z1 = (u1 - 0.5) * spanLen;
+    const y0 = archY(u0), y1 = archY(u1);
+    const dz = z1 - z0, dy = y1 - y0;
+    const segLen = Math.hypot(dz, dy) + 0.08;
+    const slope = Math.atan2(dy, dz);
+
+    // Alternating warm timber planks
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(width, 0.24, segLen), i % 2 === 0 ? cedar : darkW);
+    plank.position.set(0, (y0 + y1) * 0.5 - 0.06, (z0 + z1) * 0.5);
+    plank.rotation.x = -slope;
+    plank.castShadow = true; plank.receiveShadow = true;
+    plank.userData.landmarkKey = 'waterfall';
+    plank.userData.surfaceTag = 'wood';
+    bridgeGroup.add(plank);
+    landmarkMeshes.push(plank);
+    walkableMeshes.push(plank);
+
+    // Side curved laminated arch beams + handrail + balusters
+    for (const sx of [-1, 1]) {
+      const bx = sx * (width * 0.5 - 0.14);
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.34, segLen + 0.04), darkW);
+      beam.position.set(bx, (y0 + y1) * 0.5 - 0.22, (z0 + z1) * 0.5);
+      beam.rotation.x = -slope;
+      bridgeGroup.add(beam);
+
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, segLen + 0.04), cedar);
+      rail.position.set(bx, (y0 + y1) * 0.5 + 0.96, (z0 + z1) * 0.5);
+      rail.rotation.x = -slope;
+      bridgeGroup.add(rail);
+
+      if (i % 2 === 0) {
+        const bal = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.98, 0.10), darkW);
+        bal.position.set(bx, y0 + 0.48, z0);
+        bridgeGroup.add(bal);
+      }
+    }
+  }
+
+  // 4 Timber Support Pilings descending firmly into riverbed
+  for (const u of [0.22, 0.78]) {
+    const pz = (u - 0.5) * spanLen;
+    const py = archY(u);
+    for (const sx of [-1, 1]) {
+      const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.24, py + 3.8, 8), darkW);
+      piling.position.set(sx * (width * 0.5 - 0.25), (py - 3.8) * 0.5, pz);
+      bridgeGroup.add(piling);
+    }
+  }
+
+  // 6 Warm Glowing Lanterns (3 per side at u = 0.16, 0.50, 0.84) + crest PointLight
+  for (const u of [0.16, 0.50, 0.84]) {
+    const pz = (u - 0.5) * spanLen;
+    const py = archY(u);
+    for (const sx of [-1, 1]) {
+      const lx = sx * (width * 0.5 - 0.14);
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.85, 0.18), darkW);
+      post.position.set(lx, py + 0.92, pz);
+      const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.34, 0.26), mats.lanternGlass);
+      bulb.position.set(lx, py + 1.98, pz);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.18, 4), mats.darkBronze);
+      cap.rotation.y = Math.PI / 4;
+      cap.position.set(lx, py + 2.24, pz);
+      bridgeGroup.add(post, bulb, cap);
+
+      const halo = new THREE.Sprite(lanternHaloMat);
+      const wPos = new THREE.Vector3(lx, py + 1.98, pz).applyMatrix4(
+        new THREE.Matrix4().compose(bridgeGroup.position, bridgeGroup.quaternion, new THREE.Vector3(1, 1, 1))
+      );
+      halo.position.copy(wPos);
+      halo.scale.set(3.4, 3.4, 1);
+      lanternHaloGroup.add(halo);
+    }
+  }
+  const bridgeLight = new THREE.PointLight('#FFB458', 5.5, 24, 1.4);
+  bridgeLight.position.set(mid.x, 4.18 + archRise + 1.8, mid.z);
+  scene.add(bridgeLight);
+  wfRockLights.push(bridgeLight);
+  archedBridgeBuilt = true;
+}
+
+function sampleLowerRiverChannel(x, z) {
+  if (x < 70 || riverSpinePts.length < 4) return { inChannel: false };
+  let best = null, bestD = Infinity;
+  for (let i = 0; i < riverSpinePts.length - 1; i++) {
+    const a = riverSpinePts[i], b = riverSpinePts[i + 1];
+    if (b.x < 70) continue;
+    const abx = b.x - a.x, abz = b.z - a.z;
+    const len2 = abx * abx + abz * abz;
+    if (len2 < 1e-4) continue;
+    const t = Math.max(0, Math.min(1, ((x - a.x) * abx + (z - a.z) * abz) / len2));
+    const cx = a.x + abx * t, cz = a.z + abz * t;
+    const d = Math.hypot(x - cx, z - cz);
+    const hw = a.hw + (b.hw - a.hw) * t;
+    if (d <= hw + 1.2 && d < bestD) {
+      bestD = d;
+      const dLen = Math.hypot(abx, abz) || 1;
+      best = {
+        inChannel: true,
+        cx, cz, hw, distFromCenter: d,
+        waterY: a.y + (b.y - a.y) * t,
+        dirX: abx / dLen,
+        dirZ: abz / dLen,
+        progress: i / (riverSpinePts.length - 1),
+      };
+    }
+  }
+  return best || { inChannel: false };
 }
 
 function sampleRiverOrPool(x, z) {
@@ -2954,60 +3122,103 @@ function buildMountainSpiralTrail(terrainScene) {
   });
   dynamicGlowMats.push({ mat: glowMat, dayColor: '#34494E', nightColor: '#FFD18A', max: 2.3 });
 
-  const steps = 112;
-  // Start on the WEST flank clear of the waterfall/plunge pool & wrap WEST -> NORTH -> EAST -> SUMMIT!
+  const startY = 4.20;
+  const endY = peakY + 0.18;
+  const steps = Math.max(96, Math.round((endY - startY) / 0.30)); // strictly uniform ~0.30m step rise!
+  // Start slightly outward on the WEST flank clear of the waterfall & wrap cleanly to SUMMIT
   const startAng = -Math.PI * 0.38;
   const totalTurns = -1.16 * Math.PI * 2;
-  const startRad = 41.0;
-  const endRad = 3.8;
+  const startRad = 44.0;
+  const endRad = 4.5;
 
-  // Continuous walkable tread collision helper + crisp rustic embedded stone steps
-  const treadGeo = new THREE.BoxGeometry(3.2, 0.72, 1.85);
-  const postGeo = new THREE.CylinderGeometry(0.10, 0.12, 1.25, 6);
-  const lampGeo = new THREE.SphereGeometry(0.18, 8, 6);
-
+  // Pre-pass: compute outward radial clearance so NO rock pokes through any uniform tread
+  const rawExtra = new Float32Array(steps + 1);
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
     const ang = startAng + t * totalTurns;
-    const rad = THREE.MathUtils.lerp(startRad, endRad, Math.pow(t, 0.92));
+    const baseRad = THREE.MathUtils.lerp(startRad, endRad, Math.pow(t, 0.92));
+    const sy = THREE.MathUtils.lerp(startY, endY, t);
+    let extra = 0;
+    for (let trial = 0; trial < 8; trial++) {
+      const rTry = baseRad + extra;
+      _v1.set(peakX + Math.sin(ang) * rTry, peakY + 14, peakZ + Math.cos(ang) * rTry);
+      raycaster.set(_v1, _vDown);
+      const hit = raycaster.intersectObject(mMesh, false);
+      if (!hit.length || hit[0].point.y <= sy - 0.14) break;
+      extra += 0.9;
+    }
+    rawExtra[i] = extra;
+  }
+  // 5-point moving average smooths the outward curve nicely
+  const smoothExtra = new Float32Array(steps + 1);
+  for (let i = 0; i <= steps; i++) {
+    let sum = 0, cnt = 0;
+    for (let k = -2; k <= 2; k++) {
+      const j = i + k;
+      if (j >= 0 && j <= steps) { sum += rawExtra[j]; cnt++; }
+    }
+    smoothExtra[i] = sum / cnt;
+  }
+
+  const treadGeo = new THREE.BoxGeometry(3.2, 0.24, 1.55);
+  const foundGeo = new THREE.BoxGeometry(3.12, 5.6, 1.48); // retaining wall extending into mountain
+  const curbGeo = new THREE.BoxGeometry(0.28, 0.48, 1.62);
+  const postGeo = new THREE.CylinderGeometry(0.10, 0.12, 1.32, 6);
+  const lampGeo = new THREE.BoxGeometry(0.22, 0.28, 0.22);
+
+  let prevSy = null;
+  stairStepRiseMin = Infinity;
+  stairStepRiseMax = 0;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const ang = startAng + t * totalTurns;
+    const rad = THREE.MathUtils.lerp(startRad, endRad, Math.pow(t, 0.92)) + smoothExtra[i];
     const sx = peakX + Math.sin(ang) * rad;
     const sz = peakZ + Math.cos(ang) * rad;
-    const targetY = THREE.MathUtils.lerp(4.25, peakY + 0.18, t);
-
-    // Sample real rock height beneath step so treads sit solidly embedded (zero floating!)
-    _v1.set(sx, peakY + 12, sz);
-    raycaster.set(_v1, _vDown);
-    const hit = raycaster.intersectObject(mMesh, false);
-    const rockY = hit.length ? hit[0].point.y : targetY - 0.35;
-    const sy = Math.max(targetY, rockY + 0.10);
-
+    const sy = THREE.MathUtils.lerp(startY, endY, t); // STRICTLY monotonic uniform rise!
+    if (prevSy !== null) {
+      const dr = sy - prevSy;
+      if (dr < stairStepRiseMin) stairStepRiseMin = dr;
+      if (dr > stairStepRiseMax) stairStepRiseMax = dr;
+    }
+    prevSy = sy;
     if (i === 0) mountainTrailStart = { x: sx, y: sy + 0.45, z: sz };
 
+    // Crisp uniform top stone tread
     const tread = new THREE.Mesh(treadGeo, i % 2 === 0 ? stoneMat : darkStone);
-    tread.position.set(sx, sy - 0.24, sz);
+    tread.position.set(sx, sy - 0.12, sz);
     tread.rotation.y = ang;
     tread.receiveShadow = true;
-    tread.castShadow = (i % 4 === 0);
+    tread.castShadow = (i % 5 === 0);
     tread.userData.surfaceTag = 'stone';
     mountainTrailGroup.add(tread);
     walkableMeshes.push(tread);
 
-    // Trail wood posts every 7 steps, glowing warm guide lantern every 14 steps
-    if (i > 0 && i < steps && i % 7 === 0) {
-      const outX = sx + Math.sin(ang) * 1.38;
-      const outZ = sz + Math.cos(ang) * 1.38;
+    // Solid retaining-wall foundation descending into the mountain (ZERO floating steps!)
+    const found = new THREE.Mesh(foundGeo, darkStone);
+    found.position.set(sx, sy - 0.24 - 2.8, sz);
+    found.rotation.y = ang;
+    mountainTrailGroup.add(found);
+
+    // Low outer stone parapet curb
+    const outX = sx + Math.sin(ang) * 1.46;
+    const outZ = sz + Math.cos(ang) * 1.46;
+    const curb = new THREE.Mesh(curbGeo, darkStone);
+    curb.position.set(outX, sy + 0.20, outZ);
+    curb.rotation.y = ang;
+    mountainTrailGroup.add(curb);
+
+    // Evenly spaced guide lantern every 12 steps right up to the summit platform
+    if (i > 0 && i < steps && i % 12 === 0) {
       const post = new THREE.Mesh(postGeo, postMat);
-      post.position.set(outX, sy + 0.62, outZ);
-      mountainTrailGroup.add(post);
-      if (i % 14 === 0) {
-        const lamp = new THREE.Mesh(lampGeo, glowMat);
-        lamp.position.set(outX, sy + 1.34, outZ);
-        mountainTrailGroup.add(lamp);
-        const halo = new THREE.Sprite(lanternHaloMat);
-        halo.position.set(outX, sy + 1.34, outZ);
-        halo.scale.set(2.8, 2.8, 1);
-        lanternHaloGroup.add(halo);
-      }
+      post.position.set(outX, sy + 0.86, outZ);
+      const lamp = new THREE.Mesh(lampGeo, glowMat);
+      lamp.position.set(outX, sy + 1.62, outZ);
+      mountainTrailGroup.add(post, lamp);
+      const halo = new THREE.Sprite(lanternHaloMat);
+      halo.position.set(outX, sy + 1.62, outZ);
+      halo.scale.set(2.8, 2.8, 1);
+      lanternHaloGroup.add(halo);
     }
   }
 
@@ -5198,21 +5409,41 @@ function animate() {
     const fx = Math.sin(activeBoat.yaw), fz = Math.cos(activeBoat.yaw);
     pos.x += (fx * boatSpeed + boatPushVelX) * dt;
     pos.z += (fz * boatSpeed + boatPushVelZ) * dt;
-    boatPushVelX *= Math.pow(0.08, dt);
-    boatPushVelZ *= Math.pow(0.08, dt);
+    boatPushVelX *= Math.pow(0.18, dt);
+    boatPushVelZ *= Math.pow(0.18, dt);
 
-    // Inner island shore keep-out (r >= 140m) + Pier corridor keep-out
-    const rPost = Math.hypot(pos.x, pos.z);
-    if (rPost < 140.5) {
-      const n = 140.5 / Math.max(0.1, rPost);
-      pos.x *= n; pos.z *= n;
-      boatSpeed *= 0.45;
-    }
-    if (Math.abs(pos.x) < 5.8 && pos.z > 122 && pos.z < 164) {
-      pos.x = pos.x >= 0 ? 5.8 : -5.8;
+    // River Mouth Sailing + Natural Downstream Current toward Ocean!
+    const rv = sampleLowerRiverChannel(pos.x, pos.z);
+    let baseWaterY = 0.0;
+    if (rv.inChannel) {
+      // Stop gently before the arched bridge pilings (x >= 74)
+      if (pos.x < 74.0) { pos.x = 74.0; boatSpeed = Math.min(boatSpeed, 0); }
+      // Soft bank containment inside widened river channel
+      if (rv.distFromCenter > rv.hw - 1.2) {
+        const pull = (rv.distFromCenter - (rv.hw - 1.2)) / Math.max(0.1, rv.distFromCenter);
+        pos.x = THREE.MathUtils.lerp(pos.x, rv.cx, pull * 0.65);
+        pos.z = THREE.MathUtils.lerp(pos.z, rv.cz, pull * 0.65);
+      }
+      baseWaterY = THREE.MathUtils.lerp(0.0, rv.waterY, Math.max(0, 1 - rv.progress * 0.15));
+      // Natural river/waterfall current pushes boat gently toward the ocean!
+      const curSpd = 4.6 * (1.2 - rv.progress * 0.55);
+      pos.x += rv.dirX * curSpd * dt;
+      pos.z += rv.dirZ * curSpd * dt;
+    } else {
+      // Inner island shore keep-out (r >= 141.5m) + Pier corridor keep-out
+      const rPost = Math.hypot(pos.x, pos.z);
+      if (rPost < 141.5) {
+        const n = 141.5 / Math.max(0.1, rPost);
+        pos.x *= n; pos.z *= n;
+        boatSpeed *= 0.45;
+      }
+      if (Math.abs(pos.x) < 5.8 && pos.z > 122 && pos.z < 164) {
+        pos.x = pos.x >= 0 ? 5.8 : -5.8;
+      }
     }
 
     // Outer ocean soft limit (allows sailing all around island & right up to tsunami!)
+    const rPost = Math.hypot(pos.x, pos.z);
     const tCfg = TSUNAMI_DAY_TABLE[worldState.tsunamiDay] || TSUNAMI_DAY_TABLE[7];
     const rSoft = Math.max(480, (tsunamiGroup.visible ? tCfg.dist : 420) + 60);
     softLimitToastCooldown = Math.max(0, softLimitToastCooldown - dt);
@@ -5241,18 +5472,18 @@ function animate() {
           encounterTgt = THREE.MathUtils.clamp(1.0 - (distToWall - 58) / 162, 0, 1);
         }
         tsunamiCrashCooldown = Math.max(0, tsunamiCrashCooldown - dt);
-        if (distToWall < 78) {
+        if (distToWall < 84) {
           tsunamiDrenchLevel = 1.0;
-          boatPushVelX = -TSUNAMI_DIR.x * 46.0;
-          boatPushVelZ = -TSUNAMI_DIR.z * 46.0;
-          boatSpeed = Math.min(boatSpeed, -4.0);
+          boatPushVelX = -TSUNAMI_DIR.x * 58.0;
+          boatPushVelZ = -TSUNAMI_DIR.z * 58.0;
+          boatSpeed = Math.min(boatSpeed, -6.0);
           tsunamiAlertTimer = 3.2;
           if (tsunamiCrashCooldown <= 0) { tsunamiCrashCooldown = 2.6; playTsunamiCrash(); }
         }
       }
     }
     tsunamiEncounterIntensity = THREE.MathUtils.lerp(tsunamiEncounterIntensity, encounterTgt, Math.min(1, dt * 3.5));
-    tsunamiDrenchLevel = Math.max(0, tsunamiDrenchLevel - dt * 0.40);
+    tsunamiDrenchLevel = Math.max(0, tsunamiDrenchLevel - dt * 0.36);
     if (tsunamiAlertTimer > 0) {
       tsunamiAlertTimer = Math.max(0, tsunamiAlertTimer - dt);
       tsunamiAlertEl?.classList.add('show');
@@ -5260,24 +5491,26 @@ function animate() {
       tsunamiAlertEl?.classList.remove('show');
     }
 
-    // Heave, roll, pitch & V-Wake foam
-    const heaveMult = 1.0 + tsunamiEncounterIntensity * 3.8;
-    pos.y = 0.08 + Math.sin(elapsed * 2.1 * heaveMult * 0.65) * 0.14 * heaveMult;
-    activeBoat.group.rotation.y = activeBoat.yaw;
-    const targetRoll = -sClamp * 0.14 + Math.sin(elapsed * 2.8) * 0.03 * heaveMult;
-    const targetPitch = -THREE.MathUtils.clamp(boatSpeed / 38, -0.06, 0.11) + Math.cos(elapsed * 2.3) * 0.025 * heaveMult;
-    activeBoat.group.rotation.z = THREE.MathUtils.lerp(activeBoat.group.rotation.z, targetRoll, Math.min(1, dt * 5.0));
-    activeBoat.group.rotation.x = THREE.MathUtils.lerp(activeBoat.group.rotation.x, targetPitch, Math.min(1, dt * 5.0));
+    // Dramatic Tsunami Surge, Wobble (pitch/roll/yaw) & Refined V-Wake
+    const turbulence = Math.max(tsunamiEncounterIntensity, tsunamiDrenchLevel);
+    pos.y = baseWaterY + 0.08 + Math.sin(elapsed * (2.1 + turbulence * 1.5)) * (0.14 + turbulence * 1.15) + tsunamiDrenchLevel * 1.05;
+    const yawWobble = Math.sin(elapsed * 6.4) * turbulence * 0.18;
+    activeBoat.group.rotation.y = activeBoat.yaw + yawWobble;
+    const targetRoll = -sClamp * 0.14 + Math.sin(elapsed * 4.6) * (0.03 + turbulence * 0.34);
+    const targetPitch = -THREE.MathUtils.clamp(boatSpeed / 38, -0.06, 0.11) + Math.cos(elapsed * 5.2) * (0.025 + turbulence * 0.26) + turbulence * 0.14;
+    activeBoat.group.rotation.z = THREE.MathUtils.lerp(activeBoat.group.rotation.z, targetRoll, Math.min(1, dt * 6.0));
+    activeBoat.group.rotation.x = THREE.MathUtils.lerp(activeBoat.group.rotation.x, targetPitch, Math.min(1, dt * 6.0));
+    activeBoat.group.updateMatrixWorld(true);
     if (activeBoat.flagMesh) activeBoat.flagMesh.rotation.y = Math.sin(elapsed * 6.5) * 0.30;
 
     if (Math.abs(boatSpeed) > 1.2) {
       wakeTimer += dt;
-      if (wakeTimer >= 0.06) {
+      if (wakeTimer >= 0.045) {
         wakeTimer = 0;
         wakeSide = -wakeSide;
         const rx = Math.cos(activeBoat.yaw), rz = -Math.sin(activeBoat.yaw);
         const sternDist = bMeta.length * 0.44;
-        spawnWake(pos.x - fx * sternDist + rx * wakeSide * 0.92, pos.z - fz * sternDist + rz * wakeSide * 0.92, 0.72, 3.8);
+        spawnWake(pos.x - fx * sternDist + rx * wakeSide * 0.72, pos.z - fz * sternDist + rz * wakeSide * 0.72, 0.48, 2.15);
       }
     }
 
@@ -5315,19 +5548,19 @@ function animate() {
       tsunamiSpraySystem.visible = false;
     }
 
-    // Cinematic Chase Camera + Dramatic Tsunami Shake
+    // Cinematic Chase Camera (frames ENTIRE boat + sea ahead) + Dramatic Tsunami Shake
     const chaseYaw = activeBoat.yaw + sailCamYawOffset;
-    const chaseDist = activeBoat.boatType === 'royal_yacht' ? 17.5 : 14.2;
+    const chaseDist = activeBoat.boatType === 'royal_yacht' ? 17.0 : 14.8;
     const shakeAmt = Math.max(tsunamiEncounterIntensity * 0.28, tsunamiDrenchLevel * 0.42);
     const sx = shakeAmt > 0.01 ? (Math.sin(elapsed * 48) * shakeAmt) : 0;
     const sy = shakeAmt > 0.01 ? (Math.cos(elapsed * 39) * shakeAmt * 0.7) : 0;
     const desiredCam = _v1.set(
       pos.x - Math.sin(chaseYaw) * chaseDist * Math.cos(sailCamPitch) + sx,
-      pos.y + chaseDist * Math.sin(sailCamPitch) + 2.8 + sy,
+      pos.y + chaseDist * Math.sin(sailCamPitch) + 2.4 + sy,
       pos.z - Math.cos(chaseYaw) * chaseDist * Math.cos(sailCamPitch)
     );
-    camera.position.lerp(desiredCam, Math.min(1, dt * 6.5));
-    const lookTgt = _v2.set(pos.x + fx * 5.0, pos.y + 2.2, pos.z + fz * 5.0);
+    camera.position.lerp(desiredCam, Math.min(1, dt * 7.5));
+    const lookTgt = _v2.set(pos.x + fx * 3.8, pos.y + 2.2, pos.z + fz * 3.8);
     camera.lookAt(lookTgt);
   } else {
     nearbyBoardBoat = null;
@@ -5657,7 +5890,32 @@ window.__getUpgradeState = () => {
     tsunamiDrenchLevel: Number(tsunamiDrenchLevel.toFixed(3)),
     footstepStoneMode: 'rubber_sneaker_280_520hz',
     footstepOriginalRestored: ['grass', 'wood', 'water', 'splash'],
+    archedBridgeBuilt,
+    stairStepRiseMin: Number(stairStepRiseMin.toFixed(4)),
+    stairStepRiseMax: Number(stairStepRiseMax.toFixed(4)),
+    allBoatsNoFrustumCull: (() => {
+      let ok = true;
+      for (const b of mooredBoats) {
+        b.group.traverse((c) => { if (c.isMesh && c.frustumCulled !== false) ok = false; });
+      }
+      return ok;
+    })(),
   };
+};
+window.__placeBoatInRiverMouth = () => {
+  const b = mooredBoats.find((x) => x.boatType === 'royal_yacht') || mooredBoats[0];
+  if (!b || riverSpinePts.length < 10) return null;
+  enterSailingMode(b);
+  const idx = Math.floor(riverSpinePts.length * 0.86);
+  const pt = riverSpinePts[idx];
+  b.group.position.set(pt.x, pt.y + 0.06, pt.z);
+  b.yaw = Math.atan2(-pt.tx, -pt.tz); // facing upstream toward arched bridge!
+  b.group.rotation.y = b.yaw;
+  boatSpeed = 0;
+  // Snap chase camera cleanly behind yacht
+  camera.position.set(pt.x + pt.tx * 16.5, pt.y + 7.2, pt.z + pt.tz * 16.5);
+  camera.lookAt(pt.x, pt.y + 2.2, pt.z);
+  return { x: Number(pt.x.toFixed(2)), z: Number(pt.z.toFixed(2)) };
 };
 window.__enterSailingByPlot = (plotId) => {
   const b = plotId ? boatByPlotId.get(Number(plotId)) : mooredBoats.find((x) => x.boatType === 'royal_yacht') || mooredBoats[0];
