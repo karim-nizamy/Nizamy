@@ -881,7 +881,7 @@ let boatTurnVel = 0;
 let boatPushVelX = 0, boatPushVelZ = 0;
 let sailBoostMobile = false;
 let sailCamYawOffset = 0;
-let sailCamPitch = 0.24;
+let sailCamPitch = 0.26;
 let sailDragPointerId = null, sailDragX = 0, sailDragY = 0;
 let nearbyBoardBoat = null;
 let softLimitToastCooldown = 0;
@@ -1699,7 +1699,7 @@ function enterSailingMode(boatRec) {
   boatPushVelX = 0; boatPushVelZ = 0;
   sailBoostMobile = false;
   sailCamYawOffset = 0;
-  sailCamPitch = 0.28;
+  sailCamPitch = 0.26;
   tsunamiEncounterIntensity = 0;
   tsunamiDrenchLevel = 0;
   camAnim = null;
@@ -4975,7 +4975,7 @@ canvas.addEventListener('pointerup', (e) => {
 window.addEventListener('pointermove', (e) => {
   if (sailingMode && e.pointerId === sailDragPointerId) {
     sailCamYawOffset -= (e.clientX - sailDragX) * 0.0055;
-    sailCamPitch = THREE.MathUtils.clamp(sailCamPitch + (e.clientY - sailDragY) * 0.0040, 0.10, 0.72);
+    sailCamPitch = THREE.MathUtils.clamp(sailCamPitch + (e.clientY - sailDragY) * 0.0040, 0.14, 0.52);
     sailDragX = e.clientX; sailDragY = e.clientY;
     return;
   }
