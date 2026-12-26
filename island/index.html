@@ -427,6 +427,52 @@
       cursor: pointer; text-align: right;
     }
     .pc-level-btn:hover { background: rgba(250, 190, 35, 0.24); }
+    .pc-track-badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 900;
+      border: 1px solid rgba(250, 190, 35, 0.52);
+      background: rgba(250, 190, 35, 0.14); color: #FFE8A3;
+      align-self: flex-start;
+    }
+    .pc-track-badge.resident {
+      border-color: rgba(11, 231, 138, 0.48);
+      background: rgba(11, 231, 138, 0.14); color: #B9FCE0;
+    }
+    .pc-progress-box {
+      padding: 9px 11px; border-radius: 14px;
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid rgba(11, 231, 138, 0.22);
+      display: flex; flex-direction: column; gap: 5px;
+      cursor: pointer;
+    }
+    .pc-progress-box:hover { border-color: rgba(250, 190, 35, 0.48); }
+    .pc-prog-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 11.5px; font-weight: 900; }
+    .pc-prog-level { color: #FFE8A3; }
+    .pc-prog-ratio { color: #7CFFBF; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .pc-prog-track { width: 100%; height: 8px; border-radius: 99px; background: rgba(255,255,255,0.10); overflow: hidden; }
+    .pc-prog-fill {
+      height: 100%; width: 0%; border-radius: 99px;
+      background: linear-gradient(90deg, #05B86E 0%, #0BE78A 55%, #FABE23 100%);
+      transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .pc-prog-msg { font-size: 11px; font-weight: 800; color: var(--text); line-height: 1.4; }
+    .pc-prog-hint { font-size: 10px; font-weight: 600; color: var(--muted); line-height: 1.35; }
+    .pc-perk-box {
+      padding: 6px 10px; border-radius: 11px;
+      background: rgba(250, 190, 35, 0.09); border: 1px solid rgba(250, 190, 35, 0.28);
+      font-size: 11px; font-weight: 700; color: #FFE8A3; line-height: 1.45;
+    }
+    .quality-toast {
+      position: fixed; bottom: calc(74px + var(--sab)); left: 50%; transform: translateX(-50%) translateY(10px);
+      z-index: 65; pointer-events: none;
+      padding: 7px 15px; border-radius: 999px;
+      background: rgba(6, 20, 16, 0.92); border: 1px solid rgba(250, 190, 35, 0.55);
+      color: #FFE8A3; font-family: 'Cairo', sans-serif; font-size: 12px; font-weight: 800;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+      opacity: 0; transition: opacity 0.25s ease, transform 0.25s ease;
+      white-space: nowrap;
+    }
+    .quality-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
     .pc-meta { display: flex; flex-wrap: wrap; gap: 5px; font-size: 11.5px; font-weight: 700; }
     .pc-tag { padding: 3px 9px; border-radius: 99px; background: rgba(255,255,255,0.08); }
     .pc-tag.role { background: rgba(11, 231, 138, 0.14); color: #B9FCE0; }
@@ -462,62 +508,102 @@
     }
 
     /* ================================================================
-       Help & House Levels Modal (Tabbed)
+       Nizamy Island Bespoke Catalog Modal ('?' — Emerald & Royal Gold)
        ================================================================ */
     .help-modal {
       position: fixed; inset: 0; z-index: 60;
-      display: none; align-items: center; justify-content: center; padding: 16px;
-      background: rgba(3, 12, 9, 0.68);
-      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      display: none; align-items: center; justify-content: center; padding: 14px;
+      background: rgba(2, 10, 7, 0.72);
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
     }
     .help-modal.open { display: flex; }
     .help-panel {
-      width: min(520px, 100%); max-height: calc(100dvh - 36px); overflow-y: auto;
-      border-radius: 22px; padding: 18px 20px;
+      position: relative;
+      width: min(690px, 100%); max-height: calc(100dvh - 34px); overflow-y: auto;
+      border-radius: 24px; padding: 18px 20px 16px;
       display: flex; flex-direction: column; gap: 12px;
-      background: rgba(7, 24, 19, 0.97); border: 1px solid rgba(11, 231, 138, 0.42);
-      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.58);
+      background: radial-gradient(circle at 85% 0%, rgba(11, 231, 138, 0.14) 0%, rgba(6, 22, 17, 0.98) 52%);
+      border: 1px solid rgba(250, 190, 35, 0.40);
+      box-shadow: 0 28px 72px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(250, 190, 35, 0.35);
+    }
+    .help-panel::before {
+      content: ''; position: absolute; top: 0; left: 22px; right: 22px; height: 2px;
+      background: linear-gradient(90deg, transparent, #FABE23, #0BE78A, #FABE23, transparent);
     }
     .help-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .help-panel h2 { font-size: 18px; font-weight: 900; color: #FFE8A3; }
+    .help-panel h2 { font-size: 18px; font-weight: 900; color: #FFE8A3; line-height: 1.25; }
+    .help-sub { font-size: 11.5px; font-weight: 700; color: var(--muted); }
     .help-tabs {
       display: flex; gap: 6px; padding: 4px; border-radius: 999px;
-      background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.08);
+      background: rgba(255,255,255,0.05); border: 1px solid rgba(11,231,138,0.22);
     }
     .help-tab {
-      flex: 1; padding: 8px 10px; border-radius: 999px; border: none;
+      flex: 1; padding: 8px 12px; border-radius: 999px; border: none;
       background: transparent; color: var(--muted);
       font-family: 'Cairo', sans-serif; font-size: 13px; font-weight: 800; cursor: pointer;
+      transition: background 0.18s ease, color 0.18s ease;
     }
-    .help-tab.active { background: var(--primary); color: #052016; }
-    .tab-pane { display: none; flex-direction: column; gap: 10px; }
+    .help-tab.active { background: linear-gradient(135deg, #0BE78A, #05B86E); color: #052016; }
+    .tab-pane { display: none; flex-direction: column; gap: 11px; }
     .tab-pane.active { display: flex; }
 
-    .levels-list { display: flex; flex-direction: column; gap: 8px; list-style: none; }
+    .catalog-note {
+      padding: 8px 12px; border-radius: 12px;
+      background: rgba(11, 231, 138, 0.09); border: 1px solid rgba(11, 231, 138, 0.25);
+      font-size: 11.5px; font-weight: 700; color: #C9FDE7; line-height: 1.5;
+    }
+    .track-block { display: flex; flex-direction: column; gap: 7px; }
+    .track-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 13.5px; font-weight: 900; padding-bottom: 4px;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    .track-head.founder { color: #FFE394; }
+    .track-head.resident { color: #7CFFBF; }
+    .track-range {
+      font-size: 10.5px; font-weight: 800; padding: 2px 8px; border-radius: 999px;
+      background: rgba(255,255,255,0.08); color: var(--text);
+    }
+    .levels-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 7px; list-style: none; }
+    @media (min-width: 600px) { .levels-list .lv-item:last-child:nth-child(odd) { grid-column: 1 / -1; } }
     .lv-item {
-      display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 10px;
-      padding: 10px 12px; border-radius: 14px;
-      background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08);
+      display: grid; grid-template-columns: 32px 1fr auto; align-items: start; gap: 9px;
+      padding: 9px 11px; border-radius: 14px;
+      background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.09);
     }
+    .lv-item.founder { border-color: rgba(250, 190, 35, 0.24); }
     .lv-item.mine {
-      background: rgba(250, 190, 35, 0.14); border-color: rgba(250, 190, 35, 0.55);
+      background: linear-gradient(135deg, rgba(250, 190, 35, 0.16), rgba(11, 231, 138, 0.10));
+      border-color: rgba(250, 190, 35, 0.72);
+      box-shadow: 0 0 18px rgba(250, 190, 35, 0.18);
     }
-    .lv-icon { font-size: 24px; text-align: center; }
-    .lv-name { font-size: 13.5px; font-weight: 900; color: #FFE8A3; }
-    .lv-desc { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+    .lv-icon { font-size: 22px; text-align: center; line-height: 1.2; }
+    .lv-name { font-size: 12.5px; font-weight: 900; color: #FFE8A3; line-height: 1.3; }
+    .lv-item.resident .lv-name { color: #C9FDE7; }
+    .lv-desc { font-size: 11px; font-weight: 600; color: var(--muted); line-height: 1.4; margin-top: 2px; }
     .lv-req {
-      font-size: 11.5px; font-weight: 800; color: #B9FCE0;
-      padding: 3px 9px; border-radius: 99px; background: rgba(11, 231, 138, 0.14);
+      font-size: 10.5px; font-weight: 900; color: #B9FCE0;
+      padding: 2px 8px; border-radius: 99px; background: rgba(11, 231, 138, 0.14);
       white-space: nowrap;
     }
-    .help-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .lv-item.founder .lv-req { color: #FFE394; background: rgba(250, 190, 35, 0.16); }
+
+    .ctrl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 9px; }
     .help-box {
       padding: 11px 12px; border-radius: 14px;
-      background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.09);
-      display: flex; flex-direction: column; gap: 5px;
+      background: rgba(255,255,255,0.045); border: 1px solid rgba(255,255,255,0.09);
+      display: flex; flex-direction: column; gap: 6px;
     }
     .help-box h3 { font-size: 13px; font-weight: 900; color: var(--primary); }
-    .help-box p { font-size: 12px; font-weight: 600; color: var(--text); line-height: 1.65; }
+    .help-box.drone h3 { color: #FFE394; }
+    .ctrl-list { list-style: none; display: flex; flex-direction: column; gap: 5px; font-size: 11.5px; font-weight: 700; color: var(--text); }
+    .ctrl-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; line-height: 1.4; }
+    .ctrl-keys { direction: ltr; unicode-bidi: isolate; display: inline-flex; gap: 3px; flex-wrap: nowrap; white-space: nowrap; }
+    kbd {
+      display: inline-block; padding: 1px 6px; border-radius: 6px;
+      background: rgba(0, 0, 0, 0.42); border: 1px solid rgba(11, 231, 138, 0.35);
+      color: #B9FCE0; font-family: 'Cairo', ui-monospace, monospace; font-size: 10.5px; font-weight: 800;
+    }
     .help-start {
       align-self: center; padding: 10px 28px; border-radius: 999px; border: none; cursor: pointer;
       background: linear-gradient(135deg, var(--primary), #05B86E); color: #052016;
@@ -823,10 +909,11 @@
     </div>
 
     <div class="dr-section">
-      <div class="dr-label">⚡ جودة العرض</div>
+      <div class="dr-label">⚡ جودة العرض (تدرّج تلقائي)</div>
       <div class="q-row">
-        <button class="q-btn" id="q-high-btn" data-quality="high" type="button">جودة عالية</button>
-        <button class="q-btn" id="q-low-btn" data-quality="low" type="button">وضع خفيف</button>
+        <button class="q-btn" id="q-high-btn" data-quality="high" type="button">عالية</button>
+        <button class="q-btn" id="q-medium-btn" data-quality="medium" type="button">متوسطة</button>
+        <button class="q-btn" id="q-low-btn" data-quality="low" type="button">خفيفة</button>
       </div>
     </div>
 
@@ -864,7 +951,7 @@
     <div class="mc-sub" id="lm-sub">قلب الجزيرة — أوّل معلم مبني</div>
   </section>
 
-  <!-- Selected Plot Card (Compact Bottom Sheet + Expandable Details) -->
+  <!-- Selected Plot Card (Track Badge + Smart Progress Bar + Expandable Details) -->
   <section class="plot-card glass" id="plot-card">
     <div class="pc-head">
       <div class="pc-title-wrap">
@@ -876,6 +963,16 @@
       </div>
       <button class="pc-close" id="pc-close" type="button" aria-label="إغلاق">×</button>
     </div>
+    <span class="pc-track-badge" id="pc-track-badge">👑 مجلس المؤسسين</span>
+    <div class="pc-progress-box" id="pc-progress-box" title="اضغط لفتح كتالوج المستويات">
+      <div class="pc-prog-top">
+        <span class="pc-prog-level" id="pc-level-title">👑 فيلا المؤسّس الذهبية</span>
+        <span class="pc-prog-ratio" id="pc-ep-ratio">1 / 2</span>
+      </div>
+      <div class="pc-prog-track"><div class="pc-prog-fill" id="pc-progress-fill"></div></div>
+      <div class="pc-prog-msg" id="pc-progress-msg"></div>
+      <div class="pc-prog-hint">كل حلقة جديدة تعلّق عليها تُحسب تلقائياً وتطوّر بيتك ومناصبك</div>
+    </div>
     <div class="pc-compact-row">
       <button class="pc-story" id="pc-story" type="button">صوّر بيتك للستوري 📸</button>
       <button class="pc-details-toggle" id="pc-details-toggle" type="button">تفاصيل ▾</button>
@@ -883,7 +980,7 @@
       <button class="pc-nav" id="pc-next" type="button" title="التالي">←</button>
     </div>
     <div class="pc-details-body" id="pc-details-body">
-      <button class="pc-level-btn" id="pc-level-btn" type="button">⛺ بيت البداية</button>
+      <div class="pc-perk-box" id="pc-perk-box"></div>
       <div class="pc-meta">
         <span class="pc-tag role" id="pc-role">🛠️ مهندس السد</span>
         <span class="pc-tag" id="pc-rank">👑 مجلس المؤسسين</span>
@@ -896,46 +993,66 @@
     </div>
   </section>
 
-  <!-- Help & House Levels Modal -->
+  <!-- Auto Quality Toast -->
+  <div class="quality-toast" id="quality-toast" role="status" aria-live="polite"></div>
+
+  <!-- Nizamy Island Bespoke Catalog Modal ('?') -->
   <div class="help-modal" id="help-modal">
     <div class="help-panel">
       <div class="help-panel-head">
-        <h2>جزيرة نظامي — دليل السكان</h2>
+        <div>
+          <h2>كتالوج جزيرة نظامي</h2>
+          <div class="help-sub">مساران حصريان للترقية + كل تحكمات الطيران والمشي</div>
+        </div>
         <button class="dr-close" id="help-close-btn" type="button" aria-label="إغلاق">×</button>
       </div>
       <div class="help-tabs">
-        <button class="help-tab active" id="tab-levels" type="button" data-tab="levels">🏠 مستويات البيوت</button>
+        <button class="help-tab active" id="tab-levels" type="button" data-tab="levels">🏆 المستويات والمناصب</button>
         <button class="help-tab" id="tab-controls" type="button" data-tab="controls">🎮 طريقة التحكم</button>
       </div>
 
       <div class="tab-pane active" id="pane-levels">
-        <p style="font-size:12px;color:var(--muted);line-height:1.55;">كل ما تعلّق وتشارك في حلقات أكثر على @nizamy.app، بيتك بيترقّى تلقائياً في الجزيرة:</p>
-        <ul class="levels-list" id="levels-list"></ul>
+        <div class="catalog-note">كل حلقة جديدة تعلّق عليها على <b dir="ltr">@nizamy.app</b> تُحسب تلقائياً وتطوّر بيتك ومناصبك وممتلكاتك — مفيش تكرار للبيوت، وكل تعليق جديد يقرّبك للترقية!</div>
+        <div id="levels-catalog-body"></div>
       </div>
 
       <div class="tab-pane" id="pane-controls">
-        <div class="help-grid">
-          <div class="help-box">
-            <h3>📱 على الموبايل</h3>
-            <p>
-              • إصبع واحد لتحريك الخريطة<br />
-              • إصبعين للتقريب والتدوير معاً<br />
-              • لمسة على أي بيت أو لافتة للطيران إليه<br />
-              • في وضع المشي: جويستيك يسار للمشي + سحب الشاشة للالتفات في نفس الوقت + أزرار القفز والجري يمين
-            </p>
+        <div class="ctrl-grid">
+          <div class="help-box drone">
+            <h3>🛸 الطيران والكاميرا (Drone Mode)</h3>
+            <ul class="ctrl-list">
+              <li><span>تحرّك بالأربع اتجاهات</span><span class="ctrl-keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></li>
+              <li><span>أو باستخدام الأسهم</span><span class="ctrl-keys"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd></span></li>
+              <li><span>تدوير يمين / يسار (Yaw)</span><span class="ctrl-keys"><kbd>Q</kbd><kbd>E</kbd></span></li>
+              <li><span>صعود / نزول بالكاميرا</span><span class="ctrl-keys"><kbd>Space</kbd><kbd>C</kbd> / <kbd>R</kbd><kbd>F</kbd></span></li>
+              <li><span>تسريع حركة الطيران</span><span class="ctrl-keys"><kbd>Shift</kbd></span></li>
+              <li><span>تحريك الخريطة (Pan)</span><span class="ctrl-keys"><kbd>كليك يسار</kbd></span></li>
+              <li><span>تدوير وإمالة (Orbit)</span><span class="ctrl-keys"><kbd>Shift + سحب</kbd></span></li>
+              <li><span>أو بالماوس مباشرة</span><span class="ctrl-keys"><kbd>كليك يمين/وسط</kbd></span></li>
+              <li><span>تقريب وتبعيد (Zoom)</span><span class="ctrl-keys"><kbd>عجلة الفأرة</kbd></span></li>
+              <li><span>إغلاق أي بطاقة أو قائمة</span><span class="ctrl-keys"><kbd>Esc</kbd></span></li>
+            </ul>
           </div>
           <div class="help-box">
-            <h3>💻 على الكمبيوتر</h3>
-            <p>
-              • كليك يسار لتحريك الخريطة • يمين للتدوير<br />
-              • البكرة للتقريب والإبعاد<br />
-              • في وضع المشي: <b>WASD</b> للمشي • ضغطتين <b>W</b> أو <b>Shift</b> للجري • <b>Space</b> للقفز • <b>ESC</b> للخروج
-            </p>
+            <h3>🚶 وضع المشي (Walk Mode)</h3>
+            <ul class="ctrl-list">
+              <li><span>المشي</span><span class="ctrl-keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></li>
+              <li><span>الجري (دبل-تاب W أو Shift)</span><span class="ctrl-keys"><kbd>W×2</kbd><kbd>Shift</kbd></span></li>
+              <li><span>القفز على الصخور</span><span class="ctrl-keys"><kbd>Space</kbd></span></li>
+              <li><span>تحرير الماوس</span><span class="ctrl-keys"><kbd>Esc</kbd></span></li>
+            </ul>
+            <h3 style="margin-top:8px;">📱 الموبايل واللمس</h3>
+            <ul class="ctrl-list">
+              <li><span>تحريك الخريطة</span><span class="ctrl-keys"><kbd>إصبع واحد</kbd></span></li>
+              <li><span>تقريب وتدوير معاً</span><span class="ctrl-keys"><kbd>إصبعين</kbd></span></li>
+              <li><span>فتح بيت أو معلم</span><span class="ctrl-keys"><kbd>لمسة واحدة</kbd></span></li>
+              <li><span>وضع المشي</span><span class="ctrl-keys"><kbd>جويستيك + سحب</kbd></span></li>
+            </ul>
           </div>
         </div>
       </div>
 
-      <button class="help-start" id="help-start-btn" type="button">فهمت، يلا نبدأ!</button>
+      <button class="help-start" id="help-start-btn" type="button">فهمت، يلا نستكشف!</button>
     </div>
   </div>
 
@@ -952,7 +1069,7 @@
         <a class="story-btn-primary" id="story-download" download="nizamy_story.jpg" href="#">حمّل الصورة</a>
         <button class="story-btn-secondary" id="story-share" type="button">شارك</button>
       </div>
-      <div class="story-mention">في الستوري أضف منشن <b>@nizamy.app</b></div>
+      <div class="story-mention">في الستوري أضف منشن <b dir="ltr">@nizamy.app</b></div>
     </div>
   </div>
 

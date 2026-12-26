@@ -3,12 +3,20 @@ import { MapControls } from 'three/addons/controls/MapControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
-const HOUSE_LEVELS = [
-  { level: 1, min: 1, icon: '⛺', name: 'بيت البداية',      desc: 'لكل متابع جديد بيته الأول في الجزيرة' },
-  { level: 2, min: 3, icon: '🏠', name: 'بيت طوبي دافئ',    desc: 'بعد 3 حلقات تعليق ومشاركة' },
-  { level: 3, min: 7, icon: '🏡', name: 'فيلا الصف الذهبي', desc: 'بعد 7 حلقات — تصميم فاخر وإطلالة مميزة' },
-  { level: 4, min: 10, icon: '🏰', name: 'قصر المؤسسين',    desc: 'بعد 10 حلقات — أعلى مستوى في الجزيرة' },
+const FOUNDER_LEVELS = [
+  { level: 1, min: 1, icon: '👑', name: 'فيلا المؤسّس الذهبية', perk: 'فيلا مميزة بتاج ذهبي حول المسجد مباشرة' },
+  { level: 2, min: 2, icon: '🕌', name: 'فيلا القبة والحديقة', perk: 'قبّة زمردية وحديقة + فتح منصب في الجزيرة (مهندس السد / حارس المنارة / أمين البساتين / قبطان الميناء)' },
+  { level: 3, min: 4, icon: '🏛️', name: 'قصر النخبة', perk: 'قصر طابقين بأعمدة مضيئة ونافورة + تملّك وتسمية منشأة عامة (مقهى الشلال / مرصد القمة / مكتبة الجزيرة)' },
+  { level: 4, min: 7, icon: '💎', name: 'القصر الملكي الزمردي', perk: 'أضخم قصر بإضاءة زمردية ذهبية + لقب «كبير المستشارين» + مركب شراعي خاص باسمك' },
 ];
+const RESIDENT_LEVELS = [
+  { level: 1, min: 1, icon: '🏡', name: 'كوخ البداية الخشبي', perk: 'كوخ خشبي دافي بفانوس مضيء' },
+  { level: 2, min: 2, icon: '🍎', name: 'بيت البستان', perk: 'بيت حجري بجنينة تفاح صغيرة' },
+  { level: 3, min: 4, icon: '🏘️', name: 'دار الشرفة', perk: 'بيت دورين بشرفة مطلة + اقتراح منشآت في التصويت' },
+  { level: 4, min: 6, icon: '🌴', name: 'فيلا الواحة', perk: 'فيلا بقبّة وبركة مية + منصب «حارس الجزيرة»' },
+  { level: 5, min: 9, icon: '⛵', name: 'قصر المرسى', perk: 'قصر فاخر + قارب خاص باسمك على الشاطئ' },
+];
+const HOUSE_LEVELS = FOUNDER_LEVELS;
 const IN_APP_BROWSER = /Instagram|FBAN|FBAV/.test(navigator.userAgent);
 
 const SYNODIC_MONTH = 29.530588853;
@@ -21,8 +29,8 @@ const LIVE_DATA_URL = new URLSearchParams(window.location.search).get('liveUrl')
 const WALK_EYE_HEIGHT = 0.95;
 const WALK_SPEED = 2.1;
 const SPRINT_SPEED = 4.3;
-const WALK_STRIDE = 0.82;
-const SPRINT_STRIDE = 0.92;
+const WALK_STRIDE = WALK_SPEED * 0.48;   // ~0.48s human walking cadence
+const SPRINT_STRIDE = SPRINT_SPEED * 0.32; // ~0.32s human running cadence (never horse-hoof fast!)
 const BASE_FOV = 44;
 const SPRINT_FOV = 48;
 const AUTO_STEP_UP = 0.55;
@@ -154,6 +162,7 @@ controls.panSpeed = 1.05;
 controls.minDistance = 12;
 controls.maxDistance = 360;
 controls.maxPolarAngle = Math.PI * 0.46;
+controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.ROTATE };
 controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
 controls.update();
 
@@ -829,14 +838,31 @@ let currentHour = new Date().getHours() + new Date().getMinutes() / 60;
 let currentCityOn = 0;
 let manualTimeOverride = false;
 const isTouchCapable = () => ('ontouchstart' in window && navigator.maxTouchPoints > 0) || window.matchMedia?.('(pointer: coarse)')?.matches;
+const tierAccentsGroup = new THREE.Group();
+scene.add(tierAccentsGroup);
+let manualQualityLocked = localStorage.getItem('nizamy_island_quality_manual') === '1';
 const detectDefaultQuality = () => {
-  const saved = localStorage.getItem('nizamy_island_quality');
-  if (saved === 'high' || saved === 'low') return saved;
-  return (isTouchCapable() || window.innerWidth <= 768 || (navigator.hardwareConcurrency || 8) <= 4) ? 'low' : 'high';
+  if (manualQualityLocked) {
+    const saved = localStorage.getItem('nizamy_island_quality');
+    if (saved === 'high' || saved === 'medium' || saved === 'low') return saved;
+  }
+  return 'high'; // Always start on 'high' with silent shadowMap.autoUpdate=false + Auto-Step-Down!
 };
 let qualityMode = detectDefaultQuality();
+let lowFpsSeconds = 0;
+let nameplateFrameCounter = 0;
+let qualityToastTimer = null;
 
-function getRankForPlot(id) { return id <= 125 ? '👑 مجلس المؤسسين — الصف الأول' : '🏡 سكان الجزيرة'; }
+function showQualityToast(msg) {
+  const el = document.getElementById('quality-toast');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add('show');
+  if (qualityToastTimer) clearTimeout(qualityToastTimer);
+  qualityToastTimer = setTimeout(() => el.classList.remove('show'), 3600);
+}
+
+function getRankForPlot(id) { return id <= 125 ? '👑 مجلس المؤسسين' : '🌿 ساكن الجزيرة'; }
 function getDefaultRole(id) { return id <= 125 ? 'مؤسّس في الجزيرة' : 'ساكن في الجزيرة'; }
 function setProgress(pct, txt) { loadBar.style.width = `${pct}%`; loadStatus.textContent = txt; }
 
@@ -1010,8 +1036,13 @@ async function loadWorld() {
   });
   storedArchGroups = archGroups;
 
+  // Ensure Founders (#1..#125) NEVER use cottage meshes before partitioning byKind
+  plotsData.forEach((pl) => {
+    if (pl && pl.id <= 125 && (pl.kind === 'cottage' || pl.kind === 'cottage_sand')) pl.kind = 'villa';
+  });
   const byKind = { villa: [], cottage: [], cottage_sand: [], tree: [], fountain: [] };
   plotsData.forEach((pl) => { if (byKind[pl.kind]) byKind[pl.kind].push(pl); });
+  const totalResCap = Math.max(1, byKind.villa.length + byKind.cottage.length + byKind.cottage_sand.length);
 
   const dummy = new THREE.Object3D();
   const darkGlass = new THREE.Color('#1C3538');
@@ -1058,7 +1089,8 @@ async function loadWorld() {
         };
       }
 
-      const im = new THREE.InstancedMesh(srcMesh.geometry, mat, list.length);
+      const imCap = kind === 'villa' ? totalResCap : list.length;
+      const im = new THREE.InstancedMesh(srcMesh.geometry, mat, imCap);
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       im.castShadow = !isWater;
       im.receiveShadow = true;
@@ -1066,7 +1098,7 @@ async function loadWorld() {
       const triCount = srcMesh.geometry.index ? srcMesh.geometry.index.count / 3 : srcMesh.geometry.attributes.position.count / 3;
       totalTriangles += triCount * list.length;
 
-      for (let i = 0; i < list.length; i++) {
+      for (let i = 0; i < imCap; i++) {
         if (isWin) im.setColorAt(i, darkGlass);
       }
       im.instanceMatrix.needsUpdate = true;
@@ -1199,8 +1231,13 @@ function applyLiveData(live) {
       pl.handle = r.handle || pl.handle;
       pl.role = r.role || getDefaultRole(pl.id);
       pl.rank = r.tier || getRankForPlot(pl.id);
+      pl.track = r.track || (pl.id <= 125 ? 'founder' : 'resident');
       pl.episodesCount = Math.max(1, Number(r.episodesCount ?? 1));
       pl.extraProperties = Array.isArray(r.extraProperties) ? r.extraProperties : [];
+      // Founders (#1..#125) NEVER start as cottages — always Villa archetype!
+      if (pl.id <= 125 && (pl.kind === 'cottage' || pl.kind === 'cottage_sand')) pl.kind = 'villa';
+      // Residents (#126..#1000) upgrade to Villa archetype at L4/L5 (6+ episodes)
+      if (pl.id > 125 && pl.episodesCount >= 6 && (pl.kind === 'cottage' || pl.kind === 'cottage_sand')) pl.kind = 'villa';
     });
     liveState.residents.slice(0, active).forEach((r) => {
       const pid = Number(r.plotId);
@@ -1237,17 +1274,27 @@ function applyLiveData(live) {
   if (mBtn) mBtn.textContent = mBuilt ? '★ المسجد' : 'ساحة المسجد — مستنية أوّل مؤسّس';
 
   // Pack ONLY visible plots into slots 0..visibleList.length-1 (zero hidden draws!)
+  // Re-match residential plots by CURRENT pl.kind so Founders (#1..#125) and upgraded Residents (6+ eps) render as real Villas!
   for (const entry of buildingInstancedEntries) {
-    const { im, list } = entry;
+    const { im, list, kind } = entry;
+    const srcPlots = (kind === 'villa' || kind === 'cottage' || kind === 'cottage_sand')
+      ? plotsData.filter((pl) => pl.kind === kind)
+      : list;
     const visList = [];
-    for (let i = 0; i < list.length; i++) {
-      const pl = list[i];
+    for (let i = 0; i < srcPlots.length; i++) {
+      const pl = srcPlots[i];
       if (!visiblePlotIds.has(pl.id)) continue;
+      if (visList.length >= im.instanceMatrix.count) break;
       const slot = visList.length;
       visList.push(pl);
       _tmpDummy.position.set(pl.x, pl.z, -pl.y);
       _tmpDummy.rotation.set(0, THREE.MathUtils.degToRad(pl.rotDeg), 0);
-      const sc = 0.94 + ((pl.id * 17) % 13) / 100.0;
+      const baseSc = 0.94 + ((pl.id * 17) % 13) / 100.0;
+      const lvInfo = getHouseLevel(pl);
+      const lvBoost = lvInfo.isFounder
+        ? (lvInfo.cur.level >= 4 ? 1.20 : (lvInfo.cur.level === 3 ? 1.10 : (lvInfo.cur.level === 2 ? 1.04 : 1.0)))
+        : (lvInfo.cur.level >= 5 ? 1.16 : (lvInfo.cur.level >= 3 ? 1.08 : 1.0));
+      const sc = baseSc * lvBoost;
       _tmpDummy.scale.set(sc, sc, sc);
       _tmpDummy.updateMatrix();
       im.setMatrixAt(slot, _tmpDummy.matrix);
@@ -1256,6 +1303,86 @@ function applyLiveData(live) {
     im.count = visList.length;
     im.instanceMatrix.needsUpdate = true;
     im.computeBoundingSphere?.();
+  }
+
+  // Build lightweight 3D tier architectural accents matching each plot's Dual-Track level
+  while (tierAccentsGroup.children.length) tierAccentsGroup.remove(tierAccentsGroup.children[0]);
+  const goldAccentMat = new THREE.MeshStandardMaterial({ color: '#FABE23', roughness: 0.28, metalness: 0.72, emissive: '#D49A14', emissiveIntensity: 0.25 });
+  const emeraldDomeMat = new THREE.MeshStandardMaterial({ color: '#0A8C55', roughness: 0.35, metalness: 0.2 });
+  const royalGlowMat = new THREE.MeshStandardMaterial({ color: '#0BE78A', emissive: '#0BE78A', emissiveIntensity: 0.85, roughness: 0.2 });
+  const appleLeafMat = new THREE.MeshStandardMaterial({ color: '#27823B', roughness: 0.8 });
+  const redAppleMat = new THREE.MeshStandardMaterial({ color: '#DF2E2E', roughness: 0.35 });
+  const trunkMiniMat = new THREE.MeshStandardMaterial({ color: '#6E472B', roughness: 0.9 });
+
+  for (const id of visiblePlotIds) {
+    if (extraOwnerByPlotId.has(id)) continue;
+    const pl = basePlotsById.get(id);
+    if (!pl || (pl.kind !== 'villa' && pl.kind !== 'cottage' && pl.kind !== 'cottage_sand')) continue;
+    const lvInfo = getHouseLevel(pl);
+    const baseSc = 0.94 + ((pl.id * 17) % 13) / 100.0;
+    const grp = new THREE.Group();
+    grp.position.set(pl.x, pl.z, -pl.y);
+    grp.rotation.y = THREE.MathUtils.degToRad(pl.rotDeg || 0);
+
+    if (lvInfo.isFounder) {
+      if (lvInfo.cur.level === 1) {
+        // Golden Crown Ring on Founder Villa L1
+        const crown = new THREE.Mesh(new THREE.TorusGeometry(0.95 * baseSc, 0.12 * baseSc, 8, 20), goldAccentMat);
+        crown.rotation.x = Math.PI / 2;
+        crown.position.y = 4.35 * baseSc;
+        grp.add(crown);
+      } else if (lvInfo.cur.level === 2) {
+        // Emerald Dome + Mini Garden Accent on L2
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(0.95 * baseSc, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), emeraldDomeMat);
+        dome.position.y = 4.45 * baseSc;
+        const finial = new THREE.Mesh(new THREE.ConeGeometry(0.16 * baseSc, 0.55 * baseSc, 8), goldAccentMat);
+        finial.position.y = 5.55 * baseSc;
+        grp.add(dome, finial);
+      } else if (lvInfo.cur.level === 3) {
+        // Elite Palace L3: glowing twin columns + golden dome trim
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(1.12 * baseSc, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), emeraldDomeMat);
+        dome.position.y = 4.72 * baseSc;
+        for (const cx of [-2.05 * baseSc, 1.85 * baseSc]) {
+          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.16 * baseSc, 0.2 * baseSc, 3.8 * baseSc, 8), goldAccentMat);
+          col.position.set(cx, 1.9 * baseSc, 1.65 * baseSc);
+          grp.add(col);
+        }
+        grp.add(dome);
+      } else {
+        // Royal Emerald Palace L4: grand emerald-gold glowing dome & spire
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(1.38 * baseSc, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), emeraldDomeMat);
+        dome.position.y = 5.15 * baseSc;
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(1.42 * baseSc, 0.14 * baseSc, 8, 22), goldAccentMat);
+        ring.rotation.x = Math.PI / 2;
+        ring.position.y = 5.16 * baseSc;
+        const spire = new THREE.Mesh(new THREE.OctahedronGeometry(0.32 * baseSc, 0), royalGlowMat);
+        spire.position.y = 6.95 * baseSc;
+        grp.add(dome, ring, spire);
+      }
+    } else {
+      if (lvInfo.cur.level === 2) {
+        // Mini apple tree beside Resident L2 orchard home
+        const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 1.1, 6), trunkMiniMat);
+        tr.position.set(1.55 * baseSc, 0.55, 0.5 * baseSc);
+        const cr = new THREE.Mesh(new THREE.IcosahedronGeometry(0.62, 0), appleLeafMat);
+        cr.position.set(1.55 * baseSc, 1.32, 0.5 * baseSc);
+        const ap = new THREE.Mesh(new THREE.SphereGeometry(0.13, 6, 5), redAppleMat);
+        ap.position.set(1.95 * baseSc, 1.38, 0.72 * baseSc);
+        grp.add(tr, cr, ap);
+      } else if (lvInfo.cur.level === 4) {
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(0.88 * baseSc, 12, 9, 0, Math.PI * 2, 0, Math.PI * 0.52), emeraldDomeMat);
+        dome.position.y = 4.35 * baseSc;
+        grp.add(dome);
+      } else if (lvInfo.cur.level >= 5) {
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(1.1 * baseSc, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), emeraldDomeMat);
+        dome.position.y = 4.95 * baseSc;
+        const crown = new THREE.Mesh(new THREE.TorusGeometry(1.12 * baseSc, 0.11 * baseSc, 8, 20), goldAccentMat);
+        crown.rotation.x = Math.PI / 2;
+        crown.position.y = 4.96 * baseSc;
+        grp.add(dome, crown);
+      }
+    }
+    if (grp.children.length) tierAccentsGroup.add(grp);
   }
 
   // Track visible fountains & build TIGHT rotated OBB colliders matching real walls
@@ -1346,17 +1473,35 @@ function refreshWindowColors() {
   }
 }
 
-function applyQualityMode(mode, persist = true) {
-  qualityMode = mode === 'low' ? 'low' : 'high';
-  if (persist) localStorage.setItem('nizamy_island_quality', qualityMode);
+function applyQualityMode(mode, isManual = true) {
+  const valid = ['high', 'medium', 'low'].includes(mode) ? mode : 'high';
+  qualityMode = valid;
+  if (isManual) {
+    manualQualityLocked = true;
+    localStorage.setItem('nizamy_island_quality', qualityMode);
+    localStorage.setItem('nizamy_island_quality_manual', '1');
+  }
   const dpr = window.devicePixelRatio || 1;
-  // Never drop below 1.0 manually; adaptive fpsEMA can lower further (0.85) only if < 35fps
-  currentPixelRatio = qualityMode === 'low' ? Math.max(1.0, Math.min(dpr, 1.25)) : Math.max(1.0, Math.min(dpr, 1.5));
+  if (qualityMode === 'high') {
+    currentPixelRatio = Math.max(1.0, Math.min(dpr, 1.5));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.autoUpdate = false;
+    sunLight.castShadow = sunLight.intensity > 0.08;
+  } else if (qualityMode === 'medium') {
+    currentPixelRatio = Math.max(1.0, Math.min(dpr, 1.15));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.autoUpdate = false;
+    sunLight.castShadow = sunLight.intensity > 0.08;
+  } else {
+    currentPixelRatio = 0.85;
+    renderer.shadowMap.enabled = false;
+    sunLight.castShadow = false;
+  }
   renderer.setPixelRatio(currentPixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight);
 
-  const shadowSize = qualityMode === 'low' ? 1024 : 2048;
-  if (sunLight.shadow.mapSize.x !== shadowSize) {
+  const shadowSize = qualityMode === 'high' ? 2048 : 1024;
+  if (qualityMode !== 'low' && sunLight.shadow.mapSize.x !== shadowSize) {
     if (sunLight.shadow.map) { sunLight.shadow.map.dispose(); sunLight.shadow.map = null; }
     sunLight.shadow.mapSize.set(shadowSize, shadowSize);
   }
@@ -1366,11 +1511,27 @@ function applyQualityMode(mode, persist = true) {
     if (en.kind === 'tree' || en.kind === 'fountain') en.im.castShadow = !en.isWater && castSmall;
   }
 
+  // Extra PointLights: OFF only in 'low' (all emissive windows/lanterns/halos stay brightly lit!)
+  const ptMult = qualityMode === 'low' ? 0.0 : 1.0;
+  mosqueLight.intensity = (activeSkyMood === 'storm' ? 155 : 240 * currentCityOn) * ptMult;
+  pierLight.intensity = (activeSkyMood === 'storm' ? 85 : 120 * currentCityOn) * ptMult;
+  for (const pt of wfRockLights) pt.intensity = 75 * currentCityOn * ptMult;
+
+  // Weather particle density (100% / 60% / 25%)
+  const rainFrac = qualityMode === 'high' ? 1.0 : (qualityMode === 'medium' ? 0.6 : 0.25);
+  rainGeo.setDrawRange(0, Math.floor(RAIN_COUNT * rainFrac) * 2);
+  cloudLayerGroup.children.forEach((sp, idx) => {
+    sp.visible = qualityMode === 'low' ? (idx % 2 === 0) : true;
+  });
+
   document.getElementById('q-high-btn')?.classList.toggle('active', qualityMode === 'high');
+  document.getElementById('q-medium-btn')?.classList.toggle('active', qualityMode === 'medium');
   document.getElementById('q-low-btn')?.classList.toggle('active', qualityMode === 'low');
   const qTop = document.getElementById('quality-top-btn');
-  if (qTop) qTop.textContent = qualityMode === 'high' ? '⚡ جودة: عالية' : '⚡ جودة: خفيفة';
-  markShadowsDirty();
+  if (qTop) {
+    qTop.textContent = qualityMode === 'high' ? '⚡ جودة: عالية' : (qualityMode === 'medium' ? '⚡ جودة: متوسطة' : '⚡ جودة: خفيفة');
+  }
+  if (qualityMode !== 'low') markShadowsDirty();
 }
 
 function buildPierRampAndBoat(baseWoodMat) {
@@ -2286,8 +2447,11 @@ function applyWeatherModifier() {
     tsunamiUniforms.uStormMix.value = 0.15;
   }
 
-  // Update physical mountain rock PointLights (0 by day, natural warm glow at night/dusk/storm)
-  for (const pt of wfRockLights) pt.intensity = 75 * currentCityOn;
+  // Update physical mountain rock PointLights (0 by day or in low quality)
+  const ptMult = qualityMode === 'low' ? 0.0 : 1.0;
+  for (const pt of wfRockLights) pt.intensity = 75 * currentCityOn * ptMult;
+  mosqueLight.intensity = (activeSkyMood === 'storm' ? 155 : 240 * currentCityOn) * ptMult;
+  pierLight.intensity = (activeSkyMood === 'storm' ? 85 : 120 * currentCityOn) * ptMult;
 }
 
 function applySkyMood(mood) {
@@ -2434,11 +2598,13 @@ function updateFloatingNameplates() {
   const w = window.innerWidth, h = window.innerHeight;
   const placedBoxes = [];
   let used = 0;
-  for (let i = 0; i < _npDistScratch.length && used < MAX_VISIBLE_NAMEPLATES; i++) {
+  const maxAllowed = (qualityMode === 'low' && walkMode) ? 8 : MAX_VISIBLE_NAMEPLATES;
+  const distCutoff = (qualityMode === 'low' && walkMode) ? 28 : (walkMode ? 68 : 220);
+  for (let i = 0; i < _npDistScratch.length && used < maxAllowed; i++) {
     const { t, d2 } = _npDistScratch[i];
     const isSel = selectedPlot && t.plot && t.plot.id === selectedPlot.id;
     const dist = Math.sqrt(d2);
-    if (!isSel && !t.isMosque && dist > (walkMode ? 68 : 220)) continue;
+    if (!isSel && !t.isMosque && dist > distCutoff) continue;
 
     _v1.set(t.x, t.y, t.z).project(camera);
     if (_v1.z < -1 || _v1.z > 1) continue;
@@ -2496,32 +2662,69 @@ async function fetchAndApplyLiveData() {
   }
 }
 
-function getHouseLevel(pl) {
-  const eps = Math.max(1, Number(pl?.episodesCount ?? 1));
-  let cur = HOUSE_LEVELS[0];
-  for (const lv of HOUSE_LEVELS) {
-    if (eps >= lv.min) cur = lv;
-  }
-  const next = HOUSE_LEVELS.find((lv) => lv.min > eps) || null;
-  const left = next ? next.min - eps : 0;
-  let progressText = `${cur.icon} ${cur.name} · أعلى مستوى في الجزيرة`;
-  if (next) {
-    const word = left === 1 ? 'حلقة' : (left === 2 ? 'حلقتين' : `${left} حلقات`);
-    progressText = `${cur.icon} ${cur.name} · بعد ${word} يترقّى ل${next.name}`;
-  }
-  return { eps, cur, next, left, progressText };
+function formatEpCountAr(n, acc = false) {
+  const v = Math.max(0, Number(n) || 0);
+  if (v === 1) return 'حلقة واحدة';
+  if (v === 2) return acc ? 'حلقتين' : 'حلقتان';
+  if (v >= 3 && v <= 10) return `${v} حلقات`;
+  return `${v} حلقة`;
 }
 
-function renderHouseLevelsList(activeLevel = 0) {
-  const ul = document.getElementById('levels-list');
-  if (!ul) return;
-  ul.innerHTML = HOUSE_LEVELS.map((lv) => `
-    <li class="lv-item${lv.level === activeLevel ? ' mine' : ''}">
-      <span class="lv-icon">${lv.icon}</span>
-      <div><div class="lv-name">${lv.name}</div><div class="lv-desc">${lv.desc}</div></div>
-      <span class="lv-req">${lv.min === 1 ? 'البداية' : `${lv.min}+ حلقات`}</span>
-    </li>
-  `).join('');
+function getHouseLevel(pl) {
+  const isFounder = pl?.track === 'founder' || (Number(pl?.id) > 0 && Number(pl?.id) <= 125);
+  const track = isFounder ? FOUNDER_LEVELS : RESIDENT_LEVELS;
+  const trackLabel = isFounder ? '👑 مجلس المؤسسين' : '🌿 ساكن الجزيرة';
+  const eps = Math.max(1, Number(pl?.episodesCount ?? 1));
+  let cur = track[0];
+  for (const lv of track) {
+    if (eps >= lv.min) cur = lv;
+  }
+  const next = track.find((lv) => lv.min > eps) || null;
+  const left = next ? next.min - eps : 0;
+  let progressPct = 100;
+  let ratioText = `${eps} / ${cur.min}+`;
+  let progressSummary = `🏆 أعلى مستوى في مسارك — علّقت في ${formatEpCountAr(eps, true)}!`;
+  let progressText = `${cur.icon} ${cur.name} · أعلى مستوى في مسارك`;
+  if (next) {
+    const span = Math.max(1, next.min - cur.min);
+    progressPct = Math.max(6, Math.min(96, Math.round(((eps - cur.min) / span) * 100)));
+    ratioText = `${eps} / ${next.min}`;
+    const word = formatEpCountAr(left, true);
+    progressSummary = `علّقت في ${eps} من ${formatEpCountAr(next.min, true)} — باقيلك ${word} وتترقّى إلى ${next.name}`;
+    progressText = `${cur.icon} ${cur.name} · باقيلك ${word} ل${next.name}`;
+  }
+  return { isFounder, trackLabel, eps, cur, next, left, progressPct, ratioText, progressSummary, progressText };
+}
+
+function renderHouseLevelsList(activeLevel = 0, activeIsFounder = null) {
+  const box = document.getElementById('levels-catalog-body');
+  if (!box) return;
+  const renderTrack = (items, cls, title, range) => `
+    <div class="track-block" style="margin-bottom:10px;">
+      <div class="track-head ${cls}">
+        <span>${title}</span>
+        <span class="track-range">${range}</span>
+      </div>
+      <ul class="levels-list">
+        ${items.map((lv) => {
+          const isMine = activeLevel === lv.level && ((cls === 'founder') === Boolean(activeIsFounder));
+          const req = lv.min === 1 ? 'حلقة 1 (البداية)' : formatEpCountAr(lv.min, false);
+          return `
+            <li class="lv-item ${cls}${isMine ? ' mine' : ''}">
+              <span class="lv-icon">${lv.icon}</span>
+              <div>
+                <div class="lv-name">م${lv.level}: ${lv.name}</div>
+                <div class="lv-desc">${lv.perk}</div>
+              </div>
+              <span class="lv-req">${req}</span>
+            </li>`;
+        }).join('')}
+      </ul>
+    </div>
+  `;
+  box.innerHTML =
+    renderTrack(FOUNDER_LEVELS, 'founder', '👑 مسار مجلس المؤسسين (يبدأ من الفلل مباشرة)', '#1 – #125 حول المسجد') +
+    renderTrack(RESIDENT_LEVELS, 'resident', '🌿 مسار سكان الجزيرة', '#126 – #1000');
 }
 
 function setHelpTab(tab) {
@@ -2532,9 +2735,9 @@ function setHelpTab(tab) {
   document.getElementById('pane-controls')?.classList.toggle('active', !isLv);
 }
 
-function openHelpModal(tab = 'controls') {
-  const curLv = selectedPlot ? getHouseLevel(selectedPlot).cur.level : 0;
-  renderHouseLevelsList(curLv);
+function openHelpModal(tab = 'levels') {
+  const lvInfo = selectedPlot ? getHouseLevel(selectedPlot) : null;
+  renderHouseLevelsList(lvInfo ? lvInfo.cur.level : 0, lvInfo ? lvInfo.isFounder : null);
   setHelpTab(tab);
   document.getElementById('help-modal').classList.add('open');
 }
@@ -2571,11 +2774,13 @@ document.querySelectorAll('.q-btn[data-quality]').forEach((btn) => {
   btn.addEventListener('click', () => applyQualityMode(btn.dataset.quality, true));
 });
 document.getElementById('quality-top-btn')?.addEventListener('click', () => {
-  applyQualityMode(qualityMode === 'high' ? 'low' : 'high', true);
+  const order = ['high', 'medium', 'low'];
+  const next = order[(order.indexOf(qualityMode) + 1) % order.length];
+  applyQualityMode(next, true);
 });
 
 const helpModalEl = document.getElementById('help-modal');
-renderHouseLevelsList(0);
+renderHouseLevelsList(0, null);
 document.getElementById('help-btn').addEventListener('click', () => openHelpModal('levels'));
 document.getElementById('help-close-btn')?.addEventListener('click', () => helpModalEl.classList.remove('open'));
 document.getElementById('tab-levels')?.addEventListener('click', () => setHelpTab('levels'));
@@ -2585,7 +2790,7 @@ document.getElementById('help-start-btn').addEventListener('click', () => {
   helpModalEl.classList.remove('open');
   unlockAudioOnce();
 });
-document.getElementById('pc-level-btn')?.addEventListener('click', () => openHelpModal('levels'));
+document.getElementById('pc-progress-box')?.addEventListener('click', () => openHelpModal('levels'));
 
 // ---------------------------------------------------------------------------
 // 7. 24-Hour Day Cycle (Crisp Noon Shadows, Warm Sunset, Zero Day Glow, Halos)
@@ -2679,8 +2884,11 @@ function applyTimeOfDay(hour) {
     arabianBoatGroup.traverse((c) => { if (c.userData?.isBoatHalo) c.visible = cityOn > 0.02; });
   }
   gullGroup.visible = cityOn < 0.72;
-  for (const pt of wfRockLights) pt.intensity = 75 * cityOn;
-  markShadowsDirty();
+  const ptMult = qualityMode === 'low' ? 0.0 : 1.0;
+  mosqueLight.intensity = 240 * cityOn * ptMult;
+  pierLight.intensity = 120 * cityOn * ptMult;
+  for (const pt of wfRockLights) pt.intensity = 75 * cityOn * ptMult;
+  if (qualityMode !== 'low') markShadowsDirty();
 }
 
 function syncTimeUI(h) {
@@ -2782,12 +2990,25 @@ function showPlotCard(pl, focusedExtra = null, updateHash = true) {
   document.getElementById('landmarks-menu')?.classList.remove('open');
   document.getElementById('pc-name').textContent = pl.name;
   document.getElementById('pc-handle').textContent = pl.handle;
-  document.getElementById('pc-rank').textContent = pl.rank || getRankForPlot(pl.id);
   document.getElementById('pc-id').textContent = `بيت #${pl.id}`;
   document.getElementById('pc-role').textContent = `🛠️ ${pl.role || getDefaultRole(pl.id)}`;
   const lvInfo = getHouseLevel(pl);
-  const lvBtn = document.getElementById('pc-level-btn');
-  if (lvBtn) lvBtn.textContent = lvInfo.progressText;
+  document.getElementById('pc-rank').textContent = lvInfo.trackLabel;
+  const trackBadge = document.getElementById('pc-track-badge');
+  if (trackBadge) {
+    trackBadge.textContent = lvInfo.trackLabel;
+    trackBadge.classList.toggle('resident', !lvInfo.isFounder);
+  }
+  const lvTitle = document.getElementById('pc-level-title');
+  if (lvTitle) lvTitle.textContent = `${lvInfo.cur.icon} م${lvInfo.cur.level}: ${lvInfo.cur.name}`;
+  const epRatio = document.getElementById('pc-ep-ratio');
+  if (epRatio) epRatio.textContent = `${lvInfo.ratioText} حلقات`;
+  const progFill = document.getElementById('pc-progress-fill');
+  if (progFill) progFill.style.width = `${lvInfo.progressPct}%`;
+  const progMsg = document.getElementById('pc-progress-msg');
+  if (progMsg) progMsg.textContent = lvInfo.progressSummary;
+  const perkBox = document.getElementById('pc-perk-box');
+  if (perkBox) perkBox.textContent = `✨ ميزة المستوى الحالي: ${lvInfo.cur.perk}`;
   const shareBtn = document.getElementById('pc-share');
   if (shareBtn) shareBtn.textContent = '🔗 شارك البيت';
 
@@ -3452,17 +3673,40 @@ document.getElementById('walk-jump-btn')?.addEventListener('pointerdown', (e) =>
 });
 
 window.addEventListener('keydown', (e) => {
+  const tag = (document.activeElement?.tagName || '').toLowerCase();
+  const typing = tag === 'input' || tag === 'textarea' || tag === 'select';
+  if (e.code === 'Escape') {
+    if (typing) { document.activeElement.blur(); return; }
+    if (walkMode && document.pointerLockElement === canvas) { try { document.exitPointerLock?.(); } catch {} return; }
+    if (document.getElementById('story-modal')?.classList.contains('open')) { document.getElementById('story-modal').classList.remove('open'); return; }
+    if (document.getElementById('help-modal')?.classList.contains('open')) { document.getElementById('help-modal').classList.remove('open'); return; }
+    if (document.getElementById('tools-drawer')?.classList.contains('open')) { closeToolsDrawer(); return; }
+    if (document.getElementById('landmarks-menu')?.classList.contains('open')) { document.getElementById('landmarks-menu').classList.remove('open'); return; }
+    if (document.getElementById('plot-card')?.classList.contains('open')) {
+      selectedPlot = null;
+      document.getElementById('plot-card').classList.remove('open', 'expanded');
+      markerMesh.visible = false;
+      history.replaceState(null, '', location.pathname + location.search);
+      return;
+    }
+    if (document.getElementById('landmark-card')?.classList.contains('open')) {
+      document.getElementById('landmark-card').classList.remove('open');
+      return;
+    }
+    return;
+  }
+  if (typing) return;
+
   if (!e.repeat && e.code === 'KeyW' && walkMode) {
     const now = performance.now();
     if (now - lastWDownTime <= 280) doubleTapSprint = true;
     lastWDownTime = now;
   }
   walkKeys[e.code] = true;
-  if (e.code === 'Space' && walkMode) {
+  if (e.code === 'Space') {
     e.preventDefault();
-    triggerWalkJump();
+    if (walkMode) triggerWalkJump();
   }
-  if (e.code === 'Escape' && walkMode && document.pointerLockElement === canvas) { try { document.exitPointerLock?.(); } catch {} }
 });
 window.addEventListener('keyup', (e) => {
   walkKeys[e.code] = false;
@@ -3611,22 +3855,75 @@ function playWaterSplash() {
   src.start();
 }
 
+let stepFootParity = 0;
+let warmNoiseBuf = null;
+function ensureWarmNoiseBuffer() {
+  if (warmNoiseBuf || !audioCtx) return warmNoiseBuf;
+  const len = Math.floor(audioCtx.sampleRate * 0.25);
+  warmNoiseBuf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+  const d = warmNoiseBuf.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < len; i++) {
+    const w = Math.random() * 2 - 1;
+    last = (last + 0.045 * w) / 1.045;
+    d[i] = last * 3.1;
+  }
+  return warmNoiseBuf;
+}
+
 function playFootstep(surface, sprintBoost = false) {
   totalStepsPlayed++;
   if (!audioCtx || !soundEnabled || audioCtx.state !== 'running' || !masterGain) return;
+  const now = audioCtx.currentTime;
+  stepFootParity = 1 - stepFootParity;
+  const parityPitch = stepFootParity === 0 ? 0.94 : 1.06; // subtle ±6% L/R human asymmetry
+  const parityGain = stepFootParity === 0 ? 0.94 : 1.06;
+
+  // Surface-tuned warm low-pass cutoff (eliminates sharp horse-hoof click!)
+  const lpMap = { stone: 220, wood: 190, rock: 245, grass: 165, water: 680 };
+  const lpFreq = lpMap[surface] || 220;
+
+  // Layer 1: Recorded CC0 footstep shaped warm with low-pass + soft 8ms attack
   const arr = (stepBuffers[surface]?.length ? stepBuffers[surface] : stepBuffers.stone);
-  if (!arr || !arr.length) return;
-  let idx = Math.floor(Math.random() * arr.length);
-  if (arr.length > 1 && idx === lastStepIdx[surface]) idx = (idx + 1 + Math.floor(Math.random() * (arr.length - 1))) % arr.length;
-  lastStepIdx[surface] = idx;
-  const src = audioCtx.createBufferSource();
-  src.buffer = arr[idx];
-  src.playbackRate.value = 0.96 + Math.random() * 0.08;
-  const g = audioCtx.createGain();
-  const baseVol = surface === 'water' ? 0.30 : (surface === 'grass' ? 0.23 : 0.26);
-  g.gain.value = baseVol * (0.92 + Math.random() * 0.16) * (sprintBoost ? 1.15 : 1.0);
-  src.connect(g).connect(masterGain);
-  src.start();
+  if (arr && arr.length) {
+    let idx = Math.floor(Math.random() * arr.length);
+    if (arr.length > 1 && idx === lastStepIdx[surface]) idx = (idx + 1 + Math.floor(Math.random() * (arr.length - 1))) % arr.length;
+    lastStepIdx[surface] = idx;
+    const src = audioCtx.createBufferSource();
+    src.buffer = arr[idx];
+    src.playbackRate.value = (surface === 'water' ? 0.96 : 0.90) * parityPitch;
+    const lp = audioCtx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = lpFreq;
+    lp.Q.value = 0.7;
+    const g = audioCtx.createGain();
+    const baseVol = surface === 'water' ? 0.28 : (surface === 'grass' ? 0.20 : 0.22);
+    const peak = baseVol * parityGain * (sprintBoost ? 1.12 : 1.0);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(peak, now + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + (surface === 'water' ? 0.26 : 0.16));
+    src.connect(lp).connect(g).connect(masterGain);
+    src.start(now);
+    src.stop(now + 0.28);
+  }
+
+  // Layer 2: Soft warm human shoe heel thud (110-260Hz filtered brown noise — zero oscillators!)
+  const nb = ensureWarmNoiseBuffer();
+  if (nb && surface !== 'water') {
+    const thud = audioCtx.createBufferSource();
+    thud.buffer = nb;
+    const thudFilter = audioCtx.createBiquadFilter();
+    thudFilter.type = 'lowpass';
+    thudFilter.frequency.value = (sprintBoost ? 185 : 145) * parityPitch;
+    thudFilter.Q.value = 0.9;
+    const tg = audioCtx.createGain();
+    tg.gain.setValueAtTime(0.0001, now);
+    tg.gain.linearRampToValueAtTime((sprintBoost ? 0.14 : 0.09) * parityGain, now + 0.01);
+    tg.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
+    thud.connect(thudFilter).connect(tg).connect(masterGain);
+    thud.start(now);
+    thud.stop(now + 0.11);
+  }
 }
 
 function initNatureAudio() {
@@ -3930,22 +4227,49 @@ function animate() {
     camera.rotation.set(walkPitch, walkYaw, 0);
   } else {
     underWaterfallIntensity = THREE.MathUtils.lerp(underWaterfallIntensity, 0.0, Math.min(1, dt * 8.0));
-    const panSpd = 65.0 * dt;
+    const speedBoost = (walkKeys.ShiftLeft || walkKeys.ShiftRight) ? 2.2 : 1.0;
+    const panSpd = 65.0 * speedBoost * dt;
+    const vertSpd = 42.0 * speedBoost * dt;
+    const yawSpd = 1.35 * (speedBoost > 1 ? 1.4 : 1.0) * dt;
+
     camera.getWorldDirection(_vFwd); _vFwd.y = 0; _vFwd.normalize();
     _vRight.crossVectors(_vFwd, _vUp).normalize();
-    const pF = (walkKeys.ArrowUp ? 1 : 0) - (walkKeys.ArrowDown ? 1 : 0);
-    const pR = (walkKeys.ArrowRight ? 1 : 0) - (walkKeys.ArrowLeft ? 1 : 0);
+
+    const pF = (walkKeys.KeyW || walkKeys.ArrowUp ? 1 : 0) - (walkKeys.KeyS || walkKeys.ArrowDown ? 1 : 0);
+    const pR = (walkKeys.KeyD || walkKeys.ArrowRight ? 1 : 0) - (walkKeys.KeyA || walkKeys.ArrowLeft ? 1 : 0);
     if (pF || pR) {
       camAnim = null;
       _v1.set(0, 0, 0).addScaledVector(_vFwd, pF * panSpd).addScaledVector(_vRight, pR * panSpd);
       camera.position.add(_v1); controls.target.add(_v1);
       const td = Math.hypot(controls.target.x, controls.target.z);
-      if (td > 185) {
-        const rat = 185 / td;
+      if (td > 220) {
+        const rat = 220 / td;
         const sx = controls.target.x * (rat - 1), sz = controls.target.z * (rat - 1);
         controls.target.x += sx; controls.target.z += sz;
         camera.position.x += sx; camera.position.z += sz;
       }
+    }
+
+    // Q / E: smooth Yaw orbit around controls.target
+    const yawDir = (walkKeys.KeyQ ? 1 : 0) - (walkKeys.KeyE ? 1 : 0);
+    if (yawDir) {
+      camAnim = null;
+      const off = _v2.copy(camera.position).sub(controls.target);
+      const cosY = Math.cos(yawDir * yawSpd), sinY = Math.sin(yawDir * yawSpd);
+      const nx = off.x * cosY + off.z * sinY;
+      const nz = -off.x * sinY + off.z * cosY;
+      off.x = nx; off.z = nz;
+      camera.position.copy(controls.target).add(off);
+    }
+
+    // Space / R (ascend) and C / F (descend)
+    const vDir = (walkKeys.Space || walkKeys.KeyR ? 1 : 0) - (walkKeys.KeyC || walkKeys.KeyF ? 1 : 0);
+    if (vDir) {
+      camAnim = null;
+      const nextY = THREE.MathUtils.clamp(camera.position.y + vDir * vertSpd, 6.0, 240.0);
+      const dy = nextY - camera.position.y;
+      camera.position.y = nextY;
+      controls.target.y = THREE.MathUtils.clamp(controls.target.y + dy * 0.35, 0.0, 120.0);
     }
     controls.update();
   }
@@ -3988,18 +4312,30 @@ function animate() {
   }
 
   renderer.render(scene, camera);
-  updateFloatingNameplates();
+  nameplateFrameCounter++;
+  if (qualityMode !== 'low' || nameplateFrameCounter % 2 === 0) {
+    updateFloatingNameplates();
+  }
 
-  // Lightweight adaptive FPS monitor (drops pixelRatio smoothly down to 0.85 if < 35fps)
+  // Auto-Step-Down Quality Monitor (high -> medium -> low after 2.5s below 22 FPS, unless manually locked)
   const nowP = performance.now();
   const fdt = nowP - lastPerfTime;
   lastPerfTime = nowP;
   if (fdt > 0 && fdt < 250) {
     fpsEMA = fpsEMA * 0.92 + (1000 / fdt) * 0.08;
     fpsFrames++;
-    if (fpsFrames % 90 === 0 && fpsEMA < 35 && currentPixelRatio > 0.85) {
-      currentPixelRatio = Math.max(0.85, Number((currentPixelRatio - 0.15).toFixed(2)));
-      renderer.setPixelRatio(currentPixelRatio);
+    if (!manualQualityLocked && window.__NIZAMY_READY && qualityMode !== 'low') {
+      if (fpsEMA < 22) {
+        lowFpsSeconds += fdt / 1000;
+        if (lowFpsSeconds >= 2.5) {
+          lowFpsSeconds = 0;
+          const nextQ = qualityMode === 'high' ? 'medium' : 'low';
+          applyQualityMode(nextQ, false);
+          showQualityToast(nextQ === 'medium' ? '⚡ تم خفض الجودة تلقائياً إلى «متوسطة» لسلاسة أفضل' : '⚡ تم خفض الجودة تلقائياً إلى «خفيفة» لسلاسة أفضل');
+        }
+      } else {
+        lowFpsSeconds = Math.max(0, lowFpsSeconds - (fdt / 1000) * 0.5);
+      }
     }
   }
 }
@@ -4127,7 +4463,26 @@ window.__getUpgradeState = () => {
     canStandOnMosqueStep: sampleGround(0, 5.75, 5.15),
     canBlockMosqueCore: hitsSolidObstacle(0, 0, 5.2),
     canPassBetweenVilla1And2: !hitsSolidObstacle(8.3, 21.5, 4.4),
+    manualQualityLocked,
+    tierAccentCount: tierAccentsGroup.children.length,
+    rainDrawRangeCount: rainGeo.drawRange.count,
+    walkCadenceSec: Number((WALK_STRIDE / WALK_SPEED).toFixed(3)),
+    sprintCadenceSec: Number((SPRINT_STRIDE / SPRINT_SPEED).toFixed(3)),
+    founderLevelsCount: FOUNDER_LEVELS.length,
+    residentLevelsCount: RESIDENT_LEVELS.length,
   };
+};
+window.__triggerAutoStepDownTest = () => {
+  manualQualityLocked = false;
+  if (qualityMode === 'low') return qualityMode;
+  const nextQ = qualityMode === 'high' ? 'medium' : 'low';
+  applyQualityMode(nextQ, false);
+  showQualityToast(nextQ === 'medium' ? '⚡ تم خفض الجودة تلقائياً إلى «متوسطة» لسلاسة أفضل' : '⚡ تم خفض الجودة تلقائياً إلى «خفيفة» لسلاسة أفضل');
+  return qualityMode;
+};
+window.__showPlotById = (id) => {
+  const pl = basePlotsById.get(Number(id));
+  if (pl) showPlotCard(pl, null, false);
 };
 window.__applyWorldState = (ws) => { applyWorldState(ws, true); renderer.render(scene, camera); };
 window.__setWeather = (w) => {
