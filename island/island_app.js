@@ -3,19 +3,33 @@ import { MapControls } from 'three/addons/controls/MapControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
-const FOUNDER_LEVELS = [
-  { level: 1, min: 1, icon: '👑', name: 'فيلا المؤسّس الذهبية', perk: 'فيلا مميزة بتاج ذهبي حول المسجد مباشرة' },
-  { level: 2, min: 2, icon: '🕌', name: 'فيلا القبة والحديقة', perk: 'قبّة زمردية وحديقة + فتح منصب في الجزيرة (مهندس السد / حارس المنارة / أمين البساتين / قبطان الميناء)' },
-  { level: 3, min: 4, icon: '🏛️', name: 'قصر النخبة', perk: 'قصر طابقين بأعمدة مضيئة ونافورة + تملّك وتسمية منشأة عامة (مقهى الشلال / مرصد القمة / مكتبة الجزيرة)' },
-  { level: 4, min: 7, icon: '💎', name: 'القصر الملكي الزمردي', perk: 'أضخم قصر بإضاءة زمردية ذهبية + لقب «كبير المستشارين» + مركب شراعي خاص باسمك' },
-];
-const RESIDENT_LEVELS = [
-  { level: 1, min: 1, icon: '🏡', name: 'كوخ البداية الخشبي', perk: 'كوخ خشبي دافي بفانوس مضيء' },
-  { level: 2, min: 2, icon: '🍎', name: 'بيت البستان', perk: 'بيت حجري بجنينة تفاح صغيرة' },
-  { level: 3, min: 4, icon: '🏘️', name: 'دار الشرفة', perk: 'بيت دورين بشرفة مطلة + اقتراح منشآت في التصويت' },
-  { level: 4, min: 6, icon: '🌴', name: 'فيلا الواحة', perk: 'فيلا بقبّة وبركة مية + منصب «حارس الجزيرة»' },
-  { level: 5, min: 9, icon: '⛵', name: 'قصر المرسى', perk: 'قصر فاخر + قارب خاص باسمك على الشاطئ' },
-];
+const BOAT_TYPES = {
+  classic_wood: { id: 'classic_wood', label: 'قارب خشبي كلاسيكي', icon: '🚣', maxSpeed: 20, turnRate: 1.55, length: 5.6 },
+  royal_yacht:  { id: 'royal_yacht',  label: 'يخت شراعي فاخر',    icon: '⛵', maxSpeed: 25, turnRate: 1.25, length: 7.4 },
+  harbor_cruiser: { id: 'harbor_cruiser', label: 'قارب مرسى حديث', icon: '🚤', maxSpeed: 23, turnRate: 1.45, length: 5.8 },
+};
+
+const LEVEL_TIERS = {
+  season: 1,
+  tracks: {
+    founder: [
+      { id: 'founder_l1', level: 1, min: 1, icon: '🏡', name: 'فيلا المؤسّس', archPreset: 'founder_l1', boatType: null, perk: 'فيلا مودرن نظيفة دورين بمدخل أنيق وفانوسين أرضيين دافئين حول المسجد' },
+      { id: 'founder_l2', level: 2, min: 2, icon: '🌿', name: 'فيلا البرجولة والأضواء', archPreset: 'founder_l2', boatType: null, perk: 'سطح ببرجولة خشبية مضيئة وشجرتي زينة + فتح منصب في الجزيرة (مهندس السد / حارس المنارة / أمين البساتين / قبطان الميناء)' },
+      { id: 'founder_l3', level: 3, min: 4, icon: '🏛️', name: 'قصر الشرفات', archPreset: 'founder_l3', boatType: 'classic_wood', perk: '3 طوابق بواجهة زجاجية وشرفة بدرابزين ذهبي + قارب خشبي كلاسيكي قابل للقيادة + تسمية منشأة عامة' },
+      { id: 'founder_l4', level: 4, min: 7, icon: '💎', name: 'القصر الملكي البرجي', archPreset: 'founder_l4', boatType: 'royal_yacht', perk: '4 طوابق (برج بنتهاوس زجاجي بإطار ذهبي-زمردي وإضاءة معمارية) + لقب «كبير المستشارين» + يخت شراعي فاخر باسمك' },
+    ],
+    resident: [
+      { id: 'resident_l1', level: 1, min: 1, icon: '🏡', name: 'كوخ البداية الخشبي', archPreset: 'resident_l1', boatType: null, perk: 'كوخ خشبي دافي بفانوس باب مضيء' },
+      { id: 'resident_l2', level: 2, min: 2, icon: '🍎', name: 'بيت البستان', archPreset: 'resident_l2', boatType: null, perk: 'بيت بمدخنة حجرية صغيرة وشجرة تفاح' },
+      { id: 'resident_l3', level: 3, min: 4, icon: '🏘️', name: 'دار الشرفة', archPreset: 'resident_l3', boatType: null, perk: 'دورين بشرفة خشبية ونوافذ مضيئة + اقتراح منشآت في التصويت' },
+      { id: 'resident_l4', level: 4, min: 6, icon: '🌴', name: 'فيلا الواحة', archPreset: 'resident_l4', boatType: null, perk: 'فيلا مودرن نظيفة بفوانيس مدخل + منصب «حارس الجزيرة»' },
+      { id: 'resident_l5', level: 5, min: 9, icon: '⛵', name: 'قصر المرسى', archPreset: 'resident_l5', boatType: 'harbor_cruiser', perk: '3 طوابق بشرفة مضيئة + قارب مرسى حديث خاص باسمك في البحر' },
+    ],
+  },
+};
+
+const FOUNDER_LEVELS = LEVEL_TIERS.tracks.founder;
+const RESIDENT_LEVELS = LEVEL_TIERS.tracks.resident;
 const HOUSE_LEVELS = FOUNDER_LEVELS;
 const IN_APP_BROWSER = /Instagram|FBAN|FBAV/.test(navigator.userAgent);
 
@@ -29,8 +43,8 @@ const LIVE_DATA_URL = new URLSearchParams(window.location.search).get('liveUrl')
 const WALK_EYE_HEIGHT = 0.95;
 const WALK_SPEED = 2.1;
 const SPRINT_SPEED = 4.3;
-const WALK_STRIDE = WALK_SPEED * 0.48;   // ~0.48s human walking cadence
-const SPRINT_STRIDE = SPRINT_SPEED * 0.32; // ~0.32s human running cadence (never horse-hoof fast!)
+const WALK_STRIDE = WALK_SPEED * 0.44;   // ~0.44s lively human walking cadence
+const SPRINT_STRIDE = SPRINT_SPEED * 0.32; // ~0.32s balanced human running cadence (no horse-hoof click)
 const BASE_FOV = 44;
 const SPRINT_FOV = 48;
 const AUTO_STEP_UP = 0.55;
@@ -772,10 +786,26 @@ const lensDrops = Array.from({ length: 28 }, (_, i) => {
     spd: 0.16 + (i % 5) * 0.06,
   };
 });
+// Heavy Tsunami Drench Overlay state (Canvas 2D)
+const tsunamiDrenchEl = document.getElementById('tsunami-drench-overlay');
+const tsunamiDrenchCanvas = document.getElementById('tsunami-drench-canvas');
+const tsunamiDrenchCtx = tsunamiDrenchCanvas ? tsunamiDrenchCanvas.getContext('2d') : null;
+const tsunamiAlertEl = document.getElementById('tsunami-alert-banner');
+const drenchDrops = Array.from({ length: 68 }, (_, i) => {
+  const h1 = Math.abs(Math.sin(i * 19.37 + 0.7) * 43758.5453) % 1;
+  const h2 = Math.abs(Math.sin(i * 91.11 + 3.1) * 29431.1234) % 1;
+  const h3 = Math.abs(Math.sin(i * 47.83 + 5.9) * 19532.7712) % 1;
+  return { x: h1, y: h2, r: 5 + h3 * 13, spd: 0.35 + (i % 7) * 0.08, streak: i % 3 === 0 };
+});
 function resizeLensCanvas() {
-  if (!wfLensCanvas) return;
-  wfLensCanvas.width = Math.max(1, Math.floor(window.innerWidth * 0.5));
-  wfLensCanvas.height = Math.max(1, Math.floor(window.innerHeight * 0.5));
+  if (wfLensCanvas) {
+    wfLensCanvas.width = Math.max(1, Math.floor(window.innerWidth * 0.5));
+    wfLensCanvas.height = Math.max(1, Math.floor(window.innerHeight * 0.5));
+  }
+  if (tsunamiDrenchCanvas) {
+    tsunamiDrenchCanvas.width = Math.max(1, Math.floor(window.innerWidth * 0.55));
+    tsunamiDrenchCanvas.height = Math.max(1, Math.floor(window.innerHeight * 0.55));
+  }
 }
 resizeLensCanvas();
 
@@ -836,6 +866,831 @@ let totalTriangles = 0, instancedCount = 0;
 let selectedPlot = null;
 let currentHour = new Date().getHours() + new Date().getMinutes() / 60;
 let currentCityOn = 0;
+
+// Sailing Mode, Detailed Boats & Tsunami Encounter State
+const boatsGroup = new THREE.Group();
+scene.add(boatsGroup);
+let mooredBoats = [];
+let boatByPlotId = new Map();
+let boatClickMeshes = [];
+let selectedBoatRec = null;
+let sailingMode = false;
+let activeBoat = null;
+let boatSpeed = 0;
+let boatTurnVel = 0;
+let boatPushVelX = 0, boatPushVelZ = 0;
+let sailBoostMobile = false;
+let sailCamYawOffset = 0;
+let sailCamPitch = 0.24;
+let sailDragPointerId = null, sailDragX = 0, sailDragY = 0;
+let nearbyBoardBoat = null;
+let softLimitToastCooldown = 0;
+let tsunamiEncounterIntensity = 0;
+let tsunamiDrenchLevel = 0;
+let tsunamiAlertTimer = 0;
+let tsunamiCrashCooldown = 0;
+let tsunamiSubGain = null, tsunamiSurfGain = null, boatWakeGain = null;
+
+// Soft radial foam texture shared by V-Wake & 3D Tsunami Sea-Spray (zero blocky squares/octagons!)
+const softFoamTex = (() => {
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 64;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+  g.addColorStop(0.0, 'rgba(255, 255, 255, 0.92)');
+  g.addColorStop(0.45, 'rgba(224, 247, 255, 0.55)');
+  g.addColorStop(1.0, 'rgba(200, 240, 255, 0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.needsUpdate = true;
+  return t;
+})();
+
+// V-Wake white foam pool (48 soft feathered discs)
+const WAKE_COUNT = 48;
+const wakePool = [];
+const wakeGeo = new THREE.PlaneGeometry(1.5, 1.5);
+wakeGeo.rotateX(-Math.PI / 2);
+for (let i = 0; i < WAKE_COUNT; i++) {
+  const wm = new THREE.Mesh(wakeGeo, new THREE.MeshBasicMaterial({
+    map: softFoamTex, color: '#F0FAFF', transparent: true, opacity: 0.0, depthWrite: false, side: THREE.DoubleSide,
+  }));
+  wm.visible = false;
+  wm.userData = { active: false, age: 0, maxAge: 1.55, scale0: 0.9, scale1: 3.6 };
+  scene.add(wm);
+  wakePool.push(wm);
+}
+let wakeCursor = 0, wakeTimer = 0, wakeSide = 1;
+function spawnWake(x, z, scale0 = 0.85, scale1 = 3.6) {
+  const wm = wakePool[wakeCursor];
+  wakeCursor = (wakeCursor + 1) % WAKE_COUNT;
+  wm.position.set(x, 0.14, z);
+  wm.scale.set(scale0, 1, scale0);
+  wm.material.opacity = 0.72;
+  wm.visible = true;
+  wm.userData = { active: true, age: 0, maxAge: 1.55, scale0, scale1 };
+}
+
+// 3D Tsunami Sea-Spray particles (soft radial sprites — zero square pixels!)
+const SPRAY_COUNT = 90;
+const sprayPositions = new Float32Array(SPRAY_COUNT * 3);
+const sprayVel = new Float32Array(SPRAY_COUNT * 3);
+const sprayAge = new Float32Array(SPRAY_COUNT);
+const sprayGeo = new THREE.BufferGeometry();
+sprayGeo.setAttribute('position', new THREE.BufferAttribute(sprayPositions, 3));
+const sprayMat = new THREE.PointsMaterial({
+  map: softFoamTex, color: '#E8F8FF', size: 2.8, transparent: true, opacity: 0.0, depthWrite: false,
+});
+const tsunamiSpraySystem = new THREE.Points(sprayGeo, sprayMat);
+tsunamiSpraySystem.frustumCulled = false;
+tsunamiSpraySystem.visible = false;
+scene.add(tsunamiSpraySystem);
+let sprayCursor = 0;
+
+// Shared Architectural Upgrade Materials (built once, auto day/night glow!)
+let archMats = null;
+function ensureArchMaterials() {
+  if (archMats) return archMats;
+  const lanternGlass = new THREE.MeshStandardMaterial({ color: '#FFE4A6', roughness: 0.15, emissive: '#FFAA44', emissiveIntensity: 0.45 });
+  const glass = new THREE.MeshStandardMaterial({ color: '#1F3A3F', roughness: 0.12, metalness: 0.25, emissive: '#EFA449', emissiveIntensity: 0.0 });
+  const ledStrip = new THREE.MeshStandardMaterial({ color: '#0B6E4A', roughness: 0.2, emissive: '#0BE78A', emissiveIntensity: 0.25 });
+  dynamicGlowMats.push(
+    { mat: lanternGlass, dayColor: '#FFE8B8', nightColor: '#FFBD66', max: 2.3 },
+    { mat: glass, dayColor: '#1F3A3F', nightColor: '#F4AE54', max: 1.05 },
+    { mat: ledStrip, dayColor: '#0A7A50', nightColor: '#0BE78A', max: 1.45 }
+  );
+  archMats = {
+    whiteStucco: new THREE.MeshStandardMaterial({ color: '#F1EEE8', roughness: 0.72, metalness: 0.04 }),
+    creamStucco: new THREE.MeshStandardMaterial({ color: '#E8DFCF', roughness: 0.76, metalness: 0.03 }),
+    darkBronze:  new THREE.MeshStandardMaterial({ color: '#2E2B26', roughness: 0.42, metalness: 0.55 }),
+    cedarWood:   new THREE.MeshStandardMaterial({ color: '#8A5630', roughness: 0.78, metalness: 0.05 }),
+    darkWood:    new THREE.MeshStandardMaterial({ color: '#54341E', roughness: 0.85, metalness: 0.04 }),
+    goldTrim:    new THREE.MeshStandardMaterial({ color: '#E6B330', roughness: 0.28, metalness: 0.78 }),
+    emeraldTrim: new THREE.MeshStandardMaterial({ color: '#0A7E50', roughness: 0.34, metalness: 0.28 }),
+    stone:       new THREE.MeshStandardMaterial({ color: '#8C8881', roughness: 0.9, metalness: 0.02 }),
+    foliage:     new THREE.MeshStandardMaterial({ color: '#267A39', roughness: 0.82 }),
+    foliageLight:new THREE.MeshStandardMaterial({ color: '#349B49', roughness: 0.78 }),
+    appleRed:    new THREE.MeshStandardMaterial({ color: '#DF2E2E', roughness: 0.35 }),
+    lanternGlass,
+    glass,
+    ledStrip,
+  };
+  return archMats;
+}
+
+function addGroundLantern(grp, x, z, h, mats) {
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.22), mats.stone);
+  base.position.set(x, 0.07, z);
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, h, 6), mats.darkBronze);
+  post.position.set(x, 0.14 + h * 0.5, z);
+  const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.16), mats.lanternGlass);
+  bulb.position.set(x, 0.14 + h + 0.11, z);
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.11, 4), mats.darkBronze);
+  cap.rotation.y = Math.PI / 4;
+  cap.position.set(x, 0.14 + h + 0.27, z);
+  grp.add(base, post, bulb, cap);
+}
+
+function addWallLantern(grp, x, y, z, mats) {
+  const back = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.20, 0.06), mats.darkBronze);
+  back.position.set(x, y, z);
+  const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.20, 0.14), mats.lanternGlass);
+  bulb.position.set(x, y - 0.02, z + 0.09);
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.05, 0.20), mats.darkBronze);
+  cap.position.set(x, y + 0.10, z + 0.09);
+  grp.add(back, bulb, cap);
+}
+
+function addPlanterTree(grp, x, z, mats) {
+  const box = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.36, 0.56), mats.stone);
+  box.position.set(x, 0.18, z);
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.65, 6), mats.darkWood);
+  trunk.position.set(x, 0.68, z);
+  const c1 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.36, 0), mats.foliage);
+  c1.position.set(x, 1.18, z);
+  const c2 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.24, 0), mats.foliageLight);
+  c2.position.set(x + 0.18, 1.38, z + 0.12);
+  grp.add(box, trunk, c1, c2);
+}
+
+function addVillaThirdStory(grp, mats, railMat, height = 2.22, hasColumns = true) {
+  const cx = -0.35, cz = -0.45, y0 = 4.13;
+  const w = 3.28, d = 2.52;
+  // Stucco side/back core + panoramic recessed glass front wall
+  const core = new THREE.Mesh(new THREE.BoxGeometry(w, height, d), mats.whiteStucco);
+  core.position.set(cx, y0 + height * 0.5, cz);
+  grp.add(core);
+
+  const glassFront = new THREE.Mesh(new THREE.BoxGeometry(w - 0.36, height - 0.42, 0.12), mats.glass);
+  glassFront.position.set(cx, y0 + height * 0.52, cz + d * 0.5 + 0.01);
+  const glassBack = new THREE.Mesh(new THREE.BoxGeometry(w - 0.56, height - 0.60, 0.10), mats.glass);
+  glassBack.position.set(cx, y0 + height * 0.52, cz - d * 0.5 - 0.01);
+  const glassSideL = new THREE.Mesh(new THREE.BoxGeometry(0.10, height - 0.60, d - 0.60), mats.glass);
+  glassSideL.position.set(cx - w * 0.5 - 0.01, y0 + height * 0.52, cz);
+  const glassSideR = new THREE.Mesh(new THREE.BoxGeometry(0.10, height - 0.60, d - 0.60), mats.glass);
+  glassSideR.position.set(cx + w * 0.5 + 0.01, y0 + height * 0.52, cz);
+  grp.add(glassFront, glassBack, glassSideL, glassSideR);
+
+  // Thin vertical & horizontal bronze mullions for crisp apartment window grids (never solid blocks!)
+  for (const mx of [-0.95, -0.32, 0.32, 0.95]) {
+    const mull = new THREE.Mesh(new THREE.BoxGeometry(0.08, height - 0.36, 0.16), mats.darkBronze);
+    mull.position.set(cx + mx, y0 + height * 0.52, cz + d * 0.5 + 0.02);
+    grp.add(mull);
+  }
+  const hMullF = new THREE.Mesh(new THREE.BoxGeometry(w - 0.32, 0.09, 0.16), mats.darkBronze);
+  hMullF.position.set(cx, y0 + height * 0.52, cz + d * 0.5 + 0.02);
+  grp.add(hMullF);
+  for (const sx of [-1, 1]) {
+    const sMull = new THREE.Mesh(new THREE.BoxGeometry(0.14, height - 0.56, 0.08), mats.darkBronze);
+    sMull.position.set(cx + sx * (w * 0.5 + 0.02), y0 + height * 0.52, cz);
+    grp.add(sMull);
+  }
+
+  // Overhanging cornice slab + gold accent edge
+  const cornice = new THREE.Mesh(new THREE.BoxGeometry(w + 0.42, 0.22, d + 0.50), mats.whiteStucco);
+  cornice.position.set(cx, y0 + height + 0.10, cz + 0.08);
+  const trim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.46, 0.08, d + 0.54), railMat);
+  trim.position.set(cx, y0 + height + 0.21, cz + 0.08);
+  grp.add(cornice, trim);
+
+  // Cantilevered Front Balcony + Golden Balustrade
+  const balZ0 = cz + d * 0.5;
+  const balD = 0.72;
+  const balFloor = new THREE.Mesh(new THREE.BoxGeometry(w + 0.18, 0.14, balD), mats.creamStucco);
+  balFloor.position.set(cx, y0 + 0.08, balZ0 + balD * 0.5);
+  grp.add(balFloor);
+
+  const railY = y0 + 0.68;
+  const topFront = new THREE.Mesh(new THREE.BoxGeometry(w + 0.18, 0.07, 0.08), railMat);
+  topFront.position.set(cx, railY, balZ0 + balD - 0.04);
+  grp.add(topFront);
+  for (const sx of [-1, 1]) {
+    const sideRail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.07, balD), railMat);
+    sideRail.position.set(cx + sx * (w * 0.5 + 0.05), railY, balZ0 + balD * 0.5);
+    grp.add(sideRail);
+  }
+  for (let bi = -4; bi <= 4; bi++) {
+    const bal = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.56, 0.055), railMat);
+    bal.position.set(cx + bi * (w * 0.115), y0 + 0.40, balZ0 + balD - 0.04);
+    grp.add(bal);
+  }
+
+  if (hasColumns) {
+    for (const sx of [-1, 1]) {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, height, 8), railMat);
+      col.position.set(cx + sx * (w * 0.5 - 0.05), y0 + height * 0.5, balZ0 + balD - 0.10);
+      grp.add(col);
+      // Hanging warm balcony lantern
+      const hang = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.22, 0.14), mats.lanternGlass);
+      hang.position.set(cx + sx * (w * 0.34), y0 + height - 0.24, balZ0 + 0.36);
+      grp.add(hang);
+    }
+  }
+}
+
+function buildArchitecturalUpgrade(preset, grp) {
+  const mats = ensureArchMaterials();
+  const cx = -0.35, cz = -0.45;
+
+  if (preset === 'founder_l1' || preset === 'resident_l4') {
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.12, 0.85), mats.darkBronze);
+    awning.position.set(cx + 0.15, 2.22, 1.24);
+    grp.add(awning);
+    addGroundLantern(grp, -1.68, 1.82, 0.72, mats);
+    addGroundLantern(grp, 1.35, 1.82, 0.72, mats);
+    return;
+  }
+
+  if (preset === 'founder_l2') {
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.12, 0.85), mats.darkBronze);
+    awning.position.set(cx + 0.15, 2.22, 1.24);
+    grp.add(awning);
+    addGroundLantern(grp, -1.68, 1.82, 0.72, mats);
+    addGroundLantern(grp, 1.35, 1.82, 0.72, mats);
+    // Ornamental entrance planter trees
+    addPlanterTree(grp, -1.96, 1.48, mats);
+    addPlanterTree(grp, 1.62, 1.48, mats);
+
+    // Rooftop Wooden Pergola (tightly seated atop roof terrace, 4 sturdy columns, 2 beams, 7 cedar slats, 6 warm bulbs)
+    const yBase = 4.13, pH = 1.62, halfX = 1.38, halfZ = 1.08;
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const col = new THREE.Mesh(new THREE.BoxGeometry(0.16, pH, 0.16), mats.darkWood);
+        col.position.set(cx + sx * halfX, yBase + pH * 0.5, cz + sz * halfZ);
+        grp.add(col);
+      }
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, halfZ * 2 + 0.44), mats.darkWood);
+      beam.position.set(cx + sx * halfX, yBase + pH + 0.06, cz);
+      grp.add(beam);
+    }
+    for (let i = -3; i <= 3; i++) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(halfX * 2 + 0.56, 0.10, 0.14), mats.cedarWood);
+      slat.position.set(cx, yBase + pH + 0.18, cz + i * 0.34);
+      grp.add(slat);
+    }
+    for (const sx of [-0.82, 0, 0.82]) {
+      for (const sz of [-0.52, 0.52]) {
+        const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.12), mats.lanternGlass);
+        bulb.position.set(cx + sx, yBase + pH - 0.08, cz + sz);
+        grp.add(bulb);
+      }
+    }
+    return;
+  }
+
+  if (preset === 'founder_l3') {
+    addGroundLantern(grp, -1.68, 1.82, 0.76, mats);
+    addGroundLantern(grp, 1.35, 1.82, 0.76, mats);
+    addVillaThirdStory(grp, mats, mats.goldTrim, 2.22, true);
+    return;
+  }
+
+  if (preset === 'founder_l4') {
+    addGroundLantern(grp, -1.72, 1.84, 0.84, mats);
+    addGroundLantern(grp, 1.38, 1.84, 0.84, mats);
+    addPlanterTree(grp, -2.02, 1.50, mats);
+    addPlanterTree(grp, 1.66, 1.50, mats);
+    addVillaThirdStory(grp, mats, mats.goldTrim, 2.22, true);
+
+    // 4th-Story Glass Penthouse Sky-Tower (y = 6.56..8.74) with crisp window mullions
+    const y4 = 6.56, h4 = 2.18, tw = 2.38, td = 1.96;
+    const towerCore = new THREE.Mesh(new THREE.BoxGeometry(tw, h4, td), mats.glass);
+    towerCore.position.set(cx, y4 + h4 * 0.5, cz);
+    grp.add(towerCore);
+    for (const mx of [-0.42, 0.42]) {
+      const vm = new THREE.Mesh(new THREE.BoxGeometry(0.08, h4, td + 0.08), mats.darkBronze);
+      vm.position.set(cx + mx, y4 + h4 * 0.5, cz);
+      grp.add(vm);
+    }
+
+    // Emerald & Gold architectural frame mullions
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const corner = new THREE.Mesh(new THREE.BoxGeometry(0.18, h4 + 0.08, 0.18), mats.goldTrim);
+        corner.position.set(cx + sx * (tw * 0.5), y4 + h4 * 0.5, cz + sz * (td * 0.5));
+        grp.add(corner);
+      }
+    }
+    const midBand = new THREE.Mesh(new THREE.BoxGeometry(tw + 0.16, 0.14, td + 0.16), mats.emeraldTrim);
+    midBand.position.set(cx, y4 + h4 * 0.5, cz);
+    const roofCap = new THREE.Mesh(new THREE.BoxGeometry(tw + 0.52, 0.24, td + 0.48), mats.emeraldTrim);
+    roofCap.position.set(cx, y4 + h4 + 0.10, cz);
+    const crownTrim = new THREE.Mesh(new THREE.BoxGeometry(tw + 0.56, 0.09, td + 0.52), mats.goldTrim);
+    crownTrim.position.set(cx, y4 + h4 + 0.24, cz);
+    grp.add(midBand, roofCap, crownTrim);
+
+    // 4 vertical LED architectural corner strips (y = 2.0..8.65)
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const led = new THREE.Mesh(new THREE.BoxGeometry(0.09, 6.45, 0.09), mats.ledStrip);
+        led.position.set(cx + sx * 1.66, 5.38, cz + sz * 1.28);
+        grp.add(led);
+      }
+    }
+    // 4 glowing rooftop corner lanterns
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const rl = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.28, 0.18), mats.lanternGlass);
+        rl.position.set(cx + sx * (tw * 0.5 + 0.12), y4 + h4 + 0.40, cz + sz * (td * 0.5 + 0.12));
+        grp.add(rl);
+      }
+    }
+    return;
+  }
+
+  if (preset === 'resident_l1') {
+    addWallLantern(grp, 0.44, 1.22, 0.88, mats);
+    return;
+  }
+
+  if (preset === 'resident_l2') {
+    addWallLantern(grp, 0.44, 1.22, 0.88, mats);
+    // Stone chimney rising through right roof slope
+    const chim = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.38, 0.42), mats.stone);
+    chim.position.set(0.62, 2.55, -0.32);
+    const chimCap = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.12, 0.56), mats.darkBronze);
+    chimCap.position.set(0.62, 3.28, -0.32);
+    grp.add(chim, chimCap);
+    // Mini apple tree beside cottage
+    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 1.08, 6), mats.darkWood);
+    tr.position.set(1.48, 0.54, 0.46);
+    const cr = new THREE.Mesh(new THREE.IcosahedronGeometry(0.60, 0), mats.foliage);
+    cr.position.set(1.48, 1.30, 0.46);
+    const ap1 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.11, 0), mats.appleRed);
+    ap1.position.set(1.88, 1.36, 0.68);
+    const ap2 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.10, 0), mats.appleRed);
+    ap2.position.set(1.25, 1.56, 0.82);
+    grp.add(tr, cr, ap1, ap2);
+    return;
+  }
+
+  if (preset === 'resident_l3') {
+    addWallLantern(grp, 0.44, 1.22, 0.88, mats);
+    // Clean 2nd story enveloping the pitched roof peak (y = 1.66..3.46)
+    const upWall = new THREE.Mesh(new THREE.BoxGeometry(2.26, 1.80, 1.98), mats.creamStucco);
+    upWall.position.set(0, 2.56, -0.09);
+    const upGlass = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.86, 0.10), mats.glass);
+    upGlass.position.set(0, 2.66, 0.91);
+    const upRoof = new THREE.Mesh(new THREE.BoxGeometry(2.60, 0.22, 2.38), mats.darkWood);
+    upRoof.position.set(0, 3.55, -0.04);
+    grp.add(upWall, upGlass, upRoof);
+    // Front Wooden Balcony
+    const bDeck = new THREE.Mesh(new THREE.BoxGeometry(2.22, 0.12, 0.62), mats.cedarWood);
+    bDeck.position.set(0, 1.72, 1.18);
+    const bRail = new THREE.Mesh(new THREE.BoxGeometry(2.22, 0.07, 0.07), mats.darkWood);
+    bRail.position.set(0, 2.28, 1.46);
+    grp.add(bDeck, bRail);
+    for (const sx of [-1.06, -0.35, 0.35, 1.06]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.56, 0.07), mats.darkWood);
+      post.position.set(sx, 2.00, 1.46);
+      grp.add(post);
+    }
+    return;
+  }
+
+  if (preset === 'resident_l5') {
+    addGroundLantern(grp, -1.68, 1.82, 0.72, mats);
+    addGroundLantern(grp, 1.35, 1.82, 0.72, mats);
+    addVillaThirdStory(grp, mats, mats.emeraldTrim, 2.12, true);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 5a. Detailed 3D Boats & Yachts Builder + Mooring Registry
+// ---------------------------------------------------------------------------
+function createTaperedHullGeometry(length, beam, depth, sternRatio = 0.58) {
+  const segL = 16, segS = 6;
+  const pos = [];
+  const idx = [];
+  for (let i = 0; i <= segL; i++) {
+    const t = i / segL; // 0 = stern (-Z), 1 = pointed bow (+Z)
+    const z = (t - 0.5) * length;
+    const widthFactor = t < 0.32
+      ? THREE.MathUtils.lerp(sternRatio, 1.0, Math.sin((t / 0.32) * Math.PI * 0.5))
+      : Math.pow(Math.max(0, Math.cos(((t - 0.32) / 0.68) * Math.PI * 0.5)), 0.78);
+    const halfW = (beam * 0.5) * Math.max(0.02, widthFactor);
+    const sheer = Math.pow(Math.max(0, t - 0.45), 1.8) * depth * 0.55 + Math.pow(Math.max(0, 0.25 - t), 1.6) * depth * 0.16;
+    const keelLift = Math.pow(Math.max(0, t - 0.62) / 0.38, 2.0) * depth * 0.62;
+    for (let j = 0; j <= segS; j++) {
+      const s = (j / segS) * 2 - 1; // -1 port -> 0 keel -> +1 starboard
+      const x = s * halfW;
+      const y = -depth + keelLift + Math.pow(Math.abs(s), 1.65) * (depth - keelLift + sheer);
+      pos.push(x, y, z);
+    }
+  }
+  const stride = segS + 1;
+  for (let i = 0; i < segL; i++) {
+    for (let j = 0; j < segS; j++) {
+      const a = i * stride + j;
+      const b = a + 1;
+      const c = a + stride;
+      const d = c + 1;
+      idx.push(a, c, b, b, c, d);
+    }
+  }
+  // Close deck cap edge-to-edge + stern transom
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function buildCurvedSailGeometry(height, foot, belly = 0.72) {
+  const segU = 8, segV = 10;
+  const pos = [];
+  const idx = [];
+  for (let v = 0; v <= segV; v++) {
+    const tv = v / segV; // 0 = foot, 1 = masthead peak
+    const curFoot = foot * (1.0 - tv * 0.92);
+    for (let u = 0; u <= segU; u++) {
+      const tu = u / segU; // 0 = mast luff, 1 = trailing leech
+      const z = -tu * curFoot;
+      const y = tv * height;
+      const x = Math.sin(tu * Math.PI) * Math.sin(tv * Math.PI * 0.92 + 0.12) * belly;
+      pos.push(x, y, z);
+    }
+  }
+  const stride = segU + 1;
+  for (let v = 0; v < segV; v++) {
+    for (let u = 0; u < segU; u++) {
+      const a = v * stride + u;
+      idx.push(a, a + stride, a + 1, a + 1, a + stride, a + stride + 1);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createHullDeckGeometry(length, beam, sternRatio = 0.62, depth = 0.10) {
+  const seg = 16;
+  const shape = new THREE.Shape();
+  for (let i = 0; i <= seg; i++) {
+    const t = i / seg;
+    const z = -(t - 0.5) * length; // negated so rotateX(-PI/2) aligns pointed bow to +Z matching hull!
+    const wf = t < 0.32
+      ? THREE.MathUtils.lerp(sternRatio, 1.0, Math.sin((t / 0.32) * Math.PI * 0.5))
+      : Math.pow(Math.max(0, Math.cos(((t - 0.32) / 0.68) * Math.PI * 0.5)), 0.78);
+    const x = (beam * 0.5) * Math.max(0.02, wf);
+    if (i === 0) shape.moveTo(x, z);
+    else shape.lineTo(x, z);
+  }
+  for (let i = seg; i >= 0; i--) {
+    const t = i / seg;
+    const z = -(t - 0.5) * length;
+    const wf = t < 0.32
+      ? THREE.MathUtils.lerp(sternRatio, 1.0, Math.sin((t / 0.32) * Math.PI * 0.5))
+      : Math.pow(Math.max(0, Math.cos(((t - 0.32) / 0.68) * Math.PI * 0.5)), 0.78);
+    const x = -(beam * 0.5) * Math.max(0.02, wf);
+    shape.lineTo(x, z);
+  }
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false });
+  geo.rotateX(-Math.PI / 2);
+  return geo;
+}
+
+function buildBoatMesh(boatType) {
+  const mats = ensureArchMaterials();
+  const group = new THREE.Group();
+  let sailMesh = null, flagMesh = null;
+
+  const hullMatWood = new THREE.MeshStandardMaterial({ color: '#7B4624', roughness: 0.62, metalness: 0.06, side: THREE.DoubleSide });
+  const teakMat = new THREE.MeshStandardMaterial({ color: '#BC8450', roughness: 0.68, metalness: 0.04 });
+  const whiteHullMat = new THREE.MeshStandardMaterial({ color: '#FAFBFD', roughness: 0.24, metalness: 0.10, emissive: '#1D2730', emissiveIntensity: 0.14, side: THREE.DoubleSide });
+  const navyHullMat = new THREE.MeshStandardMaterial({ color: '#10395B', roughness: 0.34, metalness: 0.14, side: THREE.DoubleSide });
+  const cruiserBlueMat = new THREE.MeshStandardMaterial({ color: '#0E7490', roughness: 0.30, metalness: 0.16, side: THREE.DoubleSide });
+  const sailClothMat = new THREE.MeshStandardMaterial({ color: '#FFFDF7', roughness: 0.66, emissive: '#453F35', emissiveIntensity: 0.24, side: THREE.DoubleSide });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: '#DCE2E8', roughness: 0.20, metalness: 0.82 });
+
+  if (boatType === 'royal_yacht') {
+    // Solid curved white hull + navy waterline keel + matching curved stern transom
+    const hull = new THREE.Mesh(createTaperedHullGeometry(7.6, 2.68, 1.02, 0.66), whiteHullMat);
+    hull.position.y = 0.72;
+    hull.castShadow = true; hull.receiveShadow = true;
+    group.add(hull);
+    const keel = new THREE.Mesh(createTaperedHullGeometry(7.2, 2.48, 0.54, 0.62), navyHullMat);
+    keel.position.y = 0.14;
+    group.add(keel);
+    const transom = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.92, 0.14), whiteHullMat);
+    transom.position.set(0, 0.44, -3.76);
+    group.add(transom);
+    // Crisp curved-fit deck matching hull contour exactly (zero overhang!)
+    const deck = new THREE.Mesh(createHullDeckGeometry(7.35, 2.48, 0.64, 0.10), teakMat);
+    deck.position.y = 0.66;
+    deck.receiveShadow = true;
+    group.add(deck);
+    // Gold waterline stripe on both flanks
+    for (const sx of [-1, 1]) {
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 4.9), mats.goldTrim);
+      stripe.position.set(sx * 1.24, 0.50, -0.55);
+      group.add(stripe);
+    }
+    // Sleek Glass Cabin + warm interior glow at night
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.92, 2.72), whiteHullMat);
+    cabin.position.set(0, 1.20, -0.45);
+    const cabinGlass = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.48, 2.32), mats.glass);
+    cabinGlass.position.set(0, 1.32, -0.42);
+    const cabinRoof = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.11, 2.94), whiteHullMat);
+    cabinRoof.position.set(0, 1.70, -0.48);
+    group.add(cabin, cabinGlass, cabinRoof);
+    // Chrome deck railings snugly inside hull beam
+    for (const sx of [-1, 1]) {
+      const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 3.8, 6), chromeMat);
+      rail.rotation.x = Math.PI / 2;
+      rail.position.set(sx * 0.96, 1.12, -0.15);
+      group.add(rail);
+      for (const rz of [-1.8, -0.7, 0.4, 1.5]) {
+        const st = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.42, 5), chromeMat);
+        st.position.set(sx * 0.96, 0.91, rz);
+        group.add(st);
+      }
+    }
+    // Tall mast, boom, wind-billowed crisp white curved mainsail & jib + Nizamy pennant
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.095, 7.2, 8), chromeMat);
+    mast.position.set(0, 4.28, 0.52);
+    mast.castShadow = true;
+    const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 3.6, 7), chromeMat);
+    boom.rotation.x = Math.PI / 2;
+    boom.position.set(0, 2.12, -1.25);
+    group.add(mast, boom);
+    sailMesh = new THREE.Mesh(buildCurvedSailGeometry(5.6, 3.35, 0.78), sailClothMat);
+    sailMesh.position.set(0, 2.14, 0.48);
+    sailMesh.castShadow = true;
+    group.add(sailMesh);
+    const jib = new THREE.Mesh(buildCurvedSailGeometry(4.6, 2.45, 0.44), sailClothMat);
+    jib.rotation.y = Math.PI;
+    jib.position.set(0, 1.78, 0.58);
+    group.add(jib);
+    flagMesh = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.34, 0.88), mats.emeraldTrim);
+    flagMesh.position.set(0, 7.72, 0.14);
+    group.add(flagMesh);
+    // Warm bow lantern
+    const bPost = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.68, 6), mats.goldTrim);
+    bPost.position.set(0, 1.12, 3.22);
+    const bLamp = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.16), mats.lanternGlass);
+    bLamp.position.set(0, 1.54, 3.22);
+    group.add(bPost, bLamp);
+  } else if (boatType === 'harbor_cruiser') {
+    const lower = new THREE.Mesh(createTaperedHullGeometry(5.9, 2.22, 0.62, 0.68), cruiserBlueMat);
+    lower.position.y = 0.26;
+    const upper = new THREE.Mesh(createTaperedHullGeometry(6.0, 2.28, 0.56, 0.70), whiteHullMat);
+    upper.position.y = 0.68;
+    upper.castShadow = true;
+    const transom = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.76, 0.12), whiteHullMat);
+    transom.position.set(0, 0.40, -2.96);
+    const deck = new THREE.Mesh(createHullDeckGeometry(5.78, 2.12, 0.68, 0.09), teakMat);
+    deck.position.y = 0.60;
+    group.add(lower, upper, transom, deck);
+    // Open canopy + tinted wrap-around windshield
+    const consoleM = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.62, 0.68), whiteHullMat);
+    consoleM.position.set(0, 0.92, 0.55);
+    const shield = new THREE.Mesh(new THREE.BoxGeometry(1.54, 0.56, 0.10), mats.glass);
+    shield.rotation.x = -0.38;
+    shield.position.set(0, 1.24, 0.92);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.10, 2.15), whiteHullMat);
+    roof.position.set(0, 2.04, -0.08);
+    group.add(consoleM, shield, roof);
+    for (const sx of [-0.74, 0.74]) {
+      for (const sz of [-0.95, 0.82]) {
+        const st = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.38, 6), chromeMat);
+        st.position.set(sx, 1.36, sz);
+        group.add(st);
+      }
+    }
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.26, 0.52), whiteHullMat);
+    bench.position.set(0, 0.78, -1.78);
+    const bLamp = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.18, 0.15), mats.lanternGlass);
+    bLamp.position.set(0, 1.24, 2.48);
+    group.add(bench, bLamp);
+  } else {
+    // Classic Wood Boat (Founder L3) with exact-fit curved deck & stern transom
+    const hull = new THREE.Mesh(createTaperedHullGeometry(5.6, 2.08, 0.88, 0.62), hullMatWood);
+    hull.position.y = 0.58;
+    hull.castShadow = true; hull.receiveShadow = true;
+    const transom = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.78, 0.12), hullMatWood);
+    transom.position.set(0, 0.30, -2.76);
+    const deck = new THREE.Mesh(createHullDeckGeometry(5.38, 1.92, 0.60, 0.08), teakMat);
+    deck.position.y = 0.54;
+    group.add(hull, transom, deck);
+    // Helm bench, backrest & spoked wooden steering wheel (only on boat, never on houses!)
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.12, 0.48), mats.darkWood);
+    seat.position.set(0, 0.80, -0.58);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.34, 0.10), mats.darkWood);
+    back.position.set(0, 0.98, -0.78);
+    const helm = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.62, 0.34), mats.darkWood);
+    helm.position.set(0, 0.90, 0.25);
+    const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.032, 6, 14), mats.goldTrim);
+    wheel.position.set(0, 1.16, 0.06);
+    group.add(seat, back, helm, wheel);
+    // Stern rudder blade
+    const rudder = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.78, 0.54), mats.darkWood);
+    rudder.position.set(0, 0.12, -2.92);
+    group.add(rudder);
+    // Brass bow pole + warm bow lantern
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.036, 0.78, 6), mats.goldTrim);
+    pole.position.set(0, 0.96, 2.38);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.16), mats.lanternGlass);
+    lamp.position.set(0, 1.42, 2.38);
+    group.add(pole, lamp);
+  }
+  return { group, sailMesh, flagMesh };
+}
+
+function rebuildMooredBoats() {
+  while (boatsGroup.children.length) boatsGroup.remove(boatsGroup.children[0]);
+  mooredBoats = [];
+  boatByPlotId = new Map();
+  boatClickMeshes = [];
+
+  // Register Arabian Pier Sailboat as a public rideable classic boat
+  if (arabianBoatGroup) {
+    const pierRec = {
+      id: 'pier_public',
+      plotId: null,
+      ownerName: 'ميناء الجزيرة',
+      handle: 'زوار الجزيرة',
+      boatType: 'classic_wood',
+      isPublic: true,
+      group: arabianBoatGroup,
+      sailMesh: null,
+      flagMesh: null,
+      homePos: arabianBoatGroup.position.clone(),
+      homeYaw: arabianBoatGroup.rotation.y,
+      yaw: arabianBoatGroup.rotation.y,
+      ph: 0.4,
+    };
+    arabianBoatGroup.traverse((c) => {
+      if (c.isMesh) {
+        c.userData.boatId = pierRec.id;
+        boatClickMeshes.push(c);
+      }
+    });
+    mooredBoats.push(pierRec);
+  }
+
+  // Moor boats for every visible resident whose level grants a boatType
+  let idx = 0;
+  for (const id of visiblePlotIds) {
+    if (extraOwnerByPlotId.has(id)) continue;
+    const pl = basePlotsById.get(id);
+    if (!pl || (pl.kind !== 'villa' && pl.kind !== 'cottage' && pl.kind !== 'cottage_sand')) continue;
+    const lvInfo = getHouseLevel(pl);
+    const bType = lvInfo.cur.boatType;
+    if (!bType) continue;
+
+    // Distribute smoothly around the shore avoiding the pier corridor (|angle from +Z| >= 0.28 rad)
+    let ang = 0.45 + idx * 0.62;
+    if (Math.abs(Math.sin(ang)) < 0.26 && Math.cos(ang) > 0) ang += 0.55;
+    const rad = 154 + (idx % 3) * 6.5;
+    const bx = Math.sin(ang) * rad;
+    const bz = Math.cos(ang) * rad;
+    const yaw = ang + Math.PI * 0.5;
+
+    const { group, sailMesh, flagMesh } = buildBoatMesh(bType);
+    group.position.set(bx, 0.08, bz);
+    group.rotation.y = yaw;
+    boatsGroup.add(group);
+
+    const bMeta = BOAT_TYPES[bType] || BOAT_TYPES.classic_wood;
+    const rec = {
+      id: `boat_${pl.id}`,
+      plotId: pl.id,
+      plot: pl,
+      ownerName: pl.name,
+      handle: pl.handle,
+      boatType: bType,
+      isPublic: false,
+      group,
+      sailMesh,
+      flagMesh,
+      homePos: new THREE.Vector3(bx, 0.08, bz),
+      homeYaw: yaw,
+      yaw,
+      ph: idx * 1.15,
+    };
+    group.traverse((c) => {
+      if (c.isMesh) {
+        c.userData.boatId = rec.id;
+        boatClickMeshes.push(c);
+      }
+    });
+    mooredBoats.push(rec);
+    boatByPlotId.set(pl.id, rec);
+
+    nameplateTargets.push({
+      type: 'boat',
+      plot: null,
+      boatRef: rec,
+      x: bx, y: bType === 'royal_yacht' ? 8.6 : 3.2, z: bz,
+      label: `${bMeta.icon} \u2066${pl.handle}\u2069`,
+      isFounder: pl.id <= 125,
+      isMosque: false,
+    });
+    idx++;
+  }
+}
+
+function showBoatCard(boatRec, shouldFly = true) {
+  if (!boatRec) return;
+  selectedBoatRec = boatRec;
+  document.getElementById('plot-card')?.classList.remove('open', 'expanded');
+  document.getElementById('landmark-card')?.classList.remove('open');
+  const bMeta = BOAT_TYPES[boatRec.boatType] || BOAT_TYPES.classic_wood;
+  const labelPrefix = boatRec.boatType === 'royal_yacht' ? 'يخت' : 'قارب';
+  document.getElementById('bc-title').innerHTML = `${bMeta.icon} ${labelPrefix} <span dir="ltr">${boatRec.handle}</span>`;
+  document.getElementById('bc-owner').textContent = `👤 المالك: ${boatRec.ownerName}`;
+  document.getElementById('bc-type').textContent = `${bMeta.label} — قابل للركوب والقيادة`;
+  const ownerHouseBtn = document.getElementById('bc-owner-house-btn');
+  if (ownerHouseBtn) ownerHouseBtn.style.display = boatRec.plot ? 'inline-flex' : 'none';
+  document.getElementById('boat-card')?.classList.add('open');
+
+  if (shouldFly) {
+    const p = boatRec.group.position;
+    const tgt = new THREE.Vector3(p.x, 1.4, p.z);
+    const outDir = new THREE.Vector3(p.x, 0, p.z).normalize();
+    const camP = new THREE.Vector3(p.x, 0, p.z).addScaledVector(outDir, 18.5).add(new THREE.Vector3(6.5, 6.2, 0));
+    flyTo(camP, tgt);
+  }
+}
+
+function enterSailingMode(boatRec) {
+  if (!boatRec) return;
+  if (walkMode) exitWalkMode();
+  sailingMode = true;
+  activeBoat = boatRec;
+  boatSpeed = 0;
+  boatTurnVel = 0;
+  boatPushVelX = 0; boatPushVelZ = 0;
+  sailBoostMobile = false;
+  sailCamYawOffset = 0;
+  sailCamPitch = 0.24;
+  tsunamiEncounterIntensity = 0;
+  tsunamiDrenchLevel = 0;
+  camAnim = null;
+  controls.enabled = false;
+  closeToolsDrawer();
+  document.getElementById('landmarks-menu')?.classList.remove('open');
+  document.getElementById('plot-card')?.classList.remove('open', 'expanded');
+  document.getElementById('boat-card')?.classList.remove('open');
+  document.getElementById('board-prompt-btn')?.classList.remove('open');
+  document.body.classList.add('sail-mode');
+  document.getElementById('sail-hud')?.classList.add('open');
+  const bMeta = BOAT_TYPES[boatRec.boatType] || BOAT_TYPES.classic_wood;
+  const labelPrefix = boatRec.boatType === 'royal_yacht' ? 'يخت' : 'قارب';
+  const nameEl = document.getElementById('sail-boat-name');
+  if (nameEl) nameEl.textContent = `${bMeta.icon} ${labelPrefix} ${boatRec.handle}`;
+  joyPointerId = null;
+  unlockAudioOnce();
+}
+
+function exitSailingMode() {
+  if (!sailingMode) return;
+  sailingMode = false;
+  boatSpeed = 0; boatTurnVel = 0; boatPushVelX = 0; boatPushVelZ = 0;
+  sailBoostMobile = false;
+  tsunamiEncounterIntensity = 0;
+  tsunamiDrenchLevel = 0;
+  if (tsunamiDrenchEl) tsunamiDrenchEl.style.opacity = '0';
+  tsunamiAlertEl?.classList.remove('show');
+  tsunamiSpraySystem.visible = false;
+  document.getElementById('sail-boost-btn')?.classList.remove('active');
+  document.body.classList.remove('sail-mode');
+  document.getElementById('sail-hud')?.classList.remove('open');
+  controls.enabled = true;
+  if (activeBoat) {
+    const p = activeBoat.group.position;
+    const out = new THREE.Vector3(p.x, 0, p.z).normalize();
+    camera.position.set(p.x + out.x * 26, 20, p.z + out.z * 26);
+    controls.target.set(p.x, 1.5, p.z);
+    controls.update();
+  }
+  activeBoat = null;
+}
+
+function playTsunamiCrash() {
+  if (!audioCtx || !soundEnabled || audioCtx.state !== 'running' || !masterGain) return;
+  const now = audioCtx.currentTime;
+  const nb = ensureWarmNoiseBuffer();
+  if (!nb) return;
+  const src = audioCtx.createBufferSource();
+  src.buffer = nb;
+  const lp = audioCtx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.setValueAtTime(520, now);
+  lp.frequency.exponentialRampToValueAtTime(110, now + 0.9);
+  const g = audioCtx.createGain();
+  g.gain.setValueAtTime(0.001, now);
+  g.gain.linearRampToValueAtTime(0.55, now + 0.08);
+  g.gain.exponentialRampToValueAtTime(0.001, now + 1.05);
+  src.connect(lp).connect(g).connect(masterGain);
+  src.start(now);
+  src.stop(now + 1.1);
+}
 let manualTimeOverride = false;
 const isTouchCapable = () => ('ontouchstart' in window && navigator.maxTouchPoints > 0) || window.matchMedia?.('(pointer: coarse)')?.matches;
 const tierAccentsGroup = new THREE.Group();
@@ -1291,10 +2146,7 @@ function applyLiveData(live) {
       _tmpDummy.rotation.set(0, THREE.MathUtils.degToRad(pl.rotDeg), 0);
       const baseSc = 0.94 + ((pl.id * 17) % 13) / 100.0;
       const lvInfo = getHouseLevel(pl);
-      const lvBoost = lvInfo.isFounder
-        ? (lvInfo.cur.level >= 4 ? 1.20 : (lvInfo.cur.level === 3 ? 1.10 : (lvInfo.cur.level === 2 ? 1.04 : 1.0)))
-        : (lvInfo.cur.level >= 5 ? 1.16 : (lvInfo.cur.level >= 3 ? 1.08 : 1.0));
-      const sc = baseSc * lvBoost;
+      const sc = baseSc; // Real 3D vertical growth — keeps footprint cleanly inside plot with zero neighbor overlap!
       _tmpDummy.scale.set(sc, sc, sc);
       _tmpDummy.updateMatrix();
       im.setMatrixAt(slot, _tmpDummy.matrix);
@@ -1305,83 +2157,22 @@ function applyLiveData(live) {
     im.computeBoundingSphere?.();
   }
 
-  // Build lightweight 3D tier architectural accents matching each plot's Dual-Track level
+  // Build REAL 3D architectural upgrades (ZERO green domes, ZERO yellow donuts!)
   while (tierAccentsGroup.children.length) tierAccentsGroup.remove(tierAccentsGroup.children[0]);
-  const goldAccentMat = new THREE.MeshStandardMaterial({ color: '#FABE23', roughness: 0.28, metalness: 0.72, emissive: '#D49A14', emissiveIntensity: 0.25 });
-  const emeraldDomeMat = new THREE.MeshStandardMaterial({ color: '#0A8C55', roughness: 0.35, metalness: 0.2 });
-  const royalGlowMat = new THREE.MeshStandardMaterial({ color: '#0BE78A', emissive: '#0BE78A', emissiveIntensity: 0.85, roughness: 0.2 });
-  const appleLeafMat = new THREE.MeshStandardMaterial({ color: '#27823B', roughness: 0.8 });
-  const redAppleMat = new THREE.MeshStandardMaterial({ color: '#DF2E2E', roughness: 0.35 });
-  const trunkMiniMat = new THREE.MeshStandardMaterial({ color: '#6E472B', roughness: 0.9 });
+  ensureArchMaterials();
 
   for (const id of visiblePlotIds) {
     if (extraOwnerByPlotId.has(id)) continue;
     const pl = basePlotsById.get(id);
     if (!pl || (pl.kind !== 'villa' && pl.kind !== 'cottage' && pl.kind !== 'cottage_sand')) continue;
     const lvInfo = getHouseLevel(pl);
-    const baseSc = 0.94 + ((pl.id * 17) % 13) / 100.0;
+    const sc = 0.94 + ((pl.id * 17) % 13) / 100.0;
     const grp = new THREE.Group();
     grp.position.set(pl.x, pl.z, -pl.y);
     grp.rotation.y = THREE.MathUtils.degToRad(pl.rotDeg || 0);
+    grp.scale.setScalar(sc);
 
-    if (lvInfo.isFounder) {
-      if (lvInfo.cur.level === 1) {
-        // Golden Crown Ring on Founder Villa L1
-        const crown = new THREE.Mesh(new THREE.TorusGeometry(0.95 * baseSc, 0.12 * baseSc, 8, 20), goldAccentMat);
-        crown.rotation.x = Math.PI / 2;
-        crown.position.y = 4.35 * baseSc;
-        grp.add(crown);
-      } else if (lvInfo.cur.level === 2) {
-        // Emerald Dome + Mini Garden Accent on L2
-        const dome = new THREE.Mesh(new THREE.SphereGeometry(0.95 * baseSc, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), emeraldDomeMat);
-        dome.position.y = 4.45 * baseSc;
-        const finial = new THREE.Mesh(new THREE.ConeGeometry(0.16 * baseSc, 0.55 * baseSc, 8), goldAccentMat);
-        finial.position.y = 5.55 * baseSc;
-        grp.add(dome, finial);
-      } else if (lvInfo.cur.level === 3) {
-        // Elite Palace L3: glowing twin columns + golden dome trim
-        const dome = new THREE.Mesh(new THREE.SphereGeometry(1.12 * baseSc, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), emeraldDomeMat);
-        dome.position.y = 4.72 * baseSc;
-        for (const cx of [-2.05 * baseSc, 1.85 * baseSc]) {
-          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.16 * baseSc, 0.2 * baseSc, 3.8 * baseSc, 8), goldAccentMat);
-          col.position.set(cx, 1.9 * baseSc, 1.65 * baseSc);
-          grp.add(col);
-        }
-        grp.add(dome);
-      } else {
-        // Royal Emerald Palace L4: grand emerald-gold glowing dome & spire
-        const dome = new THREE.Mesh(new THREE.SphereGeometry(1.38 * baseSc, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), emeraldDomeMat);
-        dome.position.y = 5.15 * baseSc;
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(1.42 * baseSc, 0.14 * baseSc, 8, 22), goldAccentMat);
-        ring.rotation.x = Math.PI / 2;
-        ring.position.y = 5.16 * baseSc;
-        const spire = new THREE.Mesh(new THREE.OctahedronGeometry(0.32 * baseSc, 0), royalGlowMat);
-        spire.position.y = 6.95 * baseSc;
-        grp.add(dome, ring, spire);
-      }
-    } else {
-      if (lvInfo.cur.level === 2) {
-        // Mini apple tree beside Resident L2 orchard home
-        const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 1.1, 6), trunkMiniMat);
-        tr.position.set(1.55 * baseSc, 0.55, 0.5 * baseSc);
-        const cr = new THREE.Mesh(new THREE.IcosahedronGeometry(0.62, 0), appleLeafMat);
-        cr.position.set(1.55 * baseSc, 1.32, 0.5 * baseSc);
-        const ap = new THREE.Mesh(new THREE.SphereGeometry(0.13, 6, 5), redAppleMat);
-        ap.position.set(1.95 * baseSc, 1.38, 0.72 * baseSc);
-        grp.add(tr, cr, ap);
-      } else if (lvInfo.cur.level === 4) {
-        const dome = new THREE.Mesh(new THREE.SphereGeometry(0.88 * baseSc, 12, 9, 0, Math.PI * 2, 0, Math.PI * 0.52), emeraldDomeMat);
-        dome.position.y = 4.35 * baseSc;
-        grp.add(dome);
-      } else if (lvInfo.cur.level >= 5) {
-        const dome = new THREE.Mesh(new THREE.SphereGeometry(1.1 * baseSc, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), emeraldDomeMat);
-        dome.position.y = 4.95 * baseSc;
-        const crown = new THREE.Mesh(new THREE.TorusGeometry(1.12 * baseSc, 0.11 * baseSc, 8, 20), goldAccentMat);
-        crown.rotation.x = Math.PI / 2;
-        crown.position.y = 4.96 * baseSc;
-        grp.add(dome, crown);
-      }
-    }
+    buildArchitecturalUpgrade(lvInfo.cur.archPreset, grp);
     if (grp.children.length) tierAccentsGroup.add(grp);
   }
 
@@ -1400,14 +2191,14 @@ function applyLiveData(live) {
       buildingColliders.push({
         x: pl.x, z: -pl.y, cos, sin, isCyl: false,
         minX: -2.14 * sc, maxX: 1.78 * sc, minZ: -1.94 * sc, maxZ: 0.94 * sc,
-        minY: pl.z - 0.5, maxY: pl.z + 4.8 * sc,
+        minY: pl.z - 0.5, maxY: pl.z + 9.0 * sc,
         veranda: { minX: -2.0 * sc, maxX: 1.85 * sc, minZ: 0.85 * sc, maxZ: 1.92 * sc, y: pl.z + 0.28 * sc },
       });
     } else if (pl.kind === 'cottage' || pl.kind === 'cottage_sand') {
       buildingColliders.push({
         x: pl.x, z: -pl.y, cos, sin, isCyl: false,
         minX: -1.07 * sc, maxX: 1.07 * sc, minZ: -1.04 * sc, maxZ: 0.88 * sc,
-        minY: pl.z - 0.5, maxY: pl.z + 3.4 * sc,
+        minY: pl.z - 0.5, maxY: pl.z + 4.4 * sc,
         veranda: { minX: -0.95 * sc, maxX: 0.95 * sc, minZ: 0.85 * sc, maxZ: 1.48 * sc, y: pl.z + 0.24 * sc },
       });
     } else if (pl.kind === 'fountain') {
@@ -1423,16 +2214,21 @@ function applyLiveData(live) {
     }
     if (!extraOwnerByPlotId.has(id) && (pl.kind === 'villa' || pl.kind === 'cottage' || pl.kind === 'cottage_sand')) {
       const isFounder = pl.id <= 125;
+      const lvInfo = getHouseLevel(pl);
+      const labelH = pl.kind === 'villa'
+        ? (lvInfo.cur.level >= 4 ? 10.6 : (lvInfo.cur.level === 3 ? 8.3 : (lvInfo.cur.level === 2 ? 7.2 : 6.1)))
+        : (lvInfo.cur.level >= 3 ? 5.6 : 4.5);
       nameplateTargets.push({
         type: 'plot',
         plot: pl,
-        x: pl.x, y: pl.z + (pl.kind === 'villa' ? 6.2 : 4.5), z: -pl.y,
+        x: pl.x, y: pl.z + labelH * sc, z: -pl.y,
         label: isFounder ? `👑 \u2066${pl.handle}\u2069` : `\u2066${pl.handle}\u2069`,
         isFounder,
         isMosque: false,
       });
     }
   }
+  rebuildMooredBoats();
   if (mBuilt) {
     const mInfo = (liveState.landmarks && liveState.landmarks.mosque) || {};
     nameplateTargets.push({
@@ -2570,6 +3366,7 @@ function initNameplatePool() {
       const t = el._target;
       if (!t) return;
       if (t.type === 'mosque') selectLandmark('mosque');
+      else if (t.type === 'boat' && t.boatRef) showBoatCard(t.boatRef, true);
       else if (t.plot) showPlotCard(t.plot);
     });
     layer.appendChild(el);
@@ -3011,6 +3808,24 @@ function showPlotCard(pl, focusedExtra = null, updateHash = true) {
   if (perkBox) perkBox.textContent = `✨ ميزة المستوى الحالي: ${lvInfo.cur.perk}`;
   const shareBtn = document.getElementById('pc-share');
   if (shareBtn) shareBtn.textContent = '🔗 شارك البيت';
+
+  const boatRow = document.getElementById('pc-boat-row');
+  const boatFly = document.getElementById('pc-boat-fly');
+  const boatRide = document.getElementById('pc-boat-ride');
+  const ownedBoat = boatByPlotId.get(Number(pl.id)) || null;
+  if (boatRow && boatFly && boatRide) {
+    if (ownedBoat) {
+      const bMeta = BOAT_TYPES[ownedBoat.boatType] || BOAT_TYPES.classic_wood;
+      boatFly.innerHTML = `${bMeta.icon} ${ownedBoat.boatType === 'royal_yacht' ? 'يخت' : 'قارب'} <span dir="ltr">${pl.handle}</span>`;
+      boatFly.onclick = () => showBoatCard(ownedBoat, true);
+      boatRide.onclick = () => enterSailingMode(ownedBoat);
+      boatRow.classList.add('open');
+    } else {
+      boatRow.classList.remove('open');
+      boatFly.onclick = null;
+      boatRide.onclick = null;
+    }
+  }
 
   const propsListEl = document.getElementById('pc-props-list');
   const mainLabel = pl.kind === 'villa' ? `🏡 فيلا #${pl.id}` : `🏡 بيت #${pl.id}`;
@@ -3672,16 +4487,41 @@ document.getElementById('walk-jump-btn')?.addEventListener('pointerdown', (e) =>
   triggerWalkJump();
 });
 
+document.getElementById('bc-close')?.addEventListener('click', () => {
+  document.getElementById('boat-card')?.classList.remove('open');
+});
+document.getElementById('bc-ride-btn')?.addEventListener('click', () => {
+  if (selectedBoatRec) enterSailingMode(selectedBoatRec);
+});
+document.getElementById('bc-owner-house-btn')?.addEventListener('click', () => {
+  if (selectedBoatRec?.plot) {
+    document.getElementById('boat-card')?.classList.remove('open');
+    showPlotCard(selectedBoatRec.plot);
+  }
+});
+document.getElementById('board-prompt-btn')?.addEventListener('click', () => {
+  if (nearbyBoardBoat) enterSailingMode(nearbyBoardBoat);
+});
+document.getElementById('sail-exit-btn')?.addEventListener('click', exitSailingMode);
+document.getElementById('sail-exit-pill')?.addEventListener('click', exitSailingMode);
+document.getElementById('sail-boost-btn')?.addEventListener('pointerdown', (e) => {
+  e.preventDefault(); e.stopPropagation();
+  sailBoostMobile = !sailBoostMobile;
+  e.currentTarget.classList.toggle('active', sailBoostMobile);
+});
+
 window.addEventListener('keydown', (e) => {
   const tag = (document.activeElement?.tagName || '').toLowerCase();
   const typing = tag === 'input' || tag === 'textarea' || tag === 'select';
   if (e.code === 'Escape') {
     if (typing) { document.activeElement.blur(); return; }
+    if (sailingMode) { exitSailingMode(); return; }
     if (walkMode && document.pointerLockElement === canvas) { try { document.exitPointerLock?.(); } catch {} return; }
     if (document.getElementById('story-modal')?.classList.contains('open')) { document.getElementById('story-modal').classList.remove('open'); return; }
     if (document.getElementById('help-modal')?.classList.contains('open')) { document.getElementById('help-modal').classList.remove('open'); return; }
     if (document.getElementById('tools-drawer')?.classList.contains('open')) { closeToolsDrawer(); return; }
     if (document.getElementById('landmarks-menu')?.classList.contains('open')) { document.getElementById('landmarks-menu').classList.remove('open'); return; }
+    if (document.getElementById('boat-card')?.classList.contains('open')) { document.getElementById('boat-card').classList.remove('open'); return; }
     if (document.getElementById('plot-card')?.classList.contains('open')) {
       selectedPlot = null;
       document.getElementById('plot-card').classList.remove('open', 'expanded');
@@ -3696,6 +4536,10 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (typing) return;
+  if (e.code === 'KeyE' && walkMode && nearbyBoardBoat && !sailingMode) {
+    enterSailingMode(nearbyBoardBoat);
+    return;
+  }
 
   if (!e.repeat && e.code === 'KeyW' && walkMode) {
     const now = performance.now();
@@ -3722,6 +4566,13 @@ document.addEventListener('mousemove', (e) => {
 canvas.addEventListener('pointerdown', (e) => {
   camAnim = null;
   pointerDownPos.x = e.clientX; pointerDownPos.y = e.clientY;
+  if (sailingMode) {
+    if (e.pointerId !== joyPointerId && sailDragPointerId === null) {
+      sailDragPointerId = e.pointerId;
+      sailDragX = e.clientX; sailDragY = e.clientY;
+    }
+    return;
+  }
   if (walkMode) {
     if (!isTouchDevice() && e.pointerType === 'mouse' && document.pointerLockElement !== canvas) {
       requestLookLock();
@@ -3732,6 +4583,10 @@ canvas.addEventListener('pointerdown', (e) => {
   }
 });
 canvas.addEventListener('pointerup', (e) => {
+  if (sailingMode) {
+    if (e.pointerId === sailDragPointerId) sailDragPointerId = null;
+    return;
+  }
   if (walkMode) {
     if (e.pointerId === lookPointerId) lookPointerId = null;
     return;
@@ -3741,10 +4596,17 @@ canvas.addEventListener('pointerup', (e) => {
   _vNdc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
   raycaster.setFromCamera(_vNdc, camera);
 
-  // Check nearest visible building OR landmark mesh (Mosque, Mountain, Waterfall, Pier)
+  // Check nearest visible boat, building, OR landmark mesh
+  const boatHits = boatClickMeshes.length ? raycaster.intersectObjects(boatClickMeshes, false) : [];
   const bHits = raycaster.intersectObjects(buildingInstancedEntries.map((en) => en.im).filter((im) => im.count > 0), false);
   const lHits = raycaster.intersectObjects(landmarkMeshes.filter((m) => m.visible && (!mosqueRoot || m.userData.landmarkKey !== 'mosque' || mosqueRoot.visible)), false);
 
+  let bestBoat = null;
+  if (boatHits.length) {
+    const bid = boatHits[0].object.userData.boatId;
+    const brec = mooredBoats.find((b) => b.id === bid);
+    if (brec) bestBoat = { dist: boatHits[0].distance, rec: brec };
+  }
   let bestBuilding = null;
   for (const hit of bHits) {
     const entry = buildingInstancedEntries.find((en) => en.im === hit.object);
@@ -3756,7 +4618,9 @@ canvas.addEventListener('pointerup', (e) => {
   }
   const bestLandmark = lHits.length ? { dist: lHits[0].distance, key: lHits[0].object.userData.landmarkKey } : null;
 
-  if (bestBuilding && (!bestLandmark || bestBuilding.dist <= bestLandmark.dist)) {
+  if (bestBoat && (!bestBuilding || bestBoat.dist <= bestBuilding.dist) && (!bestLandmark || bestBoat.dist <= bestLandmark.dist)) {
+    showBoatCard(bestBoat.rec, true);
+  } else if (bestBuilding && (!bestLandmark || bestBuilding.dist <= bestLandmark.dist)) {
     const ex = extraOwnerByPlotId.get(bestBuilding.pl.id);
     showPlotCard(ex ? ex.ownerPlot : bestBuilding.pl, ex ? ex.extra : null);
   } else if (bestLandmark?.key) {
@@ -3764,12 +4628,21 @@ canvas.addEventListener('pointerup', (e) => {
   }
 });
 window.addEventListener('pointermove', (e) => {
+  if (sailingMode && e.pointerId === sailDragPointerId) {
+    sailCamYawOffset -= (e.clientX - sailDragX) * 0.0055;
+    sailCamPitch = THREE.MathUtils.clamp(sailCamPitch + (e.clientY - sailDragY) * 0.0040, 0.10, 0.72);
+    sailDragX = e.clientX; sailDragY = e.clientY;
+    return;
+  }
   if (!walkMode || e.pointerId !== lookPointerId || document.pointerLockElement === canvas) return;
   walkYaw -= (e.clientX - lookLastX) * 0.0044;
   walkPitch = Math.max(-0.55, Math.min(0.72, walkPitch - (e.clientY - lookLastY) * 0.0034));
   lookLastX = e.clientX; lookLastY = e.clientY;
 });
-const releaseLook = (e) => { if (e.pointerId === lookPointerId) lookPointerId = null; };
+const releaseLook = (e) => {
+  if (e.pointerId === lookPointerId) lookPointerId = null;
+  if (e.pointerId === sailDragPointerId) sailDragPointerId = null;
+};
 window.addEventListener('pointerup', releaseLook);
 window.addEventListener('pointercancel', releaseLook);
 
@@ -3874,16 +4747,32 @@ function ensureWarmNoiseBuffer() {
 function playFootstep(surface, sprintBoost = false) {
   totalStepsPlayed++;
   if (!audioCtx || !soundEnabled || audioCtx.state !== 'running' || !masterGain) return;
+
+  // GRASS, WOOD, WATER: 100% EXACT ORIGINAL f795c83 audio path (ZERO filtering, ZERO volume reduction!)
+  if (surface === 'grass' || surface === 'wood' || surface === 'water') {
+    const arr = (stepBuffers[surface]?.length ? stepBuffers[surface] : stepBuffers.stone);
+    if (!arr || !arr.length) return;
+    let idx = Math.floor(Math.random() * arr.length);
+    if (arr.length > 1 && idx === lastStepIdx[surface]) idx = (idx + 1 + Math.floor(Math.random() * (arr.length - 1))) % arr.length;
+    lastStepIdx[surface] = idx;
+    const src = audioCtx.createBufferSource();
+    src.buffer = arr[idx];
+    src.playbackRate.value = 0.96 + Math.random() * 0.08;
+    const g = audioCtx.createGain();
+    const baseVol = surface === 'water' ? 0.30 : (surface === 'grass' ? 0.23 : 0.26);
+    g.gain.value = baseVol * (0.92 + Math.random() * 0.16) * (sprintBoost ? 1.15 : 1.0);
+    src.connect(g).connect(masterGain);
+    src.start();
+    return;
+  }
+
+  // STONE / ROCK ONLY: Full clear volume with rubber-sole sneaker thump (280-520Hz) — zero horse-hoof click!
   const now = audioCtx.currentTime;
   stepFootParity = 1 - stepFootParity;
-  const parityPitch = stepFootParity === 0 ? 0.94 : 1.06; // subtle ±6% L/R human asymmetry
-  const parityGain = stepFootParity === 0 ? 0.94 : 1.06;
+  const parityPitch = stepFootParity === 0 ? 0.94 : 1.06;
+  const boost = sprintBoost ? 1.15 : 1.0;
 
-  // Surface-tuned warm low-pass cutoff (eliminates sharp horse-hoof click!)
-  const lpMap = { stone: 220, wood: 190, rock: 245, grass: 165, water: 680 };
-  const lpFreq = lpMap[surface] || 220;
-
-  // Layer 1: Recorded CC0 footstep shaped warm with low-pass + soft 8ms attack
+  // Layer 1: Recorded stone/rock OGG low-passed at 480Hz (removes sharp >1.5kHz metallic click)
   const arr = (stepBuffers[surface]?.length ? stepBuffers[surface] : stepBuffers.stone);
   if (arr && arr.length) {
     let idx = Math.floor(Math.random() * arr.length);
@@ -3891,38 +4780,46 @@ function playFootstep(surface, sprintBoost = false) {
     lastStepIdx[surface] = idx;
     const src = audioCtx.createBufferSource();
     src.buffer = arr[idx];
-    src.playbackRate.value = (surface === 'water' ? 0.96 : 0.90) * parityPitch;
+    src.playbackRate.value = 0.96 * parityPitch;
     const lp = audioCtx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.value = lpFreq;
-    lp.Q.value = 0.7;
+    lp.frequency.value = 480;
     const g = audioCtx.createGain();
-    const baseVol = surface === 'water' ? 0.28 : (surface === 'grass' ? 0.20 : 0.22);
-    const peak = baseVol * parityGain * (sprintBoost ? 1.12 : 1.0);
-    g.gain.setValueAtTime(0.0001, now);
-    g.gain.linearRampToValueAtTime(peak, now + 0.008);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + (surface === 'water' ? 0.26 : 0.16));
+    g.gain.value = 0.26 * (0.92 + Math.random() * 0.16) * boost;
     src.connect(lp).connect(g).connect(masterGain);
     src.start(now);
-    src.stop(now + 0.28);
   }
 
-  // Layer 2: Soft warm human shoe heel thud (110-260Hz filtered brown noise — zero oscillators!)
+  // Layer 2: Rubber-sole sneaker thump (280-520Hz warm bandpass noise) + brief grit scuff
   const nb = ensureWarmNoiseBuffer();
-  if (nb && surface !== 'water') {
-    const thud = audioCtx.createBufferSource();
-    thud.buffer = nb;
-    const thudFilter = audioCtx.createBiquadFilter();
-    thudFilter.type = 'lowpass';
-    thudFilter.frequency.value = (sprintBoost ? 185 : 145) * parityPitch;
-    thudFilter.Q.value = 0.9;
+  if (nb) {
+    const thump = audioCtx.createBufferSource();
+    thump.buffer = nb;
+    const bp = audioCtx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = (surface === 'rock' ? 390 : 350) * parityPitch;
+    bp.Q.value = 0.9;
     const tg = audioCtx.createGain();
-    tg.gain.setValueAtTime(0.0001, now);
-    tg.gain.linearRampToValueAtTime((sprintBoost ? 0.14 : 0.09) * parityGain, now + 0.01);
-    tg.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
-    thud.connect(thudFilter).connect(tg).connect(masterGain);
-    thud.start(now);
-    thud.stop(now + 0.11);
+    tg.gain.setValueAtTime(0.001, now);
+    tg.gain.linearRampToValueAtTime(0.40 * boost, now + 0.005);
+    tg.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+    thump.connect(bp).connect(tg).connect(masterGain);
+    thump.start(now);
+    thump.stop(now + 0.11);
+
+    const scuff = audioCtx.createBufferSource();
+    scuff.buffer = nb;
+    const sbp = audioCtx.createBiquadFilter();
+    sbp.type = 'bandpass';
+    sbp.frequency.value = 1350 * parityPitch;
+    sbp.Q.value = 1.5;
+    const sg = audioCtx.createGain();
+    sg.gain.setValueAtTime(0.001, now);
+    sg.gain.linearRampToValueAtTime(0.095 * boost, now + 0.004);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+    scuff.connect(sbp).connect(sg).connect(masterGain);
+    scuff.start(now);
+    scuff.stop(now + 0.055);
   }
 }
 
@@ -3958,6 +4855,22 @@ function initNatureAudio() {
   const fRain = audioCtx.createBiquadFilter(); fRain.type = 'bandpass'; fRain.frequency.value = 1850; fRain.Q.value = 0.45;
   rainGain = audioCtx.createGain(); rainGain.gain.value = 0.0;
   srcRain.connect(fRain).connect(rainGain).connect(masterGain); srcRain.start();
+
+  // Dedicated Sailing wake & Tsunami Encounter Web Audio layers (0% music — filtered noise only!)
+  const srcWake = audioCtx.createBufferSource(); srcWake.buffer = noiseBuf; srcWake.loop = true;
+  const fWake = audioCtx.createBiquadFilter(); fWake.type = 'bandpass'; fWake.frequency.value = 920; fWake.Q.value = 0.55;
+  boatWakeGain = audioCtx.createGain(); boatWakeGain.gain.value = 0.0;
+  srcWake.connect(fWake).connect(boatWakeGain).connect(masterGain); srcWake.start();
+
+  const srcTsuSub = audioCtx.createBufferSource(); srcTsuSub.buffer = noiseBuf; srcTsuSub.loop = true;
+  const fTsuSub = audioCtx.createBiquadFilter(); fTsuSub.type = 'lowpass'; fTsuSub.frequency.value = 95;
+  tsunamiSubGain = audioCtx.createGain(); tsunamiSubGain.gain.value = 0.0;
+  srcTsuSub.connect(fTsuSub).connect(tsunamiSubGain).connect(masterGain); srcTsuSub.start();
+
+  const srcTsuSurf = audioCtx.createBufferSource(); srcTsuSurf.buffer = noiseBuf; srcTsuSurf.loop = true;
+  const fTsuSurf = audioCtx.createBiquadFilter(); fTsuSurf.type = 'bandpass'; fTsuSurf.frequency.value = 540; fTsuSurf.Q.value = 0.55;
+  tsunamiSurfGain = audioCtx.createGain(); tsunamiSurfGain.gain.value = 0.0;
+  srcTsuSurf.connect(fTsuSurf).connect(tsunamiSurfGain).connect(masterGain); srcTsuSurf.start();
 
   loadFootstepBuffers();
 }
@@ -4005,7 +4918,28 @@ function animate() {
   poolFlowTime.value = elapsed;
 
   const windMult = (activeWeather === 'storm' || activeSkyMood === 'storm') ? 2.5 : (activeWeather === 'rain' ? 1.55 : 1.0);
-  if (boatObj) { boatObj.position.y = Math.sin(elapsed * 1.4) * 0.09; boatObj.rotation.z = Math.sin(elapsed * 1.1) * 0.03; }
+  // Gentle bobbing & sail sway on all moored boats (activeBoat is controlled by Sailing Mode physics below)
+  for (let i = 0; i < mooredBoats.length; i++) {
+    const b = mooredBoats[i];
+    if (sailingMode && activeBoat === b) continue;
+    b.group.position.y = 0.08 + Math.sin(elapsed * 1.45 + b.ph) * 0.11;
+    b.group.rotation.z = Math.sin(elapsed * 1.15 + b.ph) * 0.032;
+    b.group.rotation.x = Math.cos(elapsed * 0.95 + b.ph) * 0.018;
+    if (b.flagMesh) b.flagMesh.rotation.y = Math.sin(elapsed * 4.2 * windMult + b.ph) * 0.24;
+  }
+  // Update V-wake foam pool
+  for (let i = 0; i < wakePool.length; i++) {
+    const wm = wakePool[i];
+    if (!wm.userData.active) continue;
+    wm.userData.age += dt;
+    const t = wm.userData.age / wm.userData.maxAge;
+    if (t >= 1) { wm.visible = false; wm.userData.active = false; }
+    else {
+      const s = THREE.MathUtils.lerp(wm.userData.scale0, wm.userData.scale1, t);
+      wm.scale.set(s, 1, s);
+      wm.material.opacity = 0.68 * (1 - t);
+    }
+  }
   flagObjs.forEach((fl, i) => { fl.rotation.y = Math.sin(elapsed * 3.8 * windMult + i) * 0.22 * Math.min(1.8, windMult); });
   palmObjs.forEach((p) => { p.obj.rotation.z = p.baseZ + Math.sin(elapsed * 1.2 * windMult + p.ph) * 0.028 * Math.min(2.0, windMult); });
   for (let i = 0; i < breezeFoliageObjs.length; i++) {
@@ -4225,8 +5159,183 @@ function animate() {
     camera.position.y = walkFootY + WALK_EYE_HEIGHT + headBobOffset + shakeY;
     camera.position.x += shakeX;
     camera.rotation.set(walkPitch, walkYaw, 0);
-  } else {
+
+    // Walk-mode proximity prompt to board nearby boat
+    let bestNear = null, bestNearD = 15.0;
+    for (let i = 0; i < mooredBoats.length; i++) {
+      const b = mooredBoats[i];
+      const d = Math.hypot(b.group.position.x - camera.position.x, b.group.position.z - camera.position.z);
+      if (d < bestNearD) { bestNearD = d; bestNear = b; }
+    }
+    nearbyBoardBoat = bestNear;
+    const bpEl = document.getElementById('board-prompt-btn');
+    if (bpEl) {
+      bpEl.classList.toggle('open', Boolean(bestNear));
+      if (bestNear) bpEl.textContent = `⛵ اضغط للركوب (E) — ${bestNear.isPublic ? 'قارب الميناء' : bestNear.handle}`;
+    }
+  } else if (sailingMode && activeBoat) {
     underWaterfallIntensity = THREE.MathUtils.lerp(underWaterfallIntensity, 0.0, Math.min(1, dt * 8.0));
+    const bMeta = BOAT_TYPES[activeBoat.boatType] || BOAT_TYPES.classic_wood;
+    const pos = activeBoat.group.position;
+    const radNow = Math.hypot(pos.x, pos.z);
+    const cruiseMult = radNow > 185 ? 1.45 : 1.0;
+    const boostMult = (walkKeys.ShiftLeft || walkKeys.ShiftRight || sailBoostMobile) ? 1.35 : 1.0;
+    const maxSpd = bMeta.maxSpeed * cruiseMult * boostMult;
+
+    const throttle = (walkKeys.KeyW || walkKeys.ArrowUp ? 1 : 0) - (walkKeys.KeyS || walkKeys.ArrowDown ? 1 : 0) - joyVec.y;
+    const steer = (walkKeys.KeyA || walkKeys.ArrowLeft ? 1 : 0) - (walkKeys.KeyD || walkKeys.ArrowRight ? 1 : 0) - joyVec.x;
+    const tClamp = THREE.MathUtils.clamp(throttle, -0.7, 1.0);
+    const sClamp = THREE.MathUtils.clamp(steer, -1.0, 1.0);
+
+    boatSpeed += tClamp * 18.0 * dt;
+    boatSpeed *= Math.pow(0.28, dt);
+    boatSpeed = THREE.MathUtils.clamp(boatSpeed, -maxSpd * 0.45, maxSpd);
+
+    const turnScale = 0.55 + 0.65 * Math.min(1, Math.abs(boatSpeed) / 10);
+    boatTurnVel = THREE.MathUtils.lerp(boatTurnVel, sClamp * bMeta.turnRate * turnScale * (boatSpeed < -0.5 ? -1 : 1), Math.min(1, dt * 5.0));
+    activeBoat.yaw += boatTurnVel * dt;
+
+    const fx = Math.sin(activeBoat.yaw), fz = Math.cos(activeBoat.yaw);
+    pos.x += (fx * boatSpeed + boatPushVelX) * dt;
+    pos.z += (fz * boatSpeed + boatPushVelZ) * dt;
+    boatPushVelX *= Math.pow(0.08, dt);
+    boatPushVelZ *= Math.pow(0.08, dt);
+
+    // Inner island shore keep-out (r >= 140m) + Pier corridor keep-out
+    const rPost = Math.hypot(pos.x, pos.z);
+    if (rPost < 140.5) {
+      const n = 140.5 / Math.max(0.1, rPost);
+      pos.x *= n; pos.z *= n;
+      boatSpeed *= 0.45;
+    }
+    if (Math.abs(pos.x) < 5.8 && pos.z > 122 && pos.z < 164) {
+      pos.x = pos.x >= 0 ? 5.8 : -5.8;
+    }
+
+    // Outer ocean soft limit (allows sailing all around island & right up to tsunami!)
+    const tCfg = TSUNAMI_DAY_TABLE[worldState.tsunamiDay] || TSUNAMI_DAY_TABLE[7];
+    const rSoft = Math.max(480, (tsunamiGroup.visible ? tCfg.dist : 420) + 60);
+    softLimitToastCooldown = Math.max(0, softLimitToastCooldown - dt);
+    if (rPost > rSoft) {
+      const k = rSoft / rPost;
+      pos.x *= k; pos.z *= k;
+      boatSpeed *= 0.35;
+      if (softLimitToastCooldown <= 0) {
+        softLimitToastCooldown = 4.0;
+        showQualityToast('🧭 وصلت لحدود البحر المفتوح — عُد نحو الجزيرة');
+      }
+    }
+
+    // Tsunami Encounter detection (concave arc front distance)
+    let encounterTgt = 0.0;
+    if (tsunamiGroup.visible && worldState.tsunamiDay >= 1) {
+      const proj = pos.x * TSUNAMI_DIR.x + pos.z * TSUNAMI_DIR.z;
+      const latX = pos.x - TSUNAMI_DIR.x * proj;
+      const latZ = pos.z - TSUNAMI_DIR.z * proj;
+      const latDist = Math.hypot(latX, latZ);
+      if (latDist < 560 * tCfg.w) {
+        const sNorm = THREE.MathUtils.clamp(latDist / (580 * tCfg.w), 0, 1);
+        const wallProj = tCfg.dist - (sNorm * sNorm * 185 + 48 * Math.pow(Math.cos(sNorm * Math.PI * 0.5), 1.25)) * tCfg.w;
+        const distToWall = wallProj - proj;
+        if (distToWall < 220) {
+          encounterTgt = THREE.MathUtils.clamp(1.0 - (distToWall - 58) / 162, 0, 1);
+        }
+        tsunamiCrashCooldown = Math.max(0, tsunamiCrashCooldown - dt);
+        if (distToWall < 78) {
+          tsunamiDrenchLevel = 1.0;
+          boatPushVelX = -TSUNAMI_DIR.x * 46.0;
+          boatPushVelZ = -TSUNAMI_DIR.z * 46.0;
+          boatSpeed = Math.min(boatSpeed, -4.0);
+          tsunamiAlertTimer = 3.2;
+          if (tsunamiCrashCooldown <= 0) { tsunamiCrashCooldown = 2.6; playTsunamiCrash(); }
+        }
+      }
+    }
+    tsunamiEncounterIntensity = THREE.MathUtils.lerp(tsunamiEncounterIntensity, encounterTgt, Math.min(1, dt * 3.5));
+    tsunamiDrenchLevel = Math.max(0, tsunamiDrenchLevel - dt * 0.40);
+    if (tsunamiAlertTimer > 0) {
+      tsunamiAlertTimer = Math.max(0, tsunamiAlertTimer - dt);
+      tsunamiAlertEl?.classList.add('show');
+    } else {
+      tsunamiAlertEl?.classList.remove('show');
+    }
+
+    // Heave, roll, pitch & V-Wake foam
+    const heaveMult = 1.0 + tsunamiEncounterIntensity * 3.8;
+    pos.y = 0.08 + Math.sin(elapsed * 2.1 * heaveMult * 0.65) * 0.14 * heaveMult;
+    activeBoat.group.rotation.y = activeBoat.yaw;
+    const targetRoll = -sClamp * 0.14 + Math.sin(elapsed * 2.8) * 0.03 * heaveMult;
+    const targetPitch = -THREE.MathUtils.clamp(boatSpeed / 38, -0.06, 0.11) + Math.cos(elapsed * 2.3) * 0.025 * heaveMult;
+    activeBoat.group.rotation.z = THREE.MathUtils.lerp(activeBoat.group.rotation.z, targetRoll, Math.min(1, dt * 5.0));
+    activeBoat.group.rotation.x = THREE.MathUtils.lerp(activeBoat.group.rotation.x, targetPitch, Math.min(1, dt * 5.0));
+    if (activeBoat.flagMesh) activeBoat.flagMesh.rotation.y = Math.sin(elapsed * 6.5) * 0.30;
+
+    if (Math.abs(boatSpeed) > 1.2) {
+      wakeTimer += dt;
+      if (wakeTimer >= 0.06) {
+        wakeTimer = 0;
+        wakeSide = -wakeSide;
+        const rx = Math.cos(activeBoat.yaw), rz = -Math.sin(activeBoat.yaw);
+        const sternDist = bMeta.length * 0.44;
+        spawnWake(pos.x - fx * sternDist + rx * wakeSide * 0.92, pos.z - fz * sternDist + rz * wakeSide * 0.92, 0.72, 3.8);
+      }
+    }
+
+    // Update speed HUD
+    const knots = Math.round(Math.abs(boatSpeed) * 0.8);
+    const spText = `${knots} عقدة`;
+    const spDesk = document.getElementById('sail-speed-pill');
+    const spMob = document.getElementById('sail-speed-mobile');
+    if (spDesk) spDesk.textContent = spText;
+    if (spMob) spMob.textContent = spText;
+
+    // 3D sea-spray particles around the boat when near tsunami
+    if (tsunamiEncounterIntensity > 0.15) {
+      tsunamiSpraySystem.visible = true;
+      sprayMat.opacity = Math.min(0.85, tsunamiEncounterIntensity * 0.92);
+      for (let k = 0; k < 4; k++) {
+        const si = sprayCursor; sprayCursor = (sprayCursor + 1) % SPRAY_COUNT;
+        sprayPositions[si * 3] = pos.x + (Math.random() - 0.5) * 14;
+        sprayPositions[si * 3 + 1] = 0.6 + Math.random() * 2.4;
+        sprayPositions[si * 3 + 2] = pos.z + (Math.random() - 0.5) * 14;
+        sprayVel[si * 3] = -TSUNAMI_DIR.x * (6 + Math.random() * 8) + (Math.random() - 0.5) * 4;
+        sprayVel[si * 3 + 1] = 5.5 + Math.random() * 9.0;
+        sprayVel[si * 3 + 2] = -TSUNAMI_DIR.z * (6 + Math.random() * 8) + (Math.random() - 0.5) * 4;
+        sprayAge[si] = 0;
+      }
+      for (let si = 0; si < SPRAY_COUNT; si++) {
+        sprayAge[si] += dt;
+        sprayPositions[si * 3] += sprayVel[si * 3] * dt;
+        sprayPositions[si * 3 + 1] += sprayVel[si * 3 + 1] * dt;
+        sprayPositions[si * 3 + 2] += sprayVel[si * 3 + 2] * dt;
+        sprayVel[si * 3 + 1] -= 12.5 * dt;
+      }
+      sprayGeo.attributes.position.needsUpdate = true;
+    } else {
+      tsunamiSpraySystem.visible = false;
+    }
+
+    // Cinematic Chase Camera + Dramatic Tsunami Shake
+    const chaseYaw = activeBoat.yaw + sailCamYawOffset;
+    const chaseDist = activeBoat.boatType === 'royal_yacht' ? 17.5 : 14.2;
+    const shakeAmt = Math.max(tsunamiEncounterIntensity * 0.28, tsunamiDrenchLevel * 0.42);
+    const sx = shakeAmt > 0.01 ? (Math.sin(elapsed * 48) * shakeAmt) : 0;
+    const sy = shakeAmt > 0.01 ? (Math.cos(elapsed * 39) * shakeAmt * 0.7) : 0;
+    const desiredCam = _v1.set(
+      pos.x - Math.sin(chaseYaw) * chaseDist * Math.cos(sailCamPitch) + sx,
+      pos.y + chaseDist * Math.sin(sailCamPitch) + 2.8 + sy,
+      pos.z - Math.cos(chaseYaw) * chaseDist * Math.cos(sailCamPitch)
+    );
+    camera.position.lerp(desiredCam, Math.min(1, dt * 6.5));
+    const lookTgt = _v2.set(pos.x + fx * 5.0, pos.y + 2.2, pos.z + fz * 5.0);
+    camera.lookAt(lookTgt);
+  } else {
+    nearbyBoardBoat = null;
+    document.getElementById('board-prompt-btn')?.classList.remove('open');
+    underWaterfallIntensity = THREE.MathUtils.lerp(underWaterfallIntensity, 0.0, Math.min(1, dt * 8.0));
+    tsunamiEncounterIntensity = THREE.MathUtils.lerp(tsunamiEncounterIntensity, 0.0, Math.min(1, dt * 5.0));
+    tsunamiDrenchLevel = Math.max(0, tsunamiDrenchLevel - dt * 0.8);
+    if (tsunamiAlertTimer > 0) { tsunamiAlertTimer = 0; tsunamiAlertEl?.classList.remove('show'); }
     const speedBoost = (walkKeys.ShiftLeft || walkKeys.ShiftRight) ? 2.2 : 1.0;
     const panSpd = 65.0 * speedBoost * dt;
     const vertSpd = 42.0 * speedBoost * dt;
@@ -4297,6 +5406,56 @@ function animate() {
     }
   }
 
+  // Render HEAVY Tsunami Drench Overlay (thick cyan-white foam + 68 surging droplets!)
+  const drenchOp = Math.max(tsunamiDrenchLevel, tsunamiEncounterIntensity * 0.36);
+  if (tsunamiDrenchEl) {
+    tsunamiDrenchEl.style.opacity = drenchOp > 0.02 ? drenchOp.toFixed(3) : '0';
+    if (drenchOp > 0.02 && tsunamiDrenchCtx && tsunamiDrenchCanvas) {
+      const w = tsunamiDrenchCanvas.width, h = tsunamiDrenchCanvas.height;
+      tsunamiDrenchCtx.clearRect(0, 0, w, h);
+      // Organic foaming wave-crest splash curtains at top & bottom (keeps center boat/wave readable!)
+      const topG = tsunamiDrenchCtx.createLinearGradient(0, 0, 0, h * 0.28);
+      topG.addColorStop(0.0, `rgba(240, 252, 255, ${0.68 * drenchOp})`);
+      topG.addColorStop(0.55, `rgba(125, 211, 252, ${0.26 * drenchOp})`);
+      topG.addColorStop(1.0, 'rgba(125, 211, 252, 0)');
+      tsunamiDrenchCtx.fillStyle = topG;
+      tsunamiDrenchCtx.fillRect(0, 0, w, h * 0.28);
+      const botG = tsunamiDrenchCtx.createLinearGradient(0, h * 0.72, 0, h);
+      botG.addColorStop(0.0, 'rgba(224, 247, 255, 0)');
+      botG.addColorStop(1.0, `rgba(235, 252, 255, ${0.72 * drenchOp})`);
+      tsunamiDrenchCtx.fillStyle = botG;
+      tsunamiDrenchCtx.fillRect(0, h * 0.72, w, h * 0.28);
+
+      // Diagonal rushing water streaks across the lens
+      tsunamiDrenchCtx.strokeStyle = `rgba(235, 250, 255, ${0.28 * drenchOp})`;
+      tsunamiDrenchCtx.lineWidth = 2;
+      for (let i = 0; i < 24; i++) {
+        const d = drenchDrops[i];
+        const sx = d.x * w, sy = ((d.y + elapsed * 0.9) % 1.1) * h;
+        tsunamiDrenchCtx.beginPath();
+        tsunamiDrenchCtx.moveTo(sx, sy);
+        tsunamiDrenchCtx.lineTo(sx - 10, sy + 42 + d.r * 2.5);
+        tsunamiDrenchCtx.stroke();
+      }
+      // Subtle translucent sliding water droplets (concentrated more near edges!)
+      for (let i = 0; i < drenchDrops.length; i++) {
+        const d = drenchDrops[i];
+        d.y = (d.y + dt * d.spd) % 1.15;
+        const dx = d.x * w, dy = d.y * h;
+        const edgeBoost = 0.55 + Math.abs(d.x - 0.5) * 1.1;
+        const rx = d.r * 0.34, ry = d.streak ? d.r * 2.2 : d.r * 0.85;
+        const g = tsunamiDrenchCtx.createRadialGradient(dx - rx * 0.2, dy - ry * 0.2, 0.3, dx, dy, ry);
+        g.addColorStop(0.0, `rgba(255, 255, 255, ${0.46 * edgeBoost * drenchOp})`);
+        g.addColorStop(0.55, `rgba(186, 230, 253, ${0.24 * edgeBoost * drenchOp})`);
+        g.addColorStop(1.0, 'rgba(14, 116, 144, 0.0)');
+        tsunamiDrenchCtx.fillStyle = g;
+        tsunamiDrenchCtx.beginPath();
+        tsunamiDrenchCtx.ellipse(dx, dy, rx, ry, d.streak ? 0.14 : 0, 0, Math.PI * 2);
+        tsunamiDrenchCtx.fill();
+      }
+    }
+  }
+
   if (audioCtx && soundEnabled && audioCtx.state === 'running' && oceanGain && wfGain) {
     const distWf = camera.position.distanceTo(WATERFALL_POS);
     const wfBoost = 1.0 + underWaterfallIntensity * 2.2;
@@ -4308,6 +5467,14 @@ function animate() {
     if (rainGain) {
       const rTgt = (activeWeather === 'storm' || activeSkyMood === 'storm') ? 0.135 : (activeWeather === 'rain' ? 0.075 : 0.0);
       rainGain.gain.setTargetAtTime(rTgt, audioCtx.currentTime, 0.35);
+    }
+    if (boatWakeGain) {
+      boatWakeGain.gain.setTargetAtTime(sailingMode ? Math.min(0.24, Math.abs(boatSpeed) * 0.009) : 0.0, audioCtx.currentTime, 0.12);
+    }
+    if (tsunamiSubGain && tsunamiSurfGain) {
+      const ti = sailingMode ? tsunamiEncounterIntensity : 0.0;
+      tsunamiSubGain.gain.setTargetAtTime(Math.pow(ti, 1.3) * 0.58, audioCtx.currentTime, 0.14);
+      tsunamiSurfGain.gain.setTargetAtTime(Math.pow(ti, 1.2) * 0.42, audioCtx.currentTime, 0.14);
     }
   }
 
@@ -4470,7 +5637,72 @@ window.__getUpgradeState = () => {
     sprintCadenceSec: Number((SPRINT_STRIDE / SPRINT_SPEED).toFixed(3)),
     founderLevelsCount: FOUNDER_LEVELS.length,
     residentLevelsCount: RESIDENT_LEVELS.length,
+    archDomeCount: (() => {
+      let n = 0;
+      tierAccentsGroup.traverse((o) => { if (o.isMesh && o.geometry?.type === 'SphereGeometry') n++; });
+      return n;
+    })(),
+    archDonutCount: (() => {
+      let n = 0;
+      tierAccentsGroup.traverse((o) => { if (o.isMesh && o.geometry?.type === 'TorusGeometry') n++; });
+      return n;
+    })(),
+    mooredBoatCount: mooredBoats.length,
+    boatTypesPresent: [...new Set(mooredBoats.map((b) => b.boatType))],
+    sailingMode,
+    activeBoatId: activeBoat?.id || null,
+    activeBoatPos: activeBoat ? { x: Number(activeBoat.group.position.x.toFixed(2)), z: Number(activeBoat.group.position.z.toFixed(2)) } : null,
+    boatSpeed: Number(boatSpeed.toFixed(2)),
+    tsunamiEncounterIntensity: Number(tsunamiEncounterIntensity.toFixed(3)),
+    tsunamiDrenchLevel: Number(tsunamiDrenchLevel.toFixed(3)),
+    footstepStoneMode: 'rubber_sneaker_280_520hz',
+    footstepOriginalRestored: ['grass', 'wood', 'water', 'splash'],
   };
+};
+window.__enterSailingByPlot = (plotId) => {
+  const b = plotId ? boatByPlotId.get(Number(plotId)) : mooredBoats.find((x) => x.boatType === 'royal_yacht') || mooredBoats[0];
+  if (b) enterSailingMode(b);
+  return Boolean(b);
+};
+window.__exitSailing = exitSailingMode;
+window.__focusBoatByPlot = (plotId) => {
+  const b = plotId ? boatByPlotId.get(Number(plotId)) : mooredBoats.find((x) => x.boatType === 'royal_yacht') || mooredBoats[0];
+  if (b) {
+    if (walkMode) exitWalkMode();
+    if (sailingMode) exitSailingMode();
+    camAnim = null;
+    showBoatCard(b, false);
+    const p = b.group.position;
+    const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
+    const rx = Math.cos(b.yaw), rz = -Math.sin(b.yaw);
+    camera.position.set(p.x + fx * 6.5 + rx * 11.0, 4.6, p.z + fz * 6.5 + rz * 11.0);
+    controls.target.set(p.x, 2.2, p.z);
+    controls.update();
+    renderer.render(scene, camera);
+    updateFloatingNameplates();
+  }
+  return Boolean(b);
+};
+window.__driveBoatStep = (throttle = 1, steer = 0, frames = 20) => {
+  walkKeys.KeyW = throttle > 0;
+  walkKeys.KeyS = throttle < 0;
+  walkKeys.KeyA = steer > 0;
+  walkKeys.KeyD = steer < 0;
+  setTimeout(() => { walkKeys.KeyW = false; walkKeys.KeyS = false; walkKeys.KeyA = false; walkKeys.KeyD = false; }, Math.max(100, frames * 32));
+};
+window.__triggerTsunamiEncounterTest = () => {
+  applyWorldState({ ...worldState, tsunamiDay: 2, skyMood: 'storm', weather: 'storm' }, false);
+  const b = mooredBoats.find((x) => x.boatType === 'royal_yacht') || mooredBoats[0];
+  if (!b) return null;
+  enterSailingMode(b);
+  const cfg = TSUNAMI_DAY_TABLE[2];
+  const distFromCenter = cfg.dist - 48 * cfg.w - 64;
+  b.group.position.set(TSUNAMI_DIR.x * distFromCenter, 0.1, TSUNAMI_DIR.z * distFromCenter);
+  b.yaw = Math.atan2(TSUNAMI_DIR.x, TSUNAMI_DIR.z);
+  b.group.rotation.y = b.yaw;
+  boatSpeed = 22;
+  const projBefore = b.group.position.x * TSUNAMI_DIR.x + b.group.position.z * TSUNAMI_DIR.z;
+  return { projBefore: Number(projBefore.toFixed(2)), boatId: b.id, tsunamiDay: 2 };
 };
 window.__triggerAutoStepDownTest = () => {
   manualQualityLocked = false;

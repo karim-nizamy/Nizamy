@@ -473,6 +473,152 @@
       white-space: nowrap;
     }
     .quality-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* Boat Actions in Plot Card */
+    .pc-boat-row { display: none; gap: 6px; width: 100%; }
+    .pc-boat-row.open { display: flex; }
+    .pc-boat-fly, .pc-boat-ride {
+      flex: 1; height: 36px; border-radius: 999px; cursor: pointer;
+      font-family: 'Cairo', sans-serif; font-size: 11.5px; font-weight: 900;
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 10px;
+    }
+    .pc-boat-fly {
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      background: rgba(14, 116, 144, 0.24); color: #BAE6FD;
+    }
+    .pc-boat-fly:hover { background: rgba(14, 116, 144, 0.42); }
+    .pc-boat-ride {
+      border: none;
+      background: linear-gradient(135deg, #FABE23, #E09B0A); color: #1B1200;
+      box-shadow: 0 4px 14px rgba(250, 190, 35, 0.28);
+    }
+    .pc-boat-ride:hover { filter: brightness(1.06); }
+
+    /* Boat Click Card */
+    .boat-card {
+      position: fixed; z-index: 33;
+      left: 50%; transform: translateX(-50%); bottom: calc(16px + var(--sab));
+      width: min(320px, calc(100vw - 24px));
+      border-radius: 18px; padding: 12px 14px;
+      display: none; flex-direction: column; gap: 8px;
+      border-color: rgba(56, 189, 248, 0.42);
+    }
+    .boat-card.open { display: flex; }
+    .bc-actions { display: flex; gap: 6px; }
+    .bc-sub-btn {
+      height: 36px; padding: 0 12px; border-radius: 999px; cursor: pointer;
+      border: 1px solid var(--border); background: rgba(255,255,255,0.06);
+      color: var(--text); font-family: 'Cairo', sans-serif; font-size: 11.5px; font-weight: 800;
+      white-space: nowrap;
+    }
+    .bc-sub-btn:hover { border-color: var(--primary); color: #B9FCE0; }
+
+    /* Walk-mode Floating Board Prompt */
+    .board-prompt-btn {
+      position: fixed; bottom: calc(116px + var(--sab)); left: 50%; transform: translateX(-50%);
+      z-index: 42; display: none; align-items: center; gap: 6px;
+      padding: 10px 20px; border-radius: 999px; border: 1.5px solid rgba(250, 190, 35, 0.85);
+      background: linear-gradient(135deg, rgba(6, 20, 16, 0.92), rgba(14, 70, 56, 0.92));
+      color: #FFE8A3; font-family: 'Cairo', sans-serif; font-size: 13.5px; font-weight: 900;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.48), 0 0 18px rgba(250,190,35,0.22);
+      cursor: pointer; white-space: nowrap;
+    }
+    .board-prompt-btn.open { display: inline-flex; }
+
+    /* Sailing Mode HUD */
+    #sail-hud { position: fixed; inset: 0; z-index: 41; pointer-events: none; display: none; }
+    #sail-hud.open { display: block; }
+    .sail-banner-desktop {
+      position: fixed; top: calc(14px + var(--sat)); left: 50%; transform: translateX(-50%);
+      padding: 8px 14px; border-radius: 999px; display: flex; align-items: center; gap: 10px;
+      font-size: 12px; font-weight: 800; pointer-events: auto; white-space: nowrap;
+      border-color: rgba(56, 189, 248, 0.45);
+    }
+    .sail-speed-pill {
+      padding: 2px 10px; border-radius: 999px;
+      background: rgba(14, 165, 233, 0.22); border: 1px solid rgba(56, 189, 248, 0.55);
+      color: #E0F2FE; font-variant-numeric: tabular-nums; font-weight: 900; font-size: 11.5px;
+    }
+    .sail-exit-pill {
+      position: fixed; top: calc(12px + var(--sat)); left: calc(12px + var(--sal));
+      height: 38px; padding: 0 14px; border-radius: 999px;
+      border: 1px solid rgba(250, 190, 35, 0.65); background: rgba(6, 20, 16, 0.85);
+      color: #FFE8A3; font-family: 'Cairo', sans-serif; font-size: 12.5px; font-weight: 900;
+      pointer-events: auto; cursor: pointer; display: none; align-items: center; gap: 5px;
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45); white-space: nowrap;
+    }
+    .sail-speed-mobile {
+      position: fixed; top: calc(12px + var(--sat)); right: calc(12px + var(--sar));
+      height: 36px; padding: 0 12px; border-radius: 999px;
+      border: 1px solid rgba(56, 189, 248, 0.55); background: rgba(6, 20, 16, 0.80);
+      color: #E0F2FE; font-size: 12px; font-weight: 900; font-variant-numeric: tabular-nums;
+      display: none; align-items: center;
+    }
+    .sail-mobile-btns {
+      position: fixed; bottom: calc(24px + var(--sab)); right: calc(18px + var(--sar));
+      display: none; align-items: center; gap: 10px; pointer-events: auto; touch-action: none;
+    }
+    body.sail-mode .top-bar,
+    body.sail-mode .search-bar-wrap,
+    body.sail-mode .landmarks-menu,
+    body.sail-mode .tools-drawer,
+    body.sail-mode .drawer-backdrop,
+    body.sail-mode .plot-card,
+    body.sail-mode .boat-card,
+    body.sail-mode .landmark-card,
+    body.sail-mode .desktop-time-dock,
+    body.sail-mode .desktop-cta,
+    body.sail-mode .board-prompt-btn,
+    body.sail-mode .tsunami-badge {
+      display: none !important;
+    }
+    @media (max-width: 900px), (pointer: coarse) {
+      .sail-banner-desktop { display: none !important; }
+      body.sail-mode .sail-exit-pill,
+      body.sail-mode .sail-speed-mobile { display: inline-flex; }
+      body.sail-mode .joystick { display: block; }
+      body.sail-mode .sail-mobile-btns { display: flex; }
+    }
+    @media (min-width: 1024px) {
+      .boat-card { left: 16px; transform: none; bottom: 68px; width: 320px; }
+    }
+
+    /* Heavy Tsunami Drench Overlay & Alert Banner */
+    .tsunami-drench-overlay {
+      position: fixed; inset: 0; z-index: 55; pointer-events: none;
+      opacity: 0; transition: opacity 0.08s linear;
+      background:
+        radial-gradient(ellipse at 50% 0%, rgba(224, 247, 255, 0.45) 0%, rgba(14, 116, 144, 0.22) 38%, rgba(6, 52, 74, 0.06) 72%),
+        linear-gradient(180deg, rgba(245, 253, 255, 0.42) 0%, rgba(56, 189, 248, 0.12) 45%, rgba(224, 247, 255, 0.46) 100%);
+    }
+    #tsunami-drench-canvas { width: 100%; height: 100%; display: block; }
+    .tsunami-alert-banner {
+      position: fixed; top: calc(74px + var(--sat)); left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      z-index: 58; pointer-events: none; opacity: 0;
+      padding: 10px 22px; border-radius: 999px;
+      background: linear-gradient(135deg, rgba(7, 46, 66, 0.94), rgba(14, 116, 144, 0.92));
+      border: 1.5px solid rgba(186, 230, 253, 0.85);
+      color: #F0F9FF; font-family: 'Cairo', sans-serif; font-size: 14px; font-weight: 900;
+      box-shadow: 0 12px 34px rgba(0,0,0,0.52), 0 0 24px rgba(56, 189, 248, 0.42);
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      white-space: nowrap;
+    }
+    .tsunami-alert-banner.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* Upcoming Seasons Card + Sail Control Box */
+    .upcoming-seasons-box {
+      padding: 11px 13px; border-radius: 14px; margin-top: 2px;
+      background: linear-gradient(135deg, rgba(14, 116, 144, 0.16), rgba(250, 190, 35, 0.10));
+      border: 1px dashed rgba(250, 190, 35, 0.52);
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .upcoming-seasons-box h4 { font-size: 13px; font-weight: 900; color: #FFE394; }
+    .upcoming-seasons-box p { font-size: 11.5px; font-weight: 700; color: #D7F5EE; line-height: 1.5; }
+    .help-box.sail h3 { color: #7DD3FC; }
+    .help-box.sail kbd { border-color: rgba(56, 189, 248, 0.42); color: #E0F2FE; }
     .pc-meta { display: flex; flex-wrap: wrap; gap: 5px; font-size: 11.5px; font-weight: 700; }
     .pc-tag { padding: 3px 9px; border-radius: 99px; background: rgba(255,255,255,0.08); }
     .pc-tag.role { background: rgba(11, 231, 138, 0.14); color: #B9FCE0; }
@@ -589,6 +735,7 @@
     .lv-item.founder .lv-req { color: #FFE394; background: rgba(250, 190, 35, 0.16); }
 
     .ctrl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 9px; }
+    @media (min-width: 600px) { .ctrl-grid .help-box:last-child:nth-child(odd) { grid-column: 1 / -1; } }
     .help-box {
       padding: 11px 12px; border-radius: 14px;
       background: rgba(255,255,255,0.045); border: 1px solid rgba(255,255,255,0.09);
@@ -796,6 +943,10 @@
     <div class="wf-mist-edge"></div>
     <canvas id="wf-lens-canvas"></canvas>
   </div>
+  <div id="tsunami-drench-overlay" class="tsunami-drench-overlay" aria-hidden="true">
+    <canvas id="tsunami-drench-canvas"></canvas>
+  </div>
+  <div id="tsunami-alert-banner" class="tsunami-alert-banner" role="alert" aria-live="assertive">🌊 موجة عاتية! تراجع نحو الجزيرة!</div>
 
   <!-- Loader -->
   <div id="loader">
@@ -951,6 +1102,23 @@
     <div class="mc-sub" id="lm-sub">قلب الجزيرة — أوّل معلم مبني</div>
   </section>
 
+  <!-- Boat Info Card (Drone Mode click) -->
+  <section class="boat-card glass" id="boat-card">
+    <div class="mc-head">
+      <div class="mc-title" id="bc-title">⛵ يخت @ahmed_dev</div>
+      <button class="mc-close" id="bc-close" type="button" aria-label="إغلاق">×</button>
+    </div>
+    <div class="mc-named" id="bc-owner">👤 المالك: أحمد المنصوري</div>
+    <div class="mc-sub" id="bc-type">يخت شراعي فاخر — قابل للركوب والقيادة</div>
+    <div class="bc-actions">
+      <button class="pc-boat-ride" id="bc-ride-btn" type="button">⛵ اركب المركب</button>
+      <button class="bc-sub-btn" id="bc-owner-house-btn" type="button">🏡 بيت صاحبه</button>
+    </div>
+  </section>
+
+  <!-- Walk Mode Floating Board Prompt -->
+  <button class="board-prompt-btn" id="board-prompt-btn" type="button">⛵ اضغط للركوب (E)</button>
+
   <!-- Selected Plot Card (Track Badge + Smart Progress Bar + Expandable Details) -->
   <section class="plot-card glass" id="plot-card">
     <div class="pc-head">
@@ -972,6 +1140,10 @@
       <div class="pc-prog-track"><div class="pc-prog-fill" id="pc-progress-fill"></div></div>
       <div class="pc-prog-msg" id="pc-progress-msg"></div>
       <div class="pc-prog-hint">كل حلقة جديدة تعلّق عليها تُحسب تلقائياً وتطوّر بيتك ومناصبك</div>
+    </div>
+    <div class="pc-boat-row" id="pc-boat-row">
+      <button class="pc-boat-fly" id="pc-boat-fly" type="button">⛵ يخت @ahmed_dev</button>
+      <button class="pc-boat-ride" id="pc-boat-ride" type="button">⛵ اركب المركب</button>
     </div>
     <div class="pc-compact-row">
       <button class="pc-story" id="pc-story" type="button">صوّر بيتك للستوري 📸</button>
@@ -1014,6 +1186,10 @@
       <div class="tab-pane active" id="pane-levels">
         <div class="catalog-note">كل حلقة جديدة تعلّق عليها على <b dir="ltr">@nizamy.app</b> تُحسب تلقائياً وتطوّر بيتك ومناصبك وممتلكاتك — مفيش تكرار للبيوت، وكل تعليق جديد يقرّبك للترقية!</div>
         <div id="levels-catalog-body"></div>
+        <div class="upcoming-seasons-box">
+          <h4>🚀 قريباً في المواسم القادمة</h4>
+          <p>مواسم جديدة، منشآت عامة قابلة للبناء والتسمية، تخصيص ألوان وأشرعة المراكب واليخوت، وسباقات بحرية جماعية حول الجزيرة — كل الكود مجهّز بنظام Data-Driven لاستيعاب كل إضافة بسلاسة!</p>
+        </div>
       </div>
 
       <div class="tab-pane" id="pane-controls">
@@ -1039,14 +1215,26 @@
               <li><span>المشي</span><span class="ctrl-keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></li>
               <li><span>الجري (دبل-تاب W أو Shift)</span><span class="ctrl-keys"><kbd>W×2</kbd><kbd>Shift</kbd></span></li>
               <li><span>القفز على الصخور</span><span class="ctrl-keys"><kbd>Space</kbd></span></li>
+              <li><span>ركوب مركب قريب</span><span class="ctrl-keys"><kbd>E</kbd></span></li>
               <li><span>تحرير الماوس</span><span class="ctrl-keys"><kbd>Esc</kbd></span></li>
             </ul>
             <h3 style="margin-top:8px;">📱 الموبايل واللمس</h3>
             <ul class="ctrl-list">
               <li><span>تحريك الخريطة</span><span class="ctrl-keys"><kbd>إصبع واحد</kbd></span></li>
               <li><span>تقريب وتدوير معاً</span><span class="ctrl-keys"><kbd>إصبعين</kbd></span></li>
-              <li><span>فتح بيت أو معلم</span><span class="ctrl-keys"><kbd>لمسة واحدة</kbd></span></li>
-              <li><span>وضع المشي</span><span class="ctrl-keys"><kbd>جويستيك + سحب</kbd></span></li>
+              <li><span>فتح بيت أو معلم أو مركب</span><span class="ctrl-keys"><kbd>لمسة واحدة</kbd></span></li>
+              <li><span>المشي / الإبحار</span><span class="ctrl-keys"><kbd>جويستيك + سحب</kbd></span></li>
+            </ul>
+          </div>
+          <div class="help-box sail">
+            <h3>⛵ قيادة المراكب (Sailing Mode)</h3>
+            <ul class="ctrl-list">
+              <li><span>الإبحار والالتفاف</span><span class="ctrl-keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></li>
+              <li><span>أو باستخدام الأسهم</span><span class="ctrl-keys"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd></span></li>
+              <li><span>تسريع الإبحار</span><span class="ctrl-keys"><kbd>Shift</kbd></span></li>
+              <li><span>تدوير زاوية الكاميرا</span><span class="ctrl-keys"><kbd>سحب بالماوس / اللمس</kbd></span></li>
+              <li><span>ركوب من وضع المشي</span><span class="ctrl-keys"><kbd>E</kbd></span></li>
+              <li><span>النزول للجزيرة</span><span class="ctrl-keys"><kbd>Esc</kbd><kbd>⚓ نزول</kbd></span></li>
             </ul>
           </div>
         </div>
@@ -1084,8 +1272,25 @@
       <button class="walk-act-btn" id="walk-jump-btn" type="button">قفز ↑</button>
       <button class="walk-act-btn sprint" id="walk-sprint-btn" type="button">🏃 جري</button>
     </div>
-    <div class="joystick" id="touch-joystick">
-      <div class="joystick-knob" id="joystick-knob"></div>
+  </div>
+
+  <!-- Shared Multi-Touch Joystick (Walk Mode & Sailing Mode) -->
+  <div class="joystick" id="touch-joystick" style="z-index:43;">
+    <div class="joystick-knob" id="joystick-knob"></div>
+  </div>
+
+  <!-- Sailing Mode HUD -->
+  <div id="sail-hud">
+    <div class="sail-banner-desktop glass">
+      <span id="sail-boat-name">⛵ يخت @ahmed_dev</span>
+      <span class="sail-speed-pill" id="sail-speed-pill">0 عقدة</span>
+      <span style="color:var(--muted);font-weight:700;">WASD / الأسهم للقيادة • Shift لتسريع الإبحار • اسحب لتدوير الكاميرا • Esc للنزول</span>
+      <button class="quality-top-btn" id="sail-exit-btn" type="button" style="border-color:rgba(250,190,35,0.65);color:#FFE8A3;">⚓ نزول من المركب</button>
+    </div>
+    <button class="sail-exit-pill" id="sail-exit-pill" type="button">⚓ نزول من المركب</button>
+    <div class="sail-speed-mobile" id="sail-speed-mobile">0 عقدة</div>
+    <div class="sail-mobile-btns">
+      <button class="walk-act-btn sprint" id="sail-boost-btn" type="button">💨 أسرع</button>
     </div>
   </div>
 
