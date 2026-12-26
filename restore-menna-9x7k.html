@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
   <meta name="robots" content="noindex, nofollow, noarchive" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
-  <title>استعادة حديقة التركيز — نظامي</title>
+  <title>استعادة حديقة التركيز (دمج تراكمي آمن) — نظامي</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
@@ -137,7 +137,7 @@
       text-align: center;
     }
     .stat .val {
-      font-size: 18px;
+      font-size: 17px;
       font-weight: 900;
       color: #86efac;
     }
@@ -262,9 +262,20 @@
       border: 1.5px solid rgba(239, 68, 68, 0.55);
       color: #fee2e2;
     }
+    .summary-list {
+      margin-top: 10px;
+      padding: 10px 12px;
+      background: rgba(0, 0, 0, 0.22);
+      border-radius: 12px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #ecfdf5;
+      text-align: right;
+      line-height: 1.8;
+    }
     .result-meta {
       margin-top: 8px;
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 400;
       color: #bbf7d0;
       direction: ltr;
@@ -290,36 +301,36 @@
 
     <section class="card">
       <header class="hero">
-        <span class="badge">🛡️ استعادة آمنة 100% — دمج فقط بدون مسح</span>
+        <span class="badge">🛡️ دمج تراكمي آمن 100% — Additive Union Merge</span>
         <h1>استعادة حديقة التركيز (16×16)</h1>
-        <p>أداة خاصة لمرة واحدة لحساب:</p>
+        <p>أداة خاصة لحساب:</p>
         <div class="email-pill">mennaelzarka49@gmail.com</div>
       </header>
 
       <div class="stats-grid">
         <div class="stat">
           <div class="val">16×16</div>
-          <div class="lbl">مساحة الأرض (51 مبنى + 1 بالحظيرة)</div>
+          <div class="lbl">51 مبنى + 1 بالحظيرة (بدون مسح الجديد)</div>
         </div>
         <div class="stat">
-          <div class="val">21 ساعة</div>
-          <div class="lbl">32 جلسة بومودورو (1,260 دقيقة)</div>
+          <div class="val">23 ساعة و20 د</div>
+          <div class="lbl">32 جلسة موزعة على 11 يوماً سابقاً</div>
         </div>
         <div class="stat">
           <div class="val">4 / 4</div>
-          <div class="lbl">مكافآت غِراس الذكر (20 عنصراً)</div>
+          <div class="lbl">مكافآت غِراس الذكر (دمج تراكمي)</div>
         </div>
         <div class="stat">
           <div class="val">10 أوسمة</div>
-          <div class="lbl">بدمج تصاعدي بدون خفض أي وسام</div>
+          <div class="lbl">Union تصاعدي بدون خفض أو تكرار</div>
         </div>
       </div>
 
       <div class="safe-note">
-        <strong>ضمان ZERO DATA LOSS:</strong> قبل أي تعديل، الصفحة تحفظ نسخة احتياطية كاملة داخل Drive باسم
-        <code>nizamy_backup_before_restore_20261223.json</code> وتدمج فقط <strong>3 موديولات</strong>
-        (الحديقة، التركيز، الأوسمة) وتترك باقي الـ <strong>15 موديولاً</strong> (العادات، الصلوات، دورتي،
-        الماليات، القرآن، الأذكار، الشيت، الثيمات…) بدون أي تغيير بايت ببايت.
+        <strong>ضمان ZERO DATA LOSS:</strong> الصفحة تحفظ نسخة احتياطية كاملة داخل Drive باسم
+        <code>nizamy_backup_before_restore_20261223.json</code> قبل أي تعديل، ثم تدمج العناصر المسترجعة
+        <strong>فوق بياناتك الجديدة بدون استبدال أي عنصر أو جلسة</strong> (ولو في خانة مشغولة تنقل العنصر
+        المسترجع تلقائياً لأقرب خانة فاضية)، وتترك باقي الـ <strong>15 موديولاً</strong> بدون أي تغيير بايت ببايت.
       </div>
 
       <button type="button" id="restoreBtn" class="primary-btn">
@@ -344,15 +355,15 @@
         <div class="step" id="step-merge">
           <div class="step-icon" id="icon-merge">3</div>
           <div class="step-body">
-            <div class="step-title">دمج الحديقة والأوسمة فقط</div>
-            <div class="step-detail" id="detail-merge">تحديث garden_city و focus و badges وترك الـ 15 موديولاً الأخرى كما هي</div>
+            <div class="step-title">الدمج التراكمي للحديقة والبومودورو والأوسمة</div>
+            <div class="step-detail" id="detail-merge">إضافة المسترجع فوق الموجود حالياً بدون مسح أو تكرار (مع نقل الخانات المتصادمة تلقائياً)</div>
           </div>
         </div>
         <div class="step" id="step-verify">
           <div class="step-icon" id="icon-verify">4</div>
           <div class="step-body">
             <div class="step-title">التحقق بعد الرفع</div>
-            <div class="step-detail" id="detail-verify">إعادة قراءة الملف من Drive والتأكد من سلامة الـ 15 موديولاً بايت ببايت</div>
+            <div class="step-detail" id="detail-verify">إعادة قراءة الملف من Drive والتأكد من صفر تداخل وسلامة الـ 15 موديولاً بايت ببايت</div>
           </div>
         </div>
       </div>
@@ -365,7 +376,7 @@
     </footer>
   </main>
 
-  <script id="menna-restore-payload" type="application/json">{"_meta":{"purpose":"ZERO-DATA-LOSS recovery payload for Menna's Nizamy V5.2 Mirror Sync","targetEmail":"mennaelzarka49@gmail.com","targetUid":"lVdsuKZDiMMG3OLDeRNNxA6FQcF2","firebaseProjectId":"nizamy-74e03","driveTargetFile":"nizamy_mirror_sync_v51.json","driveSpace":"appDataFolder","generatedAt":"2026-12-23T17:30:00.000Z","summary":{"landLevel":7,"landSize":"16×16","placedItemsCount":51,"occupiedTiles":129,"totalTiles":256,"barnInventoryCount":1,"commitmentPoints":106,"focusSessionsCount":32,"focusSessionsGe45":18,"focusSessionsLt45":14,"focusSessionsGe40":20,"totalFocusMinutes":1260,"totalFocusHours":21.0,"dhikrRewardsUnlocked":4,"dhikrTotalInstances":20,"badgesUnlocked":10},"untouchedModulesGuaranteed":["habits_and_prayers","water","calories","azkar","tasbih","quran","challenges","prayer_times","theme","tools_visibility","profile_display_name","smart_notifications","custom_emojis","period_tracker","finance"]},"modules":{"garden_city":{"schemaVersion":2,"landLevel":7,"landSize":"16×16","commitmentPoints":106,"selectedFocusAssetId":"olive_tree","placedItems":[{"instanceId":"restore_focus_001_andalusian_watchtower","assetId":"andalusian_watchtower","row":0,"col":0,"stage":4,"earnedAt":"2026-11-21T15:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: برج المراقبة الأندلسي","metricValue":"60 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"restore_focus_002_red_roses","assetId":"red_roses","row":2,"col":2,"stage":4,"earnedAt":"2026-11-22T16:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: الورد البلدي الأحمر","metricValue":"25 دقيقة","sessionTag":"جلسة تركيز"},{"instanceId":"restore_focus_003_wooden_forest_cabin","assetId":"wooden_forest_cabin","row":2,"col":0,"stage":4,"earnedAt":"2026-11-23T17:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: كوخ الغابة الخشبي","metricValue":"45 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"restore_focus_004_islamic_mosque","assetId":"islamic_mosque","row":4,"col":0,"stage":4,"earnedAt":"2026-11-24T18:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: الجامع الإسلامي","metricValue":"45 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"restore_focus_005_quba_white_sanctuary_mosque","assetId":"quba_white_sanctuary_mosque","row":6,"col":0,"stage":4,"earnedAt":"2026-11-25T19:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: مسجد قباء المبارك","metricValue":"45 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"restore_dhikr_001_dhikr_paradise_palace","assetId":"dhikr_paradise_palace","row":8,"col":0,"stage":4,"earnedAt":"2026-12-03T11:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"قراءة سورة الإخلاص 10 مرات","metricValue":"10 ذكر","hadithAr":"من قرأ (قل هو الله أحد) حتى يختمها عشر مرات بنى الله له قصراً في الجنة (رواه أحمد)"},{"instanceId":"restore_focus_006_arabesque_tent","assetId":"arabesque_tent","row":10,"col":1,"stage":4,"earnedAt":"2026-11-26T14:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: الخيمة والمخيم","metricValue":"45 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"restore_focus_007_treehouse_emerald_sanctuary","assetId":"treehouse_emerald_sanctuary","row":11,"col":0,"stage":4,"earnedAt":"2026-11-27T15:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: بيت الشجرة الملكي","metricValue":"45 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"restore_focus_008_golden_rose_arbor","assetId":"golden_rose_arbor","row":13,"col":0,"stage":4,"earnedAt":"2026-11-28T16:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: عرش الورد الذهبي","metricValue":"25 دقيقة","sessionTag":"جلسة تركيز"},{"instanceId":"restore_focus_009_burgundy_roses","assetId":"burgundy_roses","row":13,"col":1,"stage":4,"earnedAt":"2026-11-29T17:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: الورد النبيتي","metricValue":"15 دقيقة","sessionTag":"جلسة تركيز"},{"instanceId":"restore_focus_010_golden_astronomical_observatory","assetId":"golden_astronomical_observatory","row":14,"col":0,"stage":4,"earnedAt":"2026-11-30T18:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: المرصد الفلكي الذهبي","metricValue":"60 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"restore_focus_011_mediterranean_garden_villa","assetId":"mediterranean_garden_villa","row":0,"col":2,"stage":4,"earnedAt":"2026-12-01T19:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: بيت البحر الأبيض المتوسط","metricValue":"45 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"restore_focus_012_mediterranean_garden_villa","assetId":"mediterranean_garden_villa","row":0,"col":4,"stage":4,"earnedAt":"2026-12-02T14:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: بيت البحر الأبيض المتوسط","metricValue":"45 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"restore_focus_013_mediterranean_garden_villa","assetId":"mediterranean_garden_villa","row":0,"col":6,"stage":4,"earnedAt":"2026-12-03T15:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: بيت البحر الأبيض المتوسط","metricValue":"45 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"restore_focus_014_andalusian_riad_courtyard","assetId":"andalusian_riad_courtyard","row":0,"col":8,"stage":4,"earnedAt":"2026-12-04T16:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: الدار الأندلسية","metricValue":"45 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"restore_focus_015_wooden_forest_cabin","assetId":"wooden_forest_cabin","row":2,"col":9,"stage":4,"earnedAt":"2026-12-05T17:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: كوخ الغابة الخشبي","metricValue":"45 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"restore_focus_016_nubian_mudbrick_home","assetId":"nubian_mudbrick_home","row":0,"col":10,"stage":4,"earnedAt":"2026-12-06T18:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: البيت النوبي التراثي","metricValue":"45 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"restore_focus_017_royal_safari_lodge_tent","assetId":"royal_safari_lodge_tent","row":15,"col":2,"stage":4,"earnedAt":"2026-12-07T19:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: خيمة السفاري الملكية","metricValue":"30 دقيقة","sessionTag":"جلسة تركيز"},{"instanceId":"restore_focus_018_golden_swan_lake","assetId":"golden_swan_lake","row":14,"col":2,"stage":4,"earnedAt":"2026-12-08T14:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: بحيرة البجع الملكية","metricValue":"30 دقيقة","sessionTag":"جلسة تركيز"},{"instanceId":"restore_focus_019_vintage_canvas_cabin","assetId":"vintage_canvas_cabin","row":15,"col":3,"stage":4,"earnedAt":"2026-12-09T15:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: خيمة الكشافة الكلاسيكية","metricValue":"30 دقيقة","sessionTag":"جلسة تركيز"},{"instanceId":"restore_focus_020_emerald_crystal_spring","assetId":"emerald_crystal_spring","row":14,"col":3,"stage":4,"earnedAt":"2026-12-10T16:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: نبع الكريستال الزمردي","metricValue":"40 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"restore_focus_021_moonlight_white_lotus","assetId":"moonlight_white_lotus","row":15,"col":4,"stage":4,"earnedAt":"2026-12-11T17:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: زهور اللوتس المضيئة","metricValue":"25 دقيقة","sessionTag":"جلسة تركيز"},{"instanceId":"restore_focus_022_stone_garden_fountain","assetId":"stone_garden_fountain","row":14,"col":4,"stage":4,"earnedAt":"2026-12-12T18:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: نافورة الحديقة الحجرية","metricValue":"40 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"restore_focus_023_dubai_tower","assetId":"dubai_tower","row":14,"col":5,"stage":4,"earnedAt":"2026-12-13T19:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: برج دبي","metricValue":"60 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"restore_focus_024_emerald_crystal_spire","assetId":"emerald_crystal_spire","row":14,"col":7,"stage":4,"earnedAt":"2026-12-14T14:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: برج الكريستال الزمردي","metricValue":"60 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"restore_focus_025_japanese_wooden_ryokan","assetId":"japanese_wooden_ryokan","row":14,"col":9,"stage":4,"earnedAt":"2026-12-15T15:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: البيت الياباني التراثي","metricValue":"45 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"restore_focus_026_japanese_wooden_ryokan","assetId":"japanese_wooden_ryokan","row":14,"col":11,"stage":4,"earnedAt":"2026-12-16T16:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: البيت الياباني التراثي","metricValue":"45 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"restore_focus_027_japanese_five_tier_pagoda","assetId":"japanese_five_tier_pagoda","row":14,"col":13,"stage":4,"earnedAt":"2026-12-17T17:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: برج الباغودا الياباني","metricValue":"60 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"restore_focus_028_cherry_blossom_sakura","assetId":"cherry_blossom_sakura","row":15,"col":15,"stage":4,"earnedAt":"2026-12-18T18:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: شجرة الساكورا المزهرة","metricValue":"25 دقيقة","sessionTag":"جلسة تركيز"},{"instanceId":"restore_focus_029_emerald_crystal_tree","assetId":"emerald_crystal_tree","row":14,"col":15,"stage":4,"earnedAt":"2026-12-19T19:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: شجرة الزمرد المضيئة","metricValue":"25 دقيقة","sessionTag":"جلسة تركيز"},{"instanceId":"restore_focus_030_weeping_willow","assetId":"weeping_willow","row":13,"col":15,"stage":4,"earnedAt":"2026-12-20T14:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: شجرة الصفصاف","metricValue":"25 دقيقة","sessionTag":"جلسة تركيز"},{"instanceId":"restore_focus_031_blue_princess_tree","assetId":"blue_princess_tree","row":12,"col":15,"stage":4,"earnedAt":"2026-12-21T15:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: شجرة الأميرة الزرقاء","metricValue":"15 دقيقة","sessionTag":"جلسة تركيز"},{"instanceId":"restore_dhikr_002_paradise_dhikr_garden","assetId":"paradise_dhikr_garden","row":0,"col":14,"stage":4,"earnedAt":"2026-12-04T12:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"الباقيات الصالحات: سبحان الله، الحمد لله، لا إله إلا الله، الله أكبر (100 مرة)","metricValue":"100 ذكر","hadithAr":"غراس الجنة: سبحان الله، والحمد لله، ولا إله إلا الله، والله أكبر (رواه الترمذي)"},{"instanceId":"restore_dhikr_003_paradise_dhikr_garden","assetId":"paradise_dhikr_garden","row":2,"col":14,"stage":4,"earnedAt":"2026-12-05T13:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"الباقيات الصالحات: سبحان الله، الحمد لله، لا إله إلا الله، الله أكبر (100 مرة)","metricValue":"100 ذكر","hadithAr":"غراس الجنة: سبحان الله، والحمد لله، ولا إله إلا الله، والله أكبر (رواه الترمذي)"},{"instanceId":"restore_dhikr_004_paradise_dhikr_garden","assetId":"paradise_dhikr_garden","row":4,"col":14,"stage":4,"earnedAt":"2026-12-06T14:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"الباقيات الصالحات: سبحان الله، الحمد لله، لا إله إلا الله، الله أكبر (100 مرة)","metricValue":"100 ذكر","hadithAr":"غراس الجنة: سبحان الله، والحمد لله، ولا إله إلا الله، والله أكبر (رواه الترمذي)"},{"instanceId":"restore_dhikr_005_paradise_dhikr_garden","assetId":"paradise_dhikr_garden","row":6,"col":14,"stage":4,"earnedAt":"2026-12-07T15:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"الباقيات الصالحات: سبحان الله، الحمد لله، لا إله إلا الله، الله أكبر (100 مرة)","metricValue":"100 ذكر","hadithAr":"غراس الجنة: سبحان الله، والحمد لله، ولا إله إلا الله، والله أكبر (رواه الترمذي)"},{"instanceId":"restore_dhikr_006_paradise_dhikr_garden","assetId":"paradise_dhikr_garden","row":8,"col":14,"stage":4,"earnedAt":"2026-12-08T16:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"الباقيات الصالحات: سبحان الله، الحمد لله، لا إله إلا الله، الله أكبر (100 مرة)","metricValue":"100 ذكر","hadithAr":"غراس الجنة: سبحان الله، والحمد لله، ولا إله إلا الله، والله أكبر (رواه الترمذي)"},{"instanceId":"restore_dhikr_007_paradise_dhikr_garden","assetId":"paradise_dhikr_garden","row":10,"col":14,"stage":4,"earnedAt":"2026-12-09T17:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"الباقيات الصالحات: سبحان الله، الحمد لله، لا إله إلا الله، الله أكبر (100 مرة)","metricValue":"100 ذكر","hadithAr":"غراس الجنة: سبحان الله، والحمد لله، ولا إله إلا الله، والله أكبر (رواه الترمذي)"},{"instanceId":"restore_dhikr_008_paradise_dhikr_garden","assetId":"paradise_dhikr_garden","row":8,"col":12,"stage":4,"earnedAt":"2026-12-10T10:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"الباقيات الصالحات: سبحان الله، الحمد لله، لا إله إلا الله، الله أكبر (100 مرة)","metricValue":"100 ذكر","hadithAr":"غراس الجنة: سبحان الله، والحمد لله، ولا إله إلا الله، والله أكبر (رواه الترمذي)"},{"instanceId":"restore_dhikr_009_paradise_dhikr_garden","assetId":"paradise_dhikr_garden","row":10,"col":12,"stage":4,"earnedAt":"2026-12-11T11:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"الباقيات الصالحات: سبحان الله، الحمد لله، لا إله إلا الله، الله أكبر (100 مرة)","metricValue":"100 ذكر","hadithAr":"غراس الجنة: سبحان الله، والحمد لله، ولا إله إلا الله، والله أكبر (رواه الترمذي)"},{"instanceId":"restore_dhikr_010_prophetic_palm_tree","assetId":"prophetic_palm_tree","row":0,"col":12,"stage":4,"earnedAt":"2026-12-12T12:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"سبحان الله العظيم وبحمده (33 مرة)","metricValue":"33 ذكر","hadithAr":"مَن قال: سبحان الله العظيم وبحمده، غُرِست له نخلةٌ في الجنة (رواه الترمذي)"},{"instanceId":"restore_dhikr_011_prophetic_palm_tree","assetId":"prophetic_palm_tree","row":1,"col":12,"stage":4,"earnedAt":"2026-12-13T13:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"سبحان الله العظيم وبحمده (33 مرة)","metricValue":"33 ذكر","hadithAr":"مَن قال: سبحان الله العظيم وبحمده، غُرِست له نخلةٌ في الجنة (رواه الترمذي)"},{"instanceId":"restore_dhikr_012_prophetic_palm_tree","assetId":"prophetic_palm_tree","row":2,"col":12,"stage":4,"earnedAt":"2026-12-14T14:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"سبحان الله العظيم وبحمده (33 مرة)","metricValue":"33 ذكر","hadithAr":"مَن قال: سبحان الله العظيم وبحمده، غُرِست له نخلةٌ في الجنة (رواه الترمذي)"},{"instanceId":"restore_dhikr_013_prophetic_palm_tree","assetId":"prophetic_palm_tree","row":3,"col":12,"stage":4,"earnedAt":"2026-12-15T15:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"سبحان الله العظيم وبحمده (33 مرة)","metricValue":"33 ذكر","hadithAr":"مَن قال: سبحان الله العظيم وبحمده، غُرِست له نخلةٌ في الجنة (رواه الترمذي)"},{"instanceId":"restore_dhikr_014_prophetic_palm_tree","assetId":"prophetic_palm_tree","row":4,"col":12,"stage":4,"earnedAt":"2026-12-16T16:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"سبحان الله العظيم وبحمده (33 مرة)","metricValue":"33 ذكر","hadithAr":"مَن قال: سبحان الله العظيم وبحمده، غُرِست له نخلةٌ في الجنة (رواه الترمذي)"},{"instanceId":"restore_dhikr_015_prophetic_palm_tree","assetId":"prophetic_palm_tree","row":5,"col":12,"stage":4,"earnedAt":"2026-12-17T17:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"سبحان الله العظيم وبحمده (33 مرة)","metricValue":"33 ذكر","hadithAr":"مَن قال: سبحان الله العظيم وبحمده، غُرِست له نخلةٌ في الجنة (رواه الترمذي)"},{"instanceId":"restore_dhikr_016_prophetic_palm_tree","assetId":"prophetic_palm_tree","row":1,"col":13,"stage":4,"earnedAt":"2026-12-18T10:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"سبحان الله العظيم وبحمده (33 مرة)","metricValue":"33 ذكر","hadithAr":"مَن قال: سبحان الله العظيم وبحمده، غُرِست له نخلةٌ في الجنة (رواه الترمذي)"},{"instanceId":"restore_dhikr_017_prophetic_palm_tree","assetId":"prophetic_palm_tree","row":2,"col":13,"stage":4,"earnedAt":"2026-12-19T11:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"سبحان الله العظيم وبحمده (33 مرة)","metricValue":"33 ذكر","hadithAr":"مَن قال: سبحان الله العظيم وبحمده، غُرِست له نخلةٌ في الجنة (رواه الترمذي)"},{"instanceId":"restore_dhikr_018_prophetic_palm_tree","assetId":"prophetic_palm_tree","row":3,"col":13,"stage":4,"earnedAt":"2026-12-20T12:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"سبحان الله العظيم وبحمده (33 مرة)","metricValue":"33 ذكر","hadithAr":"مَن قال: سبحان الله العظيم وبحمده، غُرِست له نخلةٌ في الجنة (رواه الترمذي)"},{"instanceId":"restore_focus_032_golden_ginkgo_tree","assetId":"golden_ginkgo_tree","row":4,"col":13,"stage":4,"earnedAt":"2026-12-22T16:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: شجرة الجنكة الذهبية","metricValue":"25 دقيقة","sessionTag":"جلسة تركيز"},{"instanceId":"restore_dhikr_019_prophetic_palm_tree","assetId":"prophetic_palm_tree","row":5,"col":13,"stage":4,"earnedAt":"2026-12-21T13:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"سبحان الله العظيم وبحمده (33 مرة)","metricValue":"33 ذكر","hadithAr":"مَن قال: سبحان الله العظيم وبحمده، غُرِست له نخلةٌ في الجنة (رواه الترمذي)"}],"inventory":[{"instanceId":"restore_dhikr_020_hawqalah_treasure_fountain","assetId":"hawqalah_treasure_fountain","stage":4,"earnedAt":"2026-12-22T15:30:00.000Z","sourceType":"dhikr_reward","sourceLabel":"لا حول ولا قوة إلا بالله (100 مرة)","metricValue":"100 ذكر","hadithAr":"لا حول ولا قوة إلا بالله كنزٌ من كنوز الجنة (متفق عليه)"}],"dhikrProgress":{"prophetic_palm_tree":{"assetId":"prophetic_palm_tree","currentCount":330,"targetCount":33,"claimedCount":10,"sessionCount":0,"earnedCount":10,"lastClaimedAt":"2026-12-22T15:30:00.000Z"},"dhikr_paradise_palace":{"assetId":"dhikr_paradise_palace","currentCount":10,"targetCount":10,"claimedCount":1,"sessionCount":0,"earnedCount":1,"lastClaimedAt":"2026-12-22T15:30:00.000Z"},"paradise_dhikr_garden":{"assetId":"paradise_dhikr_garden","currentCount":800,"targetCount":100,"claimedCount":8,"sessionCount":0,"earnedCount":8,"lastClaimedAt":"2026-12-22T15:30:00.000Z"},"hawqalah_treasure_fountain":{"assetId":"hawqalah_treasure_fountain","currentCount":100,"targetCount":100,"claimedCount":1,"sessionCount":0,"earnedCount":1,"lastClaimedAt":"2026-12-22T15:30:00.000Z"}},"pathTiles":{},"updatedAt":"2026-12-23T17:30:00.000Z"},"focus":{"selectedDurationMinutes":25,"breakDurationMinutes":5,"customTaskName":"","linkedHabitId":null,"linkedHabitSheetRow":null,"linkedHabitName":null,"autoCheckEnabled":true,"autoCycleEnabled":false,"habitDailyTargetMinutes":{},"strictModeEnabled":false,"selectedBuilderType":"tree","history":[{"id":"restore_sess_001","dateKey":"2026-11-21","taskName":"استعادة: برج المراقبة الأندلسي","linkedHabitId":null,"plannedMinutes":60,"actualMinutes":60,"status":"completed","strictMode":false,"startedAt":"2026-11-21T14:00:00.000Z","endedAt":"2026-11-21T15:00:00.000Z"},{"id":"restore_sess_002","dateKey":"2026-11-22","taskName":"استعادة: الورد البلدي الأحمر","linkedHabitId":null,"plannedMinutes":25,"actualMinutes":25,"status":"completed","strictMode":false,"startedAt":"2026-11-22T15:35:00.000Z","endedAt":"2026-11-22T16:00:00.000Z"},{"id":"restore_sess_003","dateKey":"2026-11-23","taskName":"استعادة: كوخ الغابة الخشبي","linkedHabitId":null,"plannedMinutes":45,"actualMinutes":45,"status":"completed","strictMode":false,"startedAt":"2026-11-23T16:15:00.000Z","endedAt":"2026-11-23T17:00:00.000Z"},{"id":"restore_sess_004","dateKey":"2026-11-24","taskName":"استعادة: الجامع الإسلامي","linkedHabitId":null,"plannedMinutes":45,"actualMinutes":45,"status":"completed","strictMode":false,"startedAt":"2026-11-24T17:15:00.000Z","endedAt":"2026-11-24T18:00:00.000Z"},{"id":"restore_sess_005","dateKey":"2026-11-25","taskName":"استعادة: مسجد قباء المبارك","linkedHabitId":null,"plannedMinutes":45,"actualMinutes":45,"status":"completed","strictMode":false,"startedAt":"2026-11-25T18:15:00.000Z","endedAt":"2026-11-25T19:00:00.000Z"},{"id":"restore_sess_006","dateKey":"2026-11-26","taskName":"استعادة: الخيمة والمخيم","linkedHabitId":null,"plannedMinutes":45,"actualMinutes":45,"status":"completed","strictMode":false,"startedAt":"2026-11-26T13:15:00.000Z","endedAt":"2026-11-26T14:00:00.000Z"},{"id":"restore_sess_007","dateKey":"2026-11-27","taskName":"استعادة: بيت الشجرة الملكي","linkedHabitId":null,"plannedMinutes":45,"actualMinutes":45,"status":"completed","strictMode":false,"startedAt":"2026-11-27T14:15:00.000Z","endedAt":"2026-11-27T15:00:00.000Z"},{"id":"restore_sess_008","dateKey":"2026-11-28","taskName":"استعادة: عرش الورد الذهبي","linkedHabitId":null,"plannedMinutes":25,"actualMinutes":25,"status":"completed","strictMode":false,"startedAt":"2026-11-28T15:35:00.000Z","endedAt":"2026-11-28T16:00:00.000Z"},{"id":"restore_sess_009","dateKey":"2026-11-29","taskName":"استعادة: الورد النبيتي","linkedHabitId":null,"plannedMinutes":15,"actualMinutes":15,"status":"completed","strictMode":false,"startedAt":"2026-11-29T16:45:00.000Z","endedAt":"2026-11-29T17:00:00.000Z"},{"id":"restore_sess_010","dateKey":"2026-11-30","taskName":"استعادة: المرصد الفلكي الذهبي","linkedHabitId":null,"plannedMinutes":60,"actualMinutes":60,"status":"completed","strictMode":false,"startedAt":"2026-11-30T17:00:00.000Z","endedAt":"2026-11-30T18:00:00.000Z"},{"id":"restore_sess_011","dateKey":"2026-12-01","taskName":"استعادة: بيت البحر الأبيض المتوسط","linkedHabitId":null,"plannedMinutes":45,"actualMinutes":45,"status":"completed","strictMode":false,"startedAt":"2026-12-01T18:15:00.000Z","endedAt":"2026-12-01T19:00:00.000Z"},{"id":"restore_sess_012","dateKey":"2026-12-02","taskName":"استعادة: بيت البحر الأبيض المتوسط","linkedHabitId":null,"plannedMinutes":45,"actualMinutes":45,"status":"completed","strictMode":false,"startedAt":"2026-12-02T13:15:00.000Z","endedAt":"2026-12-02T14:00:00.000Z"},{"id":"restore_sess_013","dateKey":"2026-12-03","taskName":"استعادة: بيت البحر الأبيض المتوسط","linkedHabitId":null,"plannedMinutes":45,"actualMinutes":45,"status":"completed","strictMode":false,"startedAt":"2026-12-03T14:15:00.000Z","endedAt":"2026-12-03T15:00:00.000Z"},{"id":"restore_sess_014","dateKey":"2026-12-04","taskName":"استعادة: الدار الأندلسية","linkedHabitId":null,"plannedMinutes":45,"actualMinutes":45,"status":"completed","strictMode":false,"startedAt":"2026-12-04T15:15:00.000Z","endedAt":"2026-12-04T16:00:00.000Z"},{"id":"restore_sess_015","dateKey":"2026-12-05","taskName":"استعادة: كوخ الغابة الخشبي","linkedHabitId":null,"plannedMinutes":45,"actualMinutes":45,"status":"completed","strictMode":false,"startedAt":"2026-12-05T16:15:00.000Z","endedAt":"2026-12-05T17:00:00.000Z"},{"id":"restore_sess_016","dateKey":"2026-12-06","taskName":"استعادة: البيت النوبي التراثي","linkedHabitId":null,"plannedMinutes":45,"actualMinutes":45,"status":"completed","strictMode":false,"startedAt":"2026-12-06T17:15:00.000Z","endedAt":"2026-12-06T18:00:00.000Z"},{"id":"restore_sess_017","dateKey":"2026-12-07","taskName":"استعادة: خيمة السفاري الملكية","linkedHabitId":null,"plannedMinutes":30,"actualMinutes":30,"status":"completed","strictMode":false,"startedAt":"2026-12-07T18:30:00.000Z","endedAt":"2026-12-07T19:00:00.000Z"},{"id":"restore_sess_018","dateKey":"2026-12-08","taskName":"استعادة: بحيرة البجع الملكية","linkedHabitId":null,"plannedMinutes":30,"actualMinutes":30,"status":"completed","strictMode":false,"startedAt":"2026-12-08T13:30:00.000Z","endedAt":"2026-12-08T14:00:00.000Z"},{"id":"restore_sess_019","dateKey":"2026-12-09","taskName":"استعادة: خيمة الكشافة الكلاسيكية","linkedHabitId":null,"plannedMinutes":30,"actualMinutes":30,"status":"completed","strictMode":false,"startedAt":"2026-12-09T14:30:00.000Z","endedAt":"2026-12-09T15:00:00.000Z"},{"id":"restore_sess_020","dateKey":"2026-12-10","taskName":"استعادة: نبع الكريستال الزمردي","linkedHabitId":null,"plannedMinutes":40,"actualMinutes":40,"status":"completed","strictMode":false,"startedAt":"2026-12-10T15:20:00.000Z","endedAt":"2026-12-10T16:00:00.000Z"},{"id":"restore_sess_021","dateKey":"2026-12-11","taskName":"استعادة: زهور اللوتس المضيئة","linkedHabitId":null,"plannedMinutes":25,"actualMinutes":25,"status":"completed","strictMode":false,"startedAt":"2026-12-11T16:35:00.000Z","endedAt":"2026-12-11T17:00:00.000Z"},{"id":"restore_sess_022","dateKey":"2026-12-12","taskName":"استعادة: نافورة الحديقة الحجرية","linkedHabitId":null,"plannedMinutes":40,"actualMinutes":40,"status":"completed","strictMode":false,"startedAt":"2026-12-12T17:20:00.000Z","endedAt":"2026-12-12T18:00:00.000Z"},{"id":"restore_sess_023","dateKey":"2026-12-13","taskName":"استعادة: برج دبي","linkedHabitId":null,"plannedMinutes":60,"actualMinutes":60,"status":"completed","strictMode":false,"startedAt":"2026-12-13T18:00:00.000Z","endedAt":"2026-12-13T19:00:00.000Z"},{"id":"restore_sess_024","dateKey":"2026-12-14","taskName":"استعادة: برج الكريستال الزمردي","linkedHabitId":null,"plannedMinutes":60,"actualMinutes":60,"status":"completed","strictMode":false,"startedAt":"2026-12-14T13:00:00.000Z","endedAt":"2026-12-14T14:00:00.000Z"},{"id":"restore_sess_025","dateKey":"2026-12-15","taskName":"استعادة: البيت الياباني التراثي","linkedHabitId":null,"plannedMinutes":45,"actualMinutes":45,"status":"completed","strictMode":false,"startedAt":"2026-12-15T14:15:00.000Z","endedAt":"2026-12-15T15:00:00.000Z"},{"id":"restore_sess_026","dateKey":"2026-12-16","taskName":"استعادة: البيت الياباني التراثي","linkedHabitId":null,"plannedMinutes":45,"actualMinutes":45,"status":"completed","strictMode":false,"startedAt":"2026-12-16T15:15:00.000Z","endedAt":"2026-12-16T16:00:00.000Z"},{"id":"restore_sess_027","dateKey":"2026-12-17","taskName":"استعادة: برج الباغودا الياباني","linkedHabitId":null,"plannedMinutes":60,"actualMinutes":60,"status":"completed","strictMode":false,"startedAt":"2026-12-17T16:00:00.000Z","endedAt":"2026-12-17T17:00:00.000Z"},{"id":"restore_sess_028","dateKey":"2026-12-18","taskName":"استعادة: شجرة الساكورا المزهرة","linkedHabitId":null,"plannedMinutes":25,"actualMinutes":25,"status":"completed","strictMode":false,"startedAt":"2026-12-18T17:35:00.000Z","endedAt":"2026-12-18T18:00:00.000Z"},{"id":"restore_sess_029","dateKey":"2026-12-19","taskName":"استعادة: شجرة الزمرد المضيئة","linkedHabitId":null,"plannedMinutes":25,"actualMinutes":25,"status":"completed","strictMode":false,"startedAt":"2026-12-19T18:35:00.000Z","endedAt":"2026-12-19T19:00:00.000Z"},{"id":"restore_sess_030","dateKey":"2026-12-20","taskName":"استعادة: شجرة الصفصاف","linkedHabitId":null,"plannedMinutes":25,"actualMinutes":25,"status":"completed","strictMode":false,"startedAt":"2026-12-20T13:35:00.000Z","endedAt":"2026-12-20T14:00:00.000Z"},{"id":"restore_sess_031","dateKey":"2026-12-21","taskName":"استعادة: شجرة الأميرة الزرقاء","linkedHabitId":null,"plannedMinutes":15,"actualMinutes":15,"status":"completed","strictMode":false,"startedAt":"2026-12-21T14:45:00.000Z","endedAt":"2026-12-21T15:00:00.000Z"},{"id":"restore_sess_032","dateKey":"2026-12-22","taskName":"استعادة: شجرة الجنكة الذهبية","linkedHabitId":null,"plannedMinutes":25,"actualMinutes":25,"status":"completed","strictMode":false,"startedAt":"2026-12-22T15:35:00.000Z","endedAt":"2026-12-22T16:00:00.000Z"}],"gardenItems":[{"id":"restore_fg_001","sessionId":"restore_sess_001","type":"building","durationMinutes":60,"completedAt":"2026-11-21T15:00:00.000Z","dateKey":"2026-11-21","taskName":"استعادة: برج المراقبة الأندلسي"},{"id":"restore_fg_002","sessionId":"restore_sess_002","type":"flower","durationMinutes":25,"completedAt":"2026-11-22T16:00:00.000Z","dateKey":"2026-11-22","taskName":"استعادة: الورد البلدي الأحمر"},{"id":"restore_fg_003","sessionId":"restore_sess_003","type":"building","durationMinutes":45,"completedAt":"2026-11-23T17:00:00.000Z","dateKey":"2026-11-23","taskName":"استعادة: كوخ الغابة الخشبي"},{"id":"restore_fg_004","sessionId":"restore_sess_004","type":"mosque","durationMinutes":45,"completedAt":"2026-11-24T18:00:00.000Z","dateKey":"2026-11-24","taskName":"استعادة: الجامع الإسلامي"},{"id":"restore_fg_005","sessionId":"restore_sess_005","type":"mosque","durationMinutes":45,"completedAt":"2026-11-25T19:00:00.000Z","dateKey":"2026-11-25","taskName":"استعادة: مسجد قباء المبارك"},{"id":"restore_fg_006","sessionId":"restore_sess_006","type":"building","durationMinutes":45,"completedAt":"2026-11-26T14:00:00.000Z","dateKey":"2026-11-26","taskName":"استعادة: الخيمة والمخيم"},{"id":"restore_fg_007","sessionId":"restore_sess_007","type":"building","durationMinutes":45,"completedAt":"2026-11-27T15:00:00.000Z","dateKey":"2026-11-27","taskName":"استعادة: بيت الشجرة الملكي"},{"id":"restore_fg_008","sessionId":"restore_sess_008","type":"flower","durationMinutes":25,"completedAt":"2026-11-28T16:00:00.000Z","dateKey":"2026-11-28","taskName":"استعادة: عرش الورد الذهبي"},{"id":"restore_fg_009","sessionId":"restore_sess_009","type":"flower","durationMinutes":15,"completedAt":"2026-11-29T17:00:00.000Z","dateKey":"2026-11-29","taskName":"استعادة: الورد النبيتي"},{"id":"restore_fg_010","sessionId":"restore_sess_010","type":"building","durationMinutes":60,"completedAt":"2026-11-30T18:00:00.000Z","dateKey":"2026-11-30","taskName":"استعادة: المرصد الفلكي الذهبي"},{"id":"restore_fg_011","sessionId":"restore_sess_011","type":"building","durationMinutes":45,"completedAt":"2026-12-01T19:00:00.000Z","dateKey":"2026-12-01","taskName":"استعادة: بيت البحر الأبيض المتوسط"},{"id":"restore_fg_012","sessionId":"restore_sess_012","type":"building","durationMinutes":45,"completedAt":"2026-12-02T14:00:00.000Z","dateKey":"2026-12-02","taskName":"استعادة: بيت البحر الأبيض المتوسط"},{"id":"restore_fg_013","sessionId":"restore_sess_013","type":"building","durationMinutes":45,"completedAt":"2026-12-03T15:00:00.000Z","dateKey":"2026-12-03","taskName":"استعادة: بيت البحر الأبيض المتوسط"},{"id":"restore_fg_014","sessionId":"restore_sess_014","type":"building","durationMinutes":45,"completedAt":"2026-12-04T16:00:00.000Z","dateKey":"2026-12-04","taskName":"استعادة: الدار الأندلسية"},{"id":"restore_fg_015","sessionId":"restore_sess_015","type":"building","durationMinutes":45,"completedAt":"2026-12-05T17:00:00.000Z","dateKey":"2026-12-05","taskName":"استعادة: كوخ الغابة الخشبي"},{"id":"restore_fg_016","sessionId":"restore_sess_016","type":"building","durationMinutes":45,"completedAt":"2026-12-06T18:00:00.000Z","dateKey":"2026-12-06","taskName":"استعادة: البيت النوبي التراثي"},{"id":"restore_fg_017","sessionId":"restore_sess_017","type":"building","durationMinutes":30,"completedAt":"2026-12-07T19:00:00.000Z","dateKey":"2026-12-07","taskName":"استعادة: خيمة السفاري الملكية"},{"id":"restore_fg_018","sessionId":"restore_sess_018","type":"tree","durationMinutes":30,"completedAt":"2026-12-08T14:00:00.000Z","dateKey":"2026-12-08","taskName":"استعادة: بحيرة البجع الملكية"},{"id":"restore_fg_019","sessionId":"restore_sess_019","type":"building","durationMinutes":30,"completedAt":"2026-12-09T15:00:00.000Z","dateKey":"2026-12-09","taskName":"استعادة: خيمة الكشافة الكلاسيكية"},{"id":"restore_fg_020","sessionId":"restore_sess_020","type":"tree","durationMinutes":40,"completedAt":"2026-12-10T16:00:00.000Z","dateKey":"2026-12-10","taskName":"استعادة: نبع الكريستال الزمردي"},{"id":"restore_fg_021","sessionId":"restore_sess_021","type":"flower","durationMinutes":25,"completedAt":"2026-12-11T17:00:00.000Z","dateKey":"2026-12-11","taskName":"استعادة: زهور اللوتس المضيئة"},{"id":"restore_fg_022","sessionId":"restore_sess_022","type":"tree","durationMinutes":40,"completedAt":"2026-12-12T18:00:00.000Z","dateKey":"2026-12-12","taskName":"استعادة: نافورة الحديقة الحجرية"},{"id":"restore_fg_023","sessionId":"restore_sess_023","type":"building","durationMinutes":60,"completedAt":"2026-12-13T19:00:00.000Z","dateKey":"2026-12-13","taskName":"استعادة: برج دبي"},{"id":"restore_fg_024","sessionId":"restore_sess_024","type":"building","durationMinutes":60,"completedAt":"2026-12-14T14:00:00.000Z","dateKey":"2026-12-14","taskName":"استعادة: برج الكريستال الزمردي"},{"id":"restore_fg_025","sessionId":"restore_sess_025","type":"building","durationMinutes":45,"completedAt":"2026-12-15T15:00:00.000Z","dateKey":"2026-12-15","taskName":"استعادة: البيت الياباني التراثي"},{"id":"restore_fg_026","sessionId":"restore_sess_026","type":"building","durationMinutes":45,"completedAt":"2026-12-16T16:00:00.000Z","dateKey":"2026-12-16","taskName":"استعادة: البيت الياباني التراثي"},{"id":"restore_fg_027","sessionId":"restore_sess_027","type":"building","durationMinutes":60,"completedAt":"2026-12-17T17:00:00.000Z","dateKey":"2026-12-17","taskName":"استعادة: برج الباغودا الياباني"},{"id":"restore_fg_028","sessionId":"restore_sess_028","type":"tree","durationMinutes":25,"completedAt":"2026-12-18T18:00:00.000Z","dateKey":"2026-12-18","taskName":"استعادة: شجرة الساكورا المزهرة"},{"id":"restore_fg_029","sessionId":"restore_sess_029","type":"tree","durationMinutes":25,"completedAt":"2026-12-19T19:00:00.000Z","dateKey":"2026-12-19","taskName":"استعادة: شجرة الزمرد المضيئة"},{"id":"restore_fg_030","sessionId":"restore_sess_030","type":"tree","durationMinutes":25,"completedAt":"2026-12-20T14:00:00.000Z","dateKey":"2026-12-20","taskName":"استعادة: شجرة الصفصاف"},{"id":"restore_fg_031","sessionId":"restore_sess_031","type":"tree","durationMinutes":15,"completedAt":"2026-12-21T15:00:00.000Z","dateKey":"2026-12-21","taskName":"استعادة: شجرة الأميرة الزرقاء"},{"id":"restore_fg_032","sessionId":"restore_sess_032","type":"tree","durationMinutes":25,"completedAt":"2026-12-22T16:00:00.000Z","dateKey":"2026-12-22","taskName":"استعادة: شجرة الجنكة الذهبية"}]},"badges":{"schemaVersion":1,"records":{"prayers_commitment":{"badgeId":"prayers_commitment","currentValue":7,"unlockedTier":"bronze","tierUnlockedAt":{"bronze":"2026-12-23T17:30:00.000Z"},"claimedRewardKeys":["prayers_commitment:bronze"]},"azkar_tasbih_master":{"badgeId":"azkar_tasbih_master","currentValue":1240,"unlockedTier":"silver","tierUnlockedAt":{"bronze":"2026-12-23T17:30:00.000Z","silver":"2026-12-23T17:30:00.000Z"},"claimedRewardKeys":["azkar_tasbih_master:bronze","azkar_tasbih_master:silver"]},"focus_champion":{"badgeId":"focus_champion","currentValue":32,"unlockedTier":"silver","tierUnlockedAt":{"bronze":"2026-12-23T17:30:00.000Z","silver":"2026-12-23T17:30:00.000Z"},"claimedRewardKeys":["focus_champion:silver"]},"quran_companion":{"badgeId":"quran_companion","currentValue":30,"unlockedTier":"silver","tierUnlockedAt":{"bronze":"2026-12-23T17:30:00.000Z","silver":"2026-12-23T17:30:00.000Z"},"claimedRewardKeys":["quran_companion:silver"]},"habits_streak_hero":{"badgeId":"habits_streak_hero","currentValue":21,"unlockedTier":"silver","tierUnlockedAt":{"bronze":"2026-12-23T17:30:00.000Z","silver":"2026-12-23T17:30:00.000Z"},"claimedRewardKeys":["habits_streak_hero:silver"]},"hydration_health_keeper":{"badgeId":"hydration_health_keeper","currentValue":90,"unlockedTier":"gold","tierUnlockedAt":{"bronze":"2026-12-23T17:30:00.000Z","silver":"2026-12-23T17:30:00.000Z","gold":"2026-12-23T17:30:00.000Z"},"claimedRewardKeys":["hydration_health_keeper:gold","hydration_health_keeper:silver"]},"challenges_conqueror":{"badgeId":"challenges_conqueror","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"garden_architect":{"badgeId":"garden_architect","currentValue":106,"unlockedTier":"diamond","tierUnlockedAt":{"bronze":"2026-12-23T17:30:00.000Z","silver":"2026-12-23T17:30:00.000Z","gold":"2026-12-23T17:30:00.000Z","legendary":"2026-12-23T17:30:00.000Z","diamond":"2026-12-23T17:30:00.000Z"},"claimedRewardKeys":["garden_architect:gold","garden_architect:silver"]},"fajr_guardian":{"badgeId":"fajr_guardian","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"morning_evening_azkar":{"badgeId":"morning_evening_azkar","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"tasbih_hero":{"badgeId":"tasbih_hero","currentValue":1230,"unlockedTier":"bronze","tierUnlockedAt":{"bronze":"2026-12-23T17:30:00.000Z"},"claimedRewardKeys":[]},"quran_daily_wird":{"badgeId":"quran_daily_wird","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"habit_builder":{"badgeId":"habit_builder","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"deep_focus_master":{"badgeId":"deep_focus_master","currentValue":20,"unlockedTier":"silver","tierUnlockedAt":{"bronze":"2026-12-23T17:30:00.000Z","silver":"2026-12-23T17:30:00.000Z"},"claimedRewardKeys":[]},"streak_quran":{"badgeId":"streak_quran","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"streak_prayers":{"badgeId":"streak_prayers","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"streak_fajr":{"badgeId":"streak_fajr","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"streak_azkar":{"badgeId":"streak_azkar","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"streak_habits":{"badgeId":"streak_habits","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"streak_water":{"badgeId":"streak_water","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"duha_guardian":{"badgeId":"duha_guardian","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"qiyam_guardian":{"badgeId":"qiyam_guardian","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"partner_companion":{"badgeId":"partner_companion","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"finance_budget_guardian":{"badgeId":"finance_budget_guardian","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"finance_goal_maker":{"badgeId":"finance_goal_maker","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"hydration_river_of_life":{"badgeId":"hydration_river_of_life","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"fajr_unbroken":{"badgeId":"fajr_unbroken","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"perfect_day_master":{"badgeId":"perfect_day_master","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"grand_garden_builder":{"badgeId":"grand_garden_builder","currentValue":121,"unlockedTier":"diamond","tierUnlockedAt":{"bronze":"2026-12-23T17:30:00.000Z","silver":"2026-12-23T17:30:00.000Z","gold":"2026-12-23T17:30:00.000Z","legendary":"2026-12-23T17:30:00.000Z","diamond":"2026-12-23T17:30:00.000Z"},"claimedRewardKeys":[]}},"updatedAt":"2026-12-23T17:30:00.000Z"}}}</script>
+  <script id="menna-restore-payload" type="application/json">{"_meta":{"purpose":"Additive Union Merge (ZERO DATA LOSS) recovery payload for Menna's Nizamy V5.2 Mirror Sync","edition":"additive-union-v2","targetEmail":"mennaelzarka49@gmail.com","targetUid":"lVdsuKZDiMMG3OLDeRNNxA6FQcF2","firebaseProjectId":"nizamy-74e03","driveTargetFile":"nizamy_mirror_sync_v51.json","driveSpace":"appDataFolder","generatedAt":"2026-12-23T17:30:00.000Z","badgeBonusPoints":16,"assetSpans":{"dhikr_paradise_palace":2,"hawqalah_treasure_fountain":1,"paradise_dhikr_garden":2,"prophetic_palm_tree":1,"glass_emerald_villa":2,"japanese_wooden_ryokan":2,"treehouse_emerald_sanctuary":2,"andalusian_riad_courtyard":2,"english_tudor_manor":2,"cozy_stone_cottage":2,"house_and_orchard":2,"mediterranean_garden_villa":2,"nubian_mudbrick_home":2,"wooden_forest_cabin":2,"al_aqsa_emerald_mosque":2,"dome_of_the_rock_golden":2,"nabawi_green_dome_mosque":2,"qiblatayn_twin_dome_mosque":2,"quba_white_sanctuary_mosque":2,"andalusian_arch_mosque":2,"desert_mudbrick_mosque":2,"islamic_mosque":2,"ottoman_dome_mosque":2,"village_courtyard_mosque":2,"emerald_crystal_spring":1,"japanese_zen_waterfall":1,"pond_and_river":1,"andalusian_courtyard_fountain":1,"golden_swan_lake":1,"brook_and_rock_waterfall":1,"koi_bamboo_pond":1,"lily_pad_pond":1,"oasis_spring_well":1,"stone_garden_fountain":1,"burgundy_roses":1,"crystal_sapphire_roses":1,"emerald_orchid_pavilion":1,"golden_rose_arbor":1,"moonlight_white_lotus":1,"lavender_bush":1,"pink_tulips":1,"red_roses":1,"sunflower_patch":1,"white_jasmine":1,"arabesque_tent":1,"royal_safari_lodge_tent":1,"starlight_glass_dome":1,"moroccan_majlis_tent":1,"turkish_ottoman_pavilion":1,"bedouin_desert_tent":1,"classic_dome_tent":1,"forest_teepee":1,"garden_glamping_yurt":1,"vintage_canvas_cabin":1,"dubai_tower":2,"emerald_crystal_spire":2,"japanese_five_tier_pagoda":2,"andalusian_watchtower":2,"golden_astronomical_observatory":2,"brick_observatory_tower":2,"coastal_lighthouse_tower":2,"stone_watchtower":2,"village_clock_tower":2,"wooden_windmill_tower":2,"blue_princess_tree":1,"emerald_crystal_tree":1,"royal_jacaranda_tree":1,"cherry_blossom_sakura":1,"golden_ginkgo_tree":1,"apple_tree":1,"olive_tree":1,"orange_tree":1,"pomegranate_tree":1,"weeping_willow":1},"focusDailyBreakdown":[{"dateKey":"2026-12-05","sessions":3,"minutes":135},{"dateKey":"2026-12-07","sessions":3,"minutes":125},{"dateKey":"2026-12-09","sessions":3,"minutes":135},{"dateKey":"2026-12-10","sessions":3,"minutes":125},{"dateKey":"2026-12-12","sessions":3,"minutes":135},{"dateKey":"2026-12-14","sessions":3,"minutes":125},{"dateKey":"2026-12-15","sessions":3,"minutes":135},{"dateKey":"2026-12-17","sessions":3,"minutes":125},{"dateKey":"2026-12-18","sessions":3,"minutes":135},{"dateKey":"2026-12-20","sessions":3,"minutes":125},{"dateKey":"2026-12-21","sessions":2,"minutes":100}],"summary":{"landLevel":7,"landSize":"16×16","placedItemsCount":51,"occupiedTiles":129,"totalTiles":256,"barnInventoryCount":1,"commitmentPoints":110,"focusSessionsCount":32,"focusSessions60m":5,"focusSessions50m":17,"focusSessions25m":10,"focusSessionsGe45":22,"focusSessionsLt45":10,"focusSessionsGe40":22,"focusDaysCount":11,"totalFocusMinutes":1400,"totalFocusHours":23.33,"dhikrRewardsUnlocked":4,"dhikrTotalInstances":20,"badgesUnlocked":10},"untouchedModulesGuaranteed":["habits_and_prayers","water","calories","azkar","tasbih","quran","challenges","prayer_times","theme","tools_visibility","profile_display_name","smart_notifications","custom_emojis","period_tracker","finance"]},"modules":{"garden_city":{"schemaVersion":2,"landLevel":7,"landSize":"16×16","commitmentPoints":110,"selectedFocusAssetId":"olive_tree","placedItems":[{"instanceId":"menna_restore_garden_01_andalusian_watchtower","assetId":"andalusian_watchtower","row":0,"col":0,"stage":4,"earnedAt":"2026-12-05T11:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: برج المراقبة الأندلسي","metricValue":"60 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"menna_restore_garden_02_red_roses","assetId":"red_roses","row":2,"col":2,"stage":4,"earnedAt":"2026-12-05T19:25:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: الورد البلدي الأحمر","metricValue":"25 دقيقة","sessionTag":"جلسة تركيز"},{"instanceId":"menna_restore_garden_03_wooden_forest_cabin","assetId":"wooden_forest_cabin","row":2,"col":0,"stage":4,"earnedAt":"2026-12-05T15:20:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: كوخ الغابة الخشبي","metricValue":"50 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"menna_restore_garden_04_islamic_mosque","assetId":"islamic_mosque","row":4,"col":0,"stage":4,"earnedAt":"2026-12-07T10:50:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: الجامع الإسلامي","metricValue":"50 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"menna_restore_garden_05_quba_white_sanctuary_mosque","assetId":"quba_white_sanctuary_mosque","row":6,"col":0,"stage":4,"earnedAt":"2026-12-07T15:20:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: مسجد قباء المبارك","metricValue":"50 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"menna_restore_garden_06_dhikr_paradise_palace","assetId":"dhikr_paradise_palace","row":8,"col":0,"stage":4,"earnedAt":"2026-12-04T10:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"قراءة سورة الإخلاص 10 مرات","metricValue":"10 ذكر","hadithAr":"من قرأ (قل هو الله أحد) حتى يختمها عشر مرات بنى الله له قصراً في الجنة (رواه أحمد)"},{"instanceId":"menna_restore_garden_07_arabesque_tent","assetId":"arabesque_tent","row":10,"col":1,"stage":4,"earnedAt":"2026-12-07T19:25:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: الخيمة والمخيم","metricValue":"25 دقيقة","sessionTag":"جلسة تركيز"},{"instanceId":"menna_restore_garden_08_treehouse_emerald_sanctuary","assetId":"treehouse_emerald_sanctuary","row":11,"col":0,"stage":4,"earnedAt":"2026-12-09T15:20:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: بيت الشجرة الملكي","metricValue":"50 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"menna_restore_garden_09_golden_rose_arbor","assetId":"golden_rose_arbor","row":13,"col":0,"stage":4,"earnedAt":"2026-12-09T19:25:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: عرش الورد الذهبي","metricValue":"25 دقيقة","sessionTag":"جلسة تركيز"},{"instanceId":"menna_restore_garden_10_burgundy_roses","assetId":"burgundy_roses","row":13,"col":1,"stage":4,"earnedAt":"2026-12-10T19:25:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: الورد النبيتي","metricValue":"25 دقيقة","sessionTag":"جلسة تركيز"},{"instanceId":"menna_restore_garden_11_golden_astronomical_observatory","assetId":"golden_astronomical_observatory","row":14,"col":0,"stage":4,"earnedAt":"2026-12-09T11:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: المرصد الفلكي الذهبي","metricValue":"60 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"menna_restore_garden_12_mediterranean_garden_villa","assetId":"mediterranean_garden_villa","row":0,"col":2,"stage":4,"earnedAt":"2026-12-10T10:50:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: بيت البحر الأبيض المتوسط","metricValue":"50 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"menna_restore_garden_13_mediterranean_garden_villa","assetId":"mediterranean_garden_villa","row":0,"col":4,"stage":4,"earnedAt":"2026-12-10T15:20:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: بيت البحر الأبيض المتوسط","metricValue":"50 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"menna_restore_garden_14_mediterranean_garden_villa","assetId":"mediterranean_garden_villa","row":0,"col":6,"stage":4,"earnedAt":"2026-12-12T15:20:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: بيت البحر الأبيض المتوسط","metricValue":"50 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"menna_restore_garden_15_andalusian_riad_courtyard","assetId":"andalusian_riad_courtyard","row":0,"col":8,"stage":4,"earnedAt":"2026-12-14T10:50:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: الدار الأندلسية","metricValue":"50 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"menna_restore_garden_16_wooden_forest_cabin","assetId":"wooden_forest_cabin","row":2,"col":9,"stage":4,"earnedAt":"2026-12-14T15:20:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: كوخ الغابة الخشبي","metricValue":"50 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"menna_restore_garden_17_nubian_mudbrick_home","assetId":"nubian_mudbrick_home","row":0,"col":10,"stage":4,"earnedAt":"2026-12-15T15:20:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: البيت النوبي التراثي","metricValue":"50 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"menna_restore_garden_18_royal_safari_lodge_tent","assetId":"royal_safari_lodge_tent","row":15,"col":2,"stage":4,"earnedAt":"2026-12-17T10:50:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: خيمة السفاري الملكية","metricValue":"50 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"menna_restore_garden_19_golden_swan_lake","assetId":"golden_swan_lake","row":14,"col":2,"stage":4,"earnedAt":"2026-12-17T15:20:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: بحيرة البجع الملكية","metricValue":"50 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"menna_restore_garden_20_vintage_canvas_cabin","assetId":"vintage_canvas_cabin","row":15,"col":3,"stage":4,"earnedAt":"2026-12-18T15:20:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: خيمة الكشافة الكلاسيكية","metricValue":"50 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"menna_restore_garden_21_emerald_crystal_spring","assetId":"emerald_crystal_spring","row":14,"col":3,"stage":4,"earnedAt":"2026-12-20T10:50:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: نبع الكريستال الزمردي","metricValue":"50 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"menna_restore_garden_22_moonlight_white_lotus","assetId":"moonlight_white_lotus","row":15,"col":4,"stage":4,"earnedAt":"2026-12-12T19:25:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: زهور اللوتس المضيئة","metricValue":"25 دقيقة","sessionTag":"جلسة تركيز"},{"instanceId":"menna_restore_garden_23_stone_garden_fountain","assetId":"stone_garden_fountain","row":14,"col":4,"stage":4,"earnedAt":"2026-12-20T15:20:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: نافورة الحديقة الحجرية","metricValue":"50 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"menna_restore_garden_24_dubai_tower","assetId":"dubai_tower","row":14,"col":5,"stage":4,"earnedAt":"2026-12-12T11:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: برج دبي","metricValue":"60 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"menna_restore_garden_25_emerald_crystal_spire","assetId":"emerald_crystal_spire","row":14,"col":7,"stage":4,"earnedAt":"2026-12-15T11:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: برج الكريستال الزمردي","metricValue":"60 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"menna_restore_garden_26_japanese_wooden_ryokan","assetId":"japanese_wooden_ryokan","row":14,"col":9,"stage":4,"earnedAt":"2026-12-21T10:50:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: البيت الياباني التراثي","metricValue":"50 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"menna_restore_garden_27_japanese_wooden_ryokan","assetId":"japanese_wooden_ryokan","row":14,"col":11,"stage":4,"earnedAt":"2026-12-21T15:20:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: البيت الياباني التراثي","metricValue":"50 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"menna_restore_garden_28_japanese_five_tier_pagoda","assetId":"japanese_five_tier_pagoda","row":14,"col":13,"stage":4,"earnedAt":"2026-12-18T11:00:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: برج الباغودا الياباني","metricValue":"60 دقيقة","sessionTag":"تركيز عميق"},{"instanceId":"menna_restore_garden_29_cherry_blossom_sakura","assetId":"cherry_blossom_sakura","row":15,"col":15,"stage":4,"earnedAt":"2026-12-14T19:25:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: شجرة الساكورا المزهرة","metricValue":"25 دقيقة","sessionTag":"جلسة تركيز"},{"instanceId":"menna_restore_garden_30_emerald_crystal_tree","assetId":"emerald_crystal_tree","row":14,"col":15,"stage":4,"earnedAt":"2026-12-15T19:25:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: شجرة الزمرد المضيئة","metricValue":"25 دقيقة","sessionTag":"جلسة تركيز"},{"instanceId":"menna_restore_garden_31_weeping_willow","assetId":"weeping_willow","row":13,"col":15,"stage":4,"earnedAt":"2026-12-17T19:25:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: شجرة الصفصاف","metricValue":"25 دقيقة","sessionTag":"جلسة تركيز"},{"instanceId":"menna_restore_garden_32_blue_princess_tree","assetId":"blue_princess_tree","row":12,"col":15,"stage":4,"earnedAt":"2026-12-18T19:25:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: شجرة الأميرة الزرقاء","metricValue":"25 دقيقة","sessionTag":"جلسة تركيز"},{"instanceId":"menna_restore_garden_33_paradise_dhikr_garden","assetId":"paradise_dhikr_garden","row":0,"col":14,"stage":4,"earnedAt":"2026-12-05T11:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"الباقيات الصالحات: سبحان الله، الحمد لله، لا إله إلا الله، الله أكبر (100 مرة)","metricValue":"100 ذكر","hadithAr":"غراس الجنة: سبحان الله، والحمد لله، ولا إله إلا الله، والله أكبر (رواه الترمذي)"},{"instanceId":"menna_restore_garden_34_paradise_dhikr_garden","assetId":"paradise_dhikr_garden","row":2,"col":14,"stage":4,"earnedAt":"2026-12-06T12:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"الباقيات الصالحات: سبحان الله، الحمد لله، لا إله إلا الله، الله أكبر (100 مرة)","metricValue":"100 ذكر","hadithAr":"غراس الجنة: سبحان الله، والحمد لله، ولا إله إلا الله، والله أكبر (رواه الترمذي)"},{"instanceId":"menna_restore_garden_35_paradise_dhikr_garden","assetId":"paradise_dhikr_garden","row":4,"col":14,"stage":4,"earnedAt":"2026-12-07T13:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"الباقيات الصالحات: سبحان الله، الحمد لله، لا إله إلا الله، الله أكبر (100 مرة)","metricValue":"100 ذكر","hadithAr":"غراس الجنة: سبحان الله، والحمد لله، ولا إله إلا الله، والله أكبر (رواه الترمذي)"},{"instanceId":"menna_restore_garden_36_paradise_dhikr_garden","assetId":"paradise_dhikr_garden","row":6,"col":14,"stage":4,"earnedAt":"2026-12-08T14:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"الباقيات الصالحات: سبحان الله، الحمد لله، لا إله إلا الله، الله أكبر (100 مرة)","metricValue":"100 ذكر","hadithAr":"غراس الجنة: سبحان الله، والحمد لله، ولا إله إلا الله، والله أكبر (رواه الترمذي)"},{"instanceId":"menna_restore_garden_37_paradise_dhikr_garden","assetId":"paradise_dhikr_garden","row":8,"col":14,"stage":4,"earnedAt":"2026-12-09T15:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"الباقيات الصالحات: سبحان الله، الحمد لله، لا إله إلا الله، الله أكبر (100 مرة)","metricValue":"100 ذكر","hadithAr":"غراس الجنة: سبحان الله، والحمد لله، ولا إله إلا الله، والله أكبر (رواه الترمذي)"},{"instanceId":"menna_restore_garden_38_paradise_dhikr_garden","assetId":"paradise_dhikr_garden","row":10,"col":14,"stage":4,"earnedAt":"2026-12-10T16:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"الباقيات الصالحات: سبحان الله، الحمد لله، لا إله إلا الله، الله أكبر (100 مرة)","metricValue":"100 ذكر","hadithAr":"غراس الجنة: سبحان الله، والحمد لله، ولا إله إلا الله، والله أكبر (رواه الترمذي)"},{"instanceId":"menna_restore_garden_39_paradise_dhikr_garden","assetId":"paradise_dhikr_garden","row":8,"col":12,"stage":4,"earnedAt":"2026-12-11T17:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"الباقيات الصالحات: سبحان الله، الحمد لله، لا إله إلا الله، الله أكبر (100 مرة)","metricValue":"100 ذكر","hadithAr":"غراس الجنة: سبحان الله، والحمد لله، ولا إله إلا الله، والله أكبر (رواه الترمذي)"},{"instanceId":"menna_restore_garden_40_paradise_dhikr_garden","assetId":"paradise_dhikr_garden","row":10,"col":12,"stage":4,"earnedAt":"2026-12-12T09:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"الباقيات الصالحات: سبحان الله، الحمد لله، لا إله إلا الله، الله أكبر (100 مرة)","metricValue":"100 ذكر","hadithAr":"غراس الجنة: سبحان الله، والحمد لله، ولا إله إلا الله، والله أكبر (رواه الترمذي)"},{"instanceId":"menna_restore_garden_41_prophetic_palm_tree","assetId":"prophetic_palm_tree","row":0,"col":12,"stage":4,"earnedAt":"2026-12-13T10:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"سبحان الله العظيم وبحمده (33 مرة)","metricValue":"33 ذكر","hadithAr":"مَن قال: سبحان الله العظيم وبحمده، غُرِست له نخلةٌ في الجنة (رواه الترمذي)"},{"instanceId":"menna_restore_garden_42_prophetic_palm_tree","assetId":"prophetic_palm_tree","row":1,"col":12,"stage":4,"earnedAt":"2026-12-14T11:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"سبحان الله العظيم وبحمده (33 مرة)","metricValue":"33 ذكر","hadithAr":"مَن قال: سبحان الله العظيم وبحمده، غُرِست له نخلةٌ في الجنة (رواه الترمذي)"},{"instanceId":"menna_restore_garden_43_prophetic_palm_tree","assetId":"prophetic_palm_tree","row":2,"col":12,"stage":4,"earnedAt":"2026-12-15T12:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"سبحان الله العظيم وبحمده (33 مرة)","metricValue":"33 ذكر","hadithAr":"مَن قال: سبحان الله العظيم وبحمده، غُرِست له نخلةٌ في الجنة (رواه الترمذي)"},{"instanceId":"menna_restore_garden_44_prophetic_palm_tree","assetId":"prophetic_palm_tree","row":3,"col":12,"stage":4,"earnedAt":"2026-12-16T13:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"سبحان الله العظيم وبحمده (33 مرة)","metricValue":"33 ذكر","hadithAr":"مَن قال: سبحان الله العظيم وبحمده، غُرِست له نخلةٌ في الجنة (رواه الترمذي)"},{"instanceId":"menna_restore_garden_45_prophetic_palm_tree","assetId":"prophetic_palm_tree","row":4,"col":12,"stage":4,"earnedAt":"2026-12-17T14:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"سبحان الله العظيم وبحمده (33 مرة)","metricValue":"33 ذكر","hadithAr":"مَن قال: سبحان الله العظيم وبحمده، غُرِست له نخلةٌ في الجنة (رواه الترمذي)"},{"instanceId":"menna_restore_garden_46_prophetic_palm_tree","assetId":"prophetic_palm_tree","row":5,"col":12,"stage":4,"earnedAt":"2026-12-18T15:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"سبحان الله العظيم وبحمده (33 مرة)","metricValue":"33 ذكر","hadithAr":"مَن قال: سبحان الله العظيم وبحمده، غُرِست له نخلةٌ في الجنة (رواه الترمذي)"},{"instanceId":"menna_restore_garden_47_prophetic_palm_tree","assetId":"prophetic_palm_tree","row":1,"col":13,"stage":4,"earnedAt":"2026-12-03T16:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"سبحان الله العظيم وبحمده (33 مرة)","metricValue":"33 ذكر","hadithAr":"مَن قال: سبحان الله العظيم وبحمده، غُرِست له نخلةٌ في الجنة (رواه الترمذي)"},{"instanceId":"menna_restore_garden_48_prophetic_palm_tree","assetId":"prophetic_palm_tree","row":2,"col":13,"stage":4,"earnedAt":"2026-12-04T17:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"سبحان الله العظيم وبحمده (33 مرة)","metricValue":"33 ذكر","hadithAr":"مَن قال: سبحان الله العظيم وبحمده، غُرِست له نخلةٌ في الجنة (رواه الترمذي)"},{"instanceId":"menna_restore_garden_49_prophetic_palm_tree","assetId":"prophetic_palm_tree","row":3,"col":13,"stage":4,"earnedAt":"2026-12-05T09:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"سبحان الله العظيم وبحمده (33 مرة)","metricValue":"33 ذكر","hadithAr":"مَن قال: سبحان الله العظيم وبحمده، غُرِست له نخلةٌ في الجنة (رواه الترمذي)"},{"instanceId":"menna_restore_garden_50_golden_ginkgo_tree","assetId":"golden_ginkgo_tree","row":4,"col":13,"stage":4,"earnedAt":"2026-12-20T19:25:00.000Z","sourceType":"focus_session","sourceLabel":"استعادة: شجرة الجنكة الذهبية","metricValue":"25 دقيقة","sessionTag":"جلسة تركيز"},{"instanceId":"menna_restore_garden_51_prophetic_palm_tree","assetId":"prophetic_palm_tree","row":5,"col":13,"stage":4,"earnedAt":"2026-12-06T10:15:00.000Z","sourceType":"dhikr_reward","sourceLabel":"سبحان الله العظيم وبحمده (33 مرة)","metricValue":"33 ذكر","hadithAr":"مَن قال: سبحان الله العظيم وبحمده، غُرِست له نخلةٌ في الجنة (رواه الترمذي)"}],"inventory":[{"instanceId":"menna_restore_barn_01_hawqalah_treasure_fountain","assetId":"hawqalah_treasure_fountain","stage":4,"earnedAt":"2026-12-21T15:30:00.000Z","sourceType":"dhikr_reward","sourceLabel":"لا حول ولا قوة إلا بالله (100 مرة)","metricValue":"100 ذكر","hadithAr":"لا حول ولا قوة إلا بالله كنزٌ من كنوز الجنة (متفق عليه)"}],"dhikrProgress":{"prophetic_palm_tree":{"assetId":"prophetic_palm_tree","currentCount":330,"targetCount":33,"claimedCount":10,"sessionCount":0,"earnedCount":10,"lastClaimedAt":"2026-12-21T15:30:00.000Z"},"dhikr_paradise_palace":{"assetId":"dhikr_paradise_palace","currentCount":10,"targetCount":10,"claimedCount":1,"sessionCount":0,"earnedCount":1,"lastClaimedAt":"2026-12-21T15:30:00.000Z"},"paradise_dhikr_garden":{"assetId":"paradise_dhikr_garden","currentCount":800,"targetCount":100,"claimedCount":8,"sessionCount":0,"earnedCount":8,"lastClaimedAt":"2026-12-21T15:30:00.000Z"},"hawqalah_treasure_fountain":{"assetId":"hawqalah_treasure_fountain","currentCount":100,"targetCount":100,"claimedCount":1,"sessionCount":0,"earnedCount":1,"lastClaimedAt":"2026-12-21T15:30:00.000Z"}},"pathTiles":{},"updatedAt":"2026-12-23T17:30:00.000Z"},"focus":{"selectedDurationMinutes":25,"breakDurationMinutes":5,"customTaskName":"","linkedHabitId":null,"linkedHabitSheetRow":null,"linkedHabitName":null,"autoCheckEnabled":true,"autoCycleEnabled":false,"habitDailyTargetMinutes":{},"strictModeEnabled":false,"selectedBuilderType":"tree","history":[{"id":"menna_restore_focus_01","dateKey":"2026-12-05","taskName":"استعادة: برج المراقبة الأندلسي","linkedHabitId":null,"plannedMinutes":60,"actualMinutes":60,"status":"completed","strictMode":false,"startedAt":"2026-12-05T10:00:00.000Z","endedAt":"2026-12-05T11:00:00.000Z"},{"id":"menna_restore_focus_03","dateKey":"2026-12-05","taskName":"استعادة: كوخ الغابة الخشبي","linkedHabitId":null,"plannedMinutes":50,"actualMinutes":50,"status":"completed","strictMode":false,"startedAt":"2026-12-05T14:30:00.000Z","endedAt":"2026-12-05T15:20:00.000Z"},{"id":"menna_restore_focus_02","dateKey":"2026-12-05","taskName":"استعادة: الورد البلدي الأحمر","linkedHabitId":null,"plannedMinutes":25,"actualMinutes":25,"status":"completed","strictMode":false,"startedAt":"2026-12-05T19:00:00.000Z","endedAt":"2026-12-05T19:25:00.000Z"},{"id":"menna_restore_focus_04","dateKey":"2026-12-07","taskName":"استعادة: الجامع الإسلامي","linkedHabitId":null,"plannedMinutes":50,"actualMinutes":50,"status":"completed","strictMode":false,"startedAt":"2026-12-07T10:00:00.000Z","endedAt":"2026-12-07T10:50:00.000Z"},{"id":"menna_restore_focus_05","dateKey":"2026-12-07","taskName":"استعادة: مسجد قباء المبارك","linkedHabitId":null,"plannedMinutes":50,"actualMinutes":50,"status":"completed","strictMode":false,"startedAt":"2026-12-07T14:30:00.000Z","endedAt":"2026-12-07T15:20:00.000Z"},{"id":"menna_restore_focus_06","dateKey":"2026-12-07","taskName":"استعادة: الخيمة والمخيم","linkedHabitId":null,"plannedMinutes":25,"actualMinutes":25,"status":"completed","strictMode":false,"startedAt":"2026-12-07T19:00:00.000Z","endedAt":"2026-12-07T19:25:00.000Z"},{"id":"menna_restore_focus_10","dateKey":"2026-12-09","taskName":"استعادة: المرصد الفلكي الذهبي","linkedHabitId":null,"plannedMinutes":60,"actualMinutes":60,"status":"completed","strictMode":false,"startedAt":"2026-12-09T10:00:00.000Z","endedAt":"2026-12-09T11:00:00.000Z"},{"id":"menna_restore_focus_07","dateKey":"2026-12-09","taskName":"استعادة: بيت الشجرة الملكي","linkedHabitId":null,"plannedMinutes":50,"actualMinutes":50,"status":"completed","strictMode":false,"startedAt":"2026-12-09T14:30:00.000Z","endedAt":"2026-12-09T15:20:00.000Z"},{"id":"menna_restore_focus_08","dateKey":"2026-12-09","taskName":"استعادة: عرش الورد الذهبي","linkedHabitId":null,"plannedMinutes":25,"actualMinutes":25,"status":"completed","strictMode":false,"startedAt":"2026-12-09T19:00:00.000Z","endedAt":"2026-12-09T19:25:00.000Z"},{"id":"menna_restore_focus_11","dateKey":"2026-12-10","taskName":"استعادة: بيت البحر الأبيض المتوسط","linkedHabitId":null,"plannedMinutes":50,"actualMinutes":50,"status":"completed","strictMode":false,"startedAt":"2026-12-10T10:00:00.000Z","endedAt":"2026-12-10T10:50:00.000Z"},{"id":"menna_restore_focus_12","dateKey":"2026-12-10","taskName":"استعادة: بيت البحر الأبيض المتوسط","linkedHabitId":null,"plannedMinutes":50,"actualMinutes":50,"status":"completed","strictMode":false,"startedAt":"2026-12-10T14:30:00.000Z","endedAt":"2026-12-10T15:20:00.000Z"},{"id":"menna_restore_focus_09","dateKey":"2026-12-10","taskName":"استعادة: الورد النبيتي","linkedHabitId":null,"plannedMinutes":25,"actualMinutes":25,"status":"completed","strictMode":false,"startedAt":"2026-12-10T19:00:00.000Z","endedAt":"2026-12-10T19:25:00.000Z"},{"id":"menna_restore_focus_23","dateKey":"2026-12-12","taskName":"استعادة: برج دبي","linkedHabitId":null,"plannedMinutes":60,"actualMinutes":60,"status":"completed","strictMode":false,"startedAt":"2026-12-12T10:00:00.000Z","endedAt":"2026-12-12T11:00:00.000Z"},{"id":"menna_restore_focus_13","dateKey":"2026-12-12","taskName":"استعادة: بيت البحر الأبيض المتوسط","linkedHabitId":null,"plannedMinutes":50,"actualMinutes":50,"status":"completed","strictMode":false,"startedAt":"2026-12-12T14:30:00.000Z","endedAt":"2026-12-12T15:20:00.000Z"},{"id":"menna_restore_focus_21","dateKey":"2026-12-12","taskName":"استعادة: زهور اللوتس المضيئة","linkedHabitId":null,"plannedMinutes":25,"actualMinutes":25,"status":"completed","strictMode":false,"startedAt":"2026-12-12T19:00:00.000Z","endedAt":"2026-12-12T19:25:00.000Z"},{"id":"menna_restore_focus_14","dateKey":"2026-12-14","taskName":"استعادة: الدار الأندلسية","linkedHabitId":null,"plannedMinutes":50,"actualMinutes":50,"status":"completed","strictMode":false,"startedAt":"2026-12-14T10:00:00.000Z","endedAt":"2026-12-14T10:50:00.000Z"},{"id":"menna_restore_focus_15","dateKey":"2026-12-14","taskName":"استعادة: كوخ الغابة الخشبي","linkedHabitId":null,"plannedMinutes":50,"actualMinutes":50,"status":"completed","strictMode":false,"startedAt":"2026-12-14T14:30:00.000Z","endedAt":"2026-12-14T15:20:00.000Z"},{"id":"menna_restore_focus_28","dateKey":"2026-12-14","taskName":"استعادة: شجرة الساكورا المزهرة","linkedHabitId":null,"plannedMinutes":25,"actualMinutes":25,"status":"completed","strictMode":false,"startedAt":"2026-12-14T19:00:00.000Z","endedAt":"2026-12-14T19:25:00.000Z"},{"id":"menna_restore_focus_24","dateKey":"2026-12-15","taskName":"استعادة: برج الكريستال الزمردي","linkedHabitId":null,"plannedMinutes":60,"actualMinutes":60,"status":"completed","strictMode":false,"startedAt":"2026-12-15T10:00:00.000Z","endedAt":"2026-12-15T11:00:00.000Z"},{"id":"menna_restore_focus_16","dateKey":"2026-12-15","taskName":"استعادة: البيت النوبي التراثي","linkedHabitId":null,"plannedMinutes":50,"actualMinutes":50,"status":"completed","strictMode":false,"startedAt":"2026-12-15T14:30:00.000Z","endedAt":"2026-12-15T15:20:00.000Z"},{"id":"menna_restore_focus_29","dateKey":"2026-12-15","taskName":"استعادة: شجرة الزمرد المضيئة","linkedHabitId":null,"plannedMinutes":25,"actualMinutes":25,"status":"completed","strictMode":false,"startedAt":"2026-12-15T19:00:00.000Z","endedAt":"2026-12-15T19:25:00.000Z"},{"id":"menna_restore_focus_17","dateKey":"2026-12-17","taskName":"استعادة: خيمة السفاري الملكية","linkedHabitId":null,"plannedMinutes":50,"actualMinutes":50,"status":"completed","strictMode":false,"startedAt":"2026-12-17T10:00:00.000Z","endedAt":"2026-12-17T10:50:00.000Z"},{"id":"menna_restore_focus_18","dateKey":"2026-12-17","taskName":"استعادة: بحيرة البجع الملكية","linkedHabitId":null,"plannedMinutes":50,"actualMinutes":50,"status":"completed","strictMode":false,"startedAt":"2026-12-17T14:30:00.000Z","endedAt":"2026-12-17T15:20:00.000Z"},{"id":"menna_restore_focus_30","dateKey":"2026-12-17","taskName":"استعادة: شجرة الصفصاف","linkedHabitId":null,"plannedMinutes":25,"actualMinutes":25,"status":"completed","strictMode":false,"startedAt":"2026-12-17T19:00:00.000Z","endedAt":"2026-12-17T19:25:00.000Z"},{"id":"menna_restore_focus_27","dateKey":"2026-12-18","taskName":"استعادة: برج الباغودا الياباني","linkedHabitId":null,"plannedMinutes":60,"actualMinutes":60,"status":"completed","strictMode":false,"startedAt":"2026-12-18T10:00:00.000Z","endedAt":"2026-12-18T11:00:00.000Z"},{"id":"menna_restore_focus_19","dateKey":"2026-12-18","taskName":"استعادة: خيمة الكشافة الكلاسيكية","linkedHabitId":null,"plannedMinutes":50,"actualMinutes":50,"status":"completed","strictMode":false,"startedAt":"2026-12-18T14:30:00.000Z","endedAt":"2026-12-18T15:20:00.000Z"},{"id":"menna_restore_focus_31","dateKey":"2026-12-18","taskName":"استعادة: شجرة الأميرة الزرقاء","linkedHabitId":null,"plannedMinutes":25,"actualMinutes":25,"status":"completed","strictMode":false,"startedAt":"2026-12-18T19:00:00.000Z","endedAt":"2026-12-18T19:25:00.000Z"},{"id":"menna_restore_focus_20","dateKey":"2026-12-20","taskName":"استعادة: نبع الكريستال الزمردي","linkedHabitId":null,"plannedMinutes":50,"actualMinutes":50,"status":"completed","strictMode":false,"startedAt":"2026-12-20T10:00:00.000Z","endedAt":"2026-12-20T10:50:00.000Z"},{"id":"menna_restore_focus_22","dateKey":"2026-12-20","taskName":"استعادة: نافورة الحديقة الحجرية","linkedHabitId":null,"plannedMinutes":50,"actualMinutes":50,"status":"completed","strictMode":false,"startedAt":"2026-12-20T14:30:00.000Z","endedAt":"2026-12-20T15:20:00.000Z"},{"id":"menna_restore_focus_32","dateKey":"2026-12-20","taskName":"استعادة: شجرة الجنكة الذهبية","linkedHabitId":null,"plannedMinutes":25,"actualMinutes":25,"status":"completed","strictMode":false,"startedAt":"2026-12-20T19:00:00.000Z","endedAt":"2026-12-20T19:25:00.000Z"},{"id":"menna_restore_focus_25","dateKey":"2026-12-21","taskName":"استعادة: البيت الياباني التراثي","linkedHabitId":null,"plannedMinutes":50,"actualMinutes":50,"status":"completed","strictMode":false,"startedAt":"2026-12-21T10:00:00.000Z","endedAt":"2026-12-21T10:50:00.000Z"},{"id":"menna_restore_focus_26","dateKey":"2026-12-21","taskName":"استعادة: البيت الياباني التراثي","linkedHabitId":null,"plannedMinutes":50,"actualMinutes":50,"status":"completed","strictMode":false,"startedAt":"2026-12-21T14:30:00.000Z","endedAt":"2026-12-21T15:20:00.000Z"}],"gardenItems":[{"id":"menna_restore_fg_01","sessionId":"menna_restore_focus_01","type":"building","durationMinutes":60,"completedAt":"2026-12-05T11:00:00.000Z","dateKey":"2026-12-05","taskName":"استعادة: برج المراقبة الأندلسي"},{"id":"menna_restore_fg_03","sessionId":"menna_restore_focus_03","type":"building","durationMinutes":50,"completedAt":"2026-12-05T15:20:00.000Z","dateKey":"2026-12-05","taskName":"استعادة: كوخ الغابة الخشبي"},{"id":"menna_restore_fg_02","sessionId":"menna_restore_focus_02","type":"flower","durationMinutes":25,"completedAt":"2026-12-05T19:25:00.000Z","dateKey":"2026-12-05","taskName":"استعادة: الورد البلدي الأحمر"},{"id":"menna_restore_fg_04","sessionId":"menna_restore_focus_04","type":"mosque","durationMinutes":50,"completedAt":"2026-12-07T10:50:00.000Z","dateKey":"2026-12-07","taskName":"استعادة: الجامع الإسلامي"},{"id":"menna_restore_fg_05","sessionId":"menna_restore_focus_05","type":"mosque","durationMinutes":50,"completedAt":"2026-12-07T15:20:00.000Z","dateKey":"2026-12-07","taskName":"استعادة: مسجد قباء المبارك"},{"id":"menna_restore_fg_06","sessionId":"menna_restore_focus_06","type":"building","durationMinutes":25,"completedAt":"2026-12-07T19:25:00.000Z","dateKey":"2026-12-07","taskName":"استعادة: الخيمة والمخيم"},{"id":"menna_restore_fg_10","sessionId":"menna_restore_focus_10","type":"building","durationMinutes":60,"completedAt":"2026-12-09T11:00:00.000Z","dateKey":"2026-12-09","taskName":"استعادة: المرصد الفلكي الذهبي"},{"id":"menna_restore_fg_07","sessionId":"menna_restore_focus_07","type":"building","durationMinutes":50,"completedAt":"2026-12-09T15:20:00.000Z","dateKey":"2026-12-09","taskName":"استعادة: بيت الشجرة الملكي"},{"id":"menna_restore_fg_08","sessionId":"menna_restore_focus_08","type":"flower","durationMinutes":25,"completedAt":"2026-12-09T19:25:00.000Z","dateKey":"2026-12-09","taskName":"استعادة: عرش الورد الذهبي"},{"id":"menna_restore_fg_11","sessionId":"menna_restore_focus_11","type":"building","durationMinutes":50,"completedAt":"2026-12-10T10:50:00.000Z","dateKey":"2026-12-10","taskName":"استعادة: بيت البحر الأبيض المتوسط"},{"id":"menna_restore_fg_12","sessionId":"menna_restore_focus_12","type":"building","durationMinutes":50,"completedAt":"2026-12-10T15:20:00.000Z","dateKey":"2026-12-10","taskName":"استعادة: بيت البحر الأبيض المتوسط"},{"id":"menna_restore_fg_09","sessionId":"menna_restore_focus_09","type":"flower","durationMinutes":25,"completedAt":"2026-12-10T19:25:00.000Z","dateKey":"2026-12-10","taskName":"استعادة: الورد النبيتي"},{"id":"menna_restore_fg_23","sessionId":"menna_restore_focus_23","type":"building","durationMinutes":60,"completedAt":"2026-12-12T11:00:00.000Z","dateKey":"2026-12-12","taskName":"استعادة: برج دبي"},{"id":"menna_restore_fg_13","sessionId":"menna_restore_focus_13","type":"building","durationMinutes":50,"completedAt":"2026-12-12T15:20:00.000Z","dateKey":"2026-12-12","taskName":"استعادة: بيت البحر الأبيض المتوسط"},{"id":"menna_restore_fg_21","sessionId":"menna_restore_focus_21","type":"flower","durationMinutes":25,"completedAt":"2026-12-12T19:25:00.000Z","dateKey":"2026-12-12","taskName":"استعادة: زهور اللوتس المضيئة"},{"id":"menna_restore_fg_14","sessionId":"menna_restore_focus_14","type":"building","durationMinutes":50,"completedAt":"2026-12-14T10:50:00.000Z","dateKey":"2026-12-14","taskName":"استعادة: الدار الأندلسية"},{"id":"menna_restore_fg_15","sessionId":"menna_restore_focus_15","type":"building","durationMinutes":50,"completedAt":"2026-12-14T15:20:00.000Z","dateKey":"2026-12-14","taskName":"استعادة: كوخ الغابة الخشبي"},{"id":"menna_restore_fg_28","sessionId":"menna_restore_focus_28","type":"tree","durationMinutes":25,"completedAt":"2026-12-14T19:25:00.000Z","dateKey":"2026-12-14","taskName":"استعادة: شجرة الساكورا المزهرة"},{"id":"menna_restore_fg_24","sessionId":"menna_restore_focus_24","type":"building","durationMinutes":60,"completedAt":"2026-12-15T11:00:00.000Z","dateKey":"2026-12-15","taskName":"استعادة: برج الكريستال الزمردي"},{"id":"menna_restore_fg_16","sessionId":"menna_restore_focus_16","type":"building","durationMinutes":50,"completedAt":"2026-12-15T15:20:00.000Z","dateKey":"2026-12-15","taskName":"استعادة: البيت النوبي التراثي"},{"id":"menna_restore_fg_29","sessionId":"menna_restore_focus_29","type":"tree","durationMinutes":25,"completedAt":"2026-12-15T19:25:00.000Z","dateKey":"2026-12-15","taskName":"استعادة: شجرة الزمرد المضيئة"},{"id":"menna_restore_fg_17","sessionId":"menna_restore_focus_17","type":"building","durationMinutes":50,"completedAt":"2026-12-17T10:50:00.000Z","dateKey":"2026-12-17","taskName":"استعادة: خيمة السفاري الملكية"},{"id":"menna_restore_fg_18","sessionId":"menna_restore_focus_18","type":"tree","durationMinutes":50,"completedAt":"2026-12-17T15:20:00.000Z","dateKey":"2026-12-17","taskName":"استعادة: بحيرة البجع الملكية"},{"id":"menna_restore_fg_30","sessionId":"menna_restore_focus_30","type":"tree","durationMinutes":25,"completedAt":"2026-12-17T19:25:00.000Z","dateKey":"2026-12-17","taskName":"استعادة: شجرة الصفصاف"},{"id":"menna_restore_fg_27","sessionId":"menna_restore_focus_27","type":"building","durationMinutes":60,"completedAt":"2026-12-18T11:00:00.000Z","dateKey":"2026-12-18","taskName":"استعادة: برج الباغودا الياباني"},{"id":"menna_restore_fg_19","sessionId":"menna_restore_focus_19","type":"building","durationMinutes":50,"completedAt":"2026-12-18T15:20:00.000Z","dateKey":"2026-12-18","taskName":"استعادة: خيمة الكشافة الكلاسيكية"},{"id":"menna_restore_fg_31","sessionId":"menna_restore_focus_31","type":"tree","durationMinutes":25,"completedAt":"2026-12-18T19:25:00.000Z","dateKey":"2026-12-18","taskName":"استعادة: شجرة الأميرة الزرقاء"},{"id":"menna_restore_fg_20","sessionId":"menna_restore_focus_20","type":"tree","durationMinutes":50,"completedAt":"2026-12-20T10:50:00.000Z","dateKey":"2026-12-20","taskName":"استعادة: نبع الكريستال الزمردي"},{"id":"menna_restore_fg_22","sessionId":"menna_restore_focus_22","type":"tree","durationMinutes":50,"completedAt":"2026-12-20T15:20:00.000Z","dateKey":"2026-12-20","taskName":"استعادة: نافورة الحديقة الحجرية"},{"id":"menna_restore_fg_32","sessionId":"menna_restore_focus_32","type":"tree","durationMinutes":25,"completedAt":"2026-12-20T19:25:00.000Z","dateKey":"2026-12-20","taskName":"استعادة: شجرة الجنكة الذهبية"},{"id":"menna_restore_fg_25","sessionId":"menna_restore_focus_25","type":"building","durationMinutes":50,"completedAt":"2026-12-21T10:50:00.000Z","dateKey":"2026-12-21","taskName":"استعادة: البيت الياباني التراثي"},{"id":"menna_restore_fg_26","sessionId":"menna_restore_focus_26","type":"building","durationMinutes":50,"completedAt":"2026-12-21T15:20:00.000Z","dateKey":"2026-12-21","taskName":"استعادة: البيت الياباني التراثي"}]},"badges":{"schemaVersion":1,"records":{"prayers_commitment":{"badgeId":"prayers_commitment","currentValue":7,"unlockedTier":"bronze","tierUnlockedAt":{"bronze":"2026-12-23T17:30:00.000Z"},"claimedRewardKeys":["prayers_commitment:bronze"]},"azkar_tasbih_master":{"badgeId":"azkar_tasbih_master","currentValue":1240,"unlockedTier":"silver","tierUnlockedAt":{"bronze":"2026-12-23T17:30:00.000Z","silver":"2026-12-23T17:30:00.000Z"},"claimedRewardKeys":["azkar_tasbih_master:bronze","azkar_tasbih_master:silver"]},"focus_champion":{"badgeId":"focus_champion","currentValue":32,"unlockedTier":"silver","tierUnlockedAt":{"bronze":"2026-12-23T17:30:00.000Z","silver":"2026-12-23T17:30:00.000Z"},"claimedRewardKeys":["focus_champion:silver"]},"quran_companion":{"badgeId":"quran_companion","currentValue":30,"unlockedTier":"silver","tierUnlockedAt":{"bronze":"2026-12-23T17:30:00.000Z","silver":"2026-12-23T17:30:00.000Z"},"claimedRewardKeys":["quran_companion:silver"]},"habits_streak_hero":{"badgeId":"habits_streak_hero","currentValue":21,"unlockedTier":"silver","tierUnlockedAt":{"bronze":"2026-12-23T17:30:00.000Z","silver":"2026-12-23T17:30:00.000Z"},"claimedRewardKeys":["habits_streak_hero:silver"]},"hydration_health_keeper":{"badgeId":"hydration_health_keeper","currentValue":90,"unlockedTier":"gold","tierUnlockedAt":{"bronze":"2026-12-23T17:30:00.000Z","silver":"2026-12-23T17:30:00.000Z","gold":"2026-12-23T17:30:00.000Z"},"claimedRewardKeys":["hydration_health_keeper:gold","hydration_health_keeper:silver"]},"challenges_conqueror":{"badgeId":"challenges_conqueror","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"garden_architect":{"badgeId":"garden_architect","currentValue":110,"unlockedTier":"diamond","tierUnlockedAt":{"bronze":"2026-12-23T17:30:00.000Z","silver":"2026-12-23T17:30:00.000Z","gold":"2026-12-23T17:30:00.000Z","legendary":"2026-12-23T17:30:00.000Z","diamond":"2026-12-23T17:30:00.000Z"},"claimedRewardKeys":["garden_architect:gold","garden_architect:silver"]},"fajr_guardian":{"badgeId":"fajr_guardian","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"morning_evening_azkar":{"badgeId":"morning_evening_azkar","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"tasbih_hero":{"badgeId":"tasbih_hero","currentValue":1230,"unlockedTier":"bronze","tierUnlockedAt":{"bronze":"2026-12-23T17:30:00.000Z"},"claimedRewardKeys":[]},"quran_daily_wird":{"badgeId":"quran_daily_wird","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"habit_builder":{"badgeId":"habit_builder","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"deep_focus_master":{"badgeId":"deep_focus_master","currentValue":22,"unlockedTier":"silver","tierUnlockedAt":{"bronze":"2026-12-23T17:30:00.000Z","silver":"2026-12-23T17:30:00.000Z"},"claimedRewardKeys":[]},"streak_quran":{"badgeId":"streak_quran","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"streak_prayers":{"badgeId":"streak_prayers","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"streak_fajr":{"badgeId":"streak_fajr","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"streak_azkar":{"badgeId":"streak_azkar","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"streak_habits":{"badgeId":"streak_habits","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"streak_water":{"badgeId":"streak_water","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"duha_guardian":{"badgeId":"duha_guardian","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"qiyam_guardian":{"badgeId":"qiyam_guardian","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"partner_companion":{"badgeId":"partner_companion","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"finance_budget_guardian":{"badgeId":"finance_budget_guardian","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"finance_goal_maker":{"badgeId":"finance_goal_maker","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"hydration_river_of_life":{"badgeId":"hydration_river_of_life","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"fajr_unbroken":{"badgeId":"fajr_unbroken","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"perfect_day_master":{"badgeId":"perfect_day_master","currentValue":0,"unlockedTier":"locked","tierUnlockedAt":{},"claimedRewardKeys":[]},"grand_garden_builder":{"badgeId":"grand_garden_builder","currentValue":121,"unlockedTier":"diamond","tierUnlockedAt":{"bronze":"2026-12-23T17:30:00.000Z","silver":"2026-12-23T17:30:00.000Z","gold":"2026-12-23T17:30:00.000Z","legendary":"2026-12-23T17:30:00.000Z","diamond":"2026-12-23T17:30:00.000Z"},"claimedRewardKeys":[]}},"updatedAt":"2026-12-23T17:30:00.000Z"}}}</script>
 
   <script>
     (function (root) {
@@ -378,6 +389,7 @@
       var LEGACY_BACKUP_FILE_NAME = 'nizamy_personal_backup_v2.json';
       var BACKUP_BASE_NAME = 'nizamy_backup_before_restore_20261223';
       var MERGE_ONLY_MODULES = ['garden_city', 'focus', 'badges'];
+      var GRID_SIZE = 16;
 
       var BADGE_TIER_RANK = {
         locked: 0,
@@ -387,6 +399,14 @@
         legendary: 4,
         diamond: 5,
         imperial: 6
+      };
+
+      // Matches BadgeCatalog.all thresholds exactly for additive recalculated badges
+      var DYNAMIC_BADGE_THRESHOLDS = {
+        focus_champion: { bronze: 5, silver: 25, gold: 100, legendary: 200, diamond: 350, imperial: 600 },
+        deep_focus_master: { bronze: 5, silver: 20, gold: 60, legendary: 120, diamond: 200, imperial: 400 },
+        garden_architect: { bronze: 3, silver: 12, gold: 30, legendary: 60, diamond: 100, imperial: 160 },
+        grand_garden_builder: { bronze: 5, silver: 15, gold: 35, legendary: 70, diamond: 110, imperial: 175 }
       };
 
       function deepClone(obj) {
@@ -422,6 +442,91 @@
           return true;
         }
         return false;
+      }
+
+      function spanOfAsset(assetId, assetSpans) {
+        if (assetSpans && Object.prototype.hasOwnProperty.call(assetSpans, assetId)) {
+          var raw = parseInt(assetSpans[assetId], 10);
+          if (raw >= 1 && raw <= 3) return raw;
+        }
+        return 1;
+      }
+
+      function canFitOnGrid(occupied, row, col, span) {
+        if (row < 0 || col < 0 || row + span > GRID_SIZE || col + span > GRID_SIZE) {
+          return false;
+        }
+        for (var dr = 0; dr < span; dr++) {
+          for (var dc = 0; dc < span; dc++) {
+            if (occupied[(row + dr) * GRID_SIZE + (col + dc)]) {
+              return false;
+            }
+          }
+        }
+        return true;
+      }
+
+      function markGridOccupied(occupied, row, col, span, label) {
+        for (var dr = 0; dr < span; dr++) {
+          for (var dc = 0; dc < span; dc++) {
+            occupied[(row + dr) * GRID_SIZE + (col + dc)] = label;
+          }
+        }
+      }
+
+      function findNearestFreeSpot(occupied, targetRow, targetCol, span) {
+        var best = null;
+        var bestManhattan = Infinity;
+        var bestEuclidSq = Infinity;
+        for (var r = 0; r <= GRID_SIZE - span; r++) {
+          for (var c = 0; c <= GRID_SIZE - span; c++) {
+            if (!canFitOnGrid(occupied, r, c, span)) continue;
+            var dr = r - targetRow;
+            var dc = c - targetCol;
+            var manhattan = Math.abs(dr) + Math.abs(dc);
+            var euclidSq = dr * dr + dc * dc;
+            if (
+              manhattan < bestManhattan ||
+              (manhattan === bestManhattan && euclidSq < bestEuclidSq) ||
+              (manhattan === bestManhattan && euclidSq === bestEuclidSq && (best === null || r < best.row || (r === best.row && c < best.col)))
+            ) {
+              bestManhattan = manhattan;
+              bestEuclidSq = euclidSq;
+              best = { row: r, col: c };
+            }
+          }
+        }
+        return best;
+      }
+
+      function parseMinutesFromMetric(metricValue) {
+        var m = String(metricValue || '').match(/\d+/);
+        return m ? parseInt(m[0], 10) : 0;
+      }
+
+      function toInventoryShape(item) {
+        var out = {
+          instanceId: item.instanceId,
+          assetId: item.assetId,
+          stage: item.stage || 4,
+          earnedAt: item.earnedAt,
+          sourceType: item.sourceType || 'focus_session',
+          sourceLabel: item.sourceLabel || 'جلسة تركيز',
+          metricValue: item.metricValue || ''
+        };
+        if (item.sessionTag) out.sessionTag = item.sessionTag;
+        if (item.hadithAr) out.hadithAr = item.hadithAr;
+        return out;
+      }
+
+      function tierForDynamicValue(value, thresholds) {
+        if (value >= thresholds.imperial) return 'imperial';
+        if (value >= thresholds.diamond) return 'diamond';
+        if (value >= thresholds.legendary) return 'legendary';
+        if (value >= thresholds.gold) return 'gold';
+        if (value >= thresholds.silver) return 'silver';
+        if (value >= thresholds.bronze) return 'bronze';
+        return 'locked';
       }
 
       function snapshotFromLegacyBackup(legacy) {
@@ -479,186 +584,492 @@
         };
       }
 
-      function mergeGardenCity(existing, restore, nowIso) {
+      /**
+       * Additive Union Merge for `garden_city`:
+       * - Keeps 100% of existing placedItems in their EXACT coordinates (applying legacy +4 shift only if schemaVersion < 2).
+       * - Keeps 100% of existing inventory items and pathTiles untouched.
+       * - Places each restored item at its original (row, col) if free, or relocates to nearest free tile
+       *   (or Barn inventory if the 16x16 grid is full).
+       * - Strictly idempotent via fixed instanceIds.
+       */
+      function mergeGardenCity(existing, restore, nowIso, assetSpans, badgeBonusPoints) {
+        var spans = assetSpans || {};
+        var bonusPts = (typeof badgeBonusPoints === 'number') ? badgeBonusPoints : 16;
+
         if (!existing || typeof existing !== 'object') {
           var fresh = deepClone(restore);
           fresh.updatedAt = nowIso;
-          return fresh;
+          var freshDhikrAdded = {};
+          Object.keys(fresh.dhikrProgress || {}).forEach(function (k) {
+            freshDhikrAdded[k] = parseInt(fresh.dhikrProgress[k].earnedCount, 10) || 0;
+          });
+          return {
+            state: fresh,
+            report: {
+              existingPlacedKept: 0,
+              existingInventoryKept: 0,
+              restoredPlacedOriginal: (fresh.placedItems || []).length,
+              restoredPlacedRelocated: 0,
+              restoredAddedToBarn: (fresh.inventory || []).length,
+              restoredSkippedDuplicate: 0,
+              totalPlacedAfter: (fresh.placedItems || []).length,
+              totalInventoryAfter: (fresh.inventory || []).length,
+              pointsBefore: 0,
+              pointsAfter: parseInt(fresh.commitmentPoints, 10) || 0,
+              newlyAddedDhikrByAsset: freshDhikrAdded
+            }
+          };
         }
 
-        var restoredPlaced = deepClone(restore.placedItems || []);
-        var restoredIds = {};
-        restoredPlaced.forEach(function (it) {
-          if (it && it.instanceId) restoredIds[it.instanceId] = true;
+        var existingSchema = parseInt(existing.schemaVersion, 10) || 1;
+        var legacyShift = existingSchema < 2 ? 4 : 0;
+
+        var mergedPlaced = [];
+        var mergedInv = deepClone(Array.isArray(existing.inventory) ? existing.inventory : []);
+        var occupied = {};
+        var seenIds = {};
+        var existingPlacedKept = 0;
+
+        (Array.isArray(existing.placedItems) ? existing.placedItems : []).forEach(function (rawItem) {
+          if (!rawItem || !rawItem.instanceId || !rawItem.assetId) return;
+          var item = deepClone(rawItem);
+          if (legacyShift > 0) {
+            item.row = Math.min(GRID_SIZE - 1, Math.max(0, (parseInt(item.row, 10) || 0) + legacyShift));
+            item.col = Math.min(GRID_SIZE - 1, Math.max(0, (parseInt(item.col, 10) || 0) + legacyShift));
+          } else {
+            item.row = parseInt(item.row, 10) || 0;
+            item.col = parseInt(item.col, 10) || 0;
+          }
+          var span = spanOfAsset(item.assetId, spans);
+          mergedPlaced.push(item);
+          seenIds[item.instanceId] = true;
+          markGridOccupied(occupied, item.row, item.col, span, item.instanceId);
+          existingPlacedKept += 1;
         });
 
-        var restoredInv = deepClone(restore.inventory || []);
-        var restoredInvIds = {};
-        restoredInv.forEach(function (it) {
-          if (it && it.instanceId) restoredInvIds[it.instanceId] = true;
-        });
-
-        var preservedExtraInv = [];
-        var seenExtra = {};
-        (existing.placedItems || []).forEach(function (item) {
-          if (!item || !item.instanceId) return;
-          var iid = item.instanceId;
-          if (!restoredIds[iid] && !restoredInvIds[iid] && !seenExtra[iid]) {
-            seenExtra[iid] = true;
-            var entry = {
-              instanceId: iid,
-              assetId: item.assetId || 'olive_tree',
-              stage: item.stage || 4,
-              earnedAt: item.earnedAt || nowIso,
-              sourceType: item.sourceType || 'focus_session',
-              sourceLabel: item.sourceLabel || 'عنصر محفوظ بعد العطل',
-              metricValue: item.metricValue || ''
-            };
-            if (item.sessionTag) entry.sessionTag = item.sessionTag;
-            if (item.hadithAr) entry.hadithAr = item.hadithAr;
-            preservedExtraInv.push(entry);
+        mergedInv.forEach(function (invItem) {
+          if (invItem && invItem.instanceId) {
+            seenIds[invItem.instanceId] = true;
           }
         });
-        (existing.inventory || []).forEach(function (item) {
-          if (!item || !item.instanceId) return;
-          var iid = item.instanceId;
-          if (!restoredIds[iid] && !restoredInvIds[iid] && !seenExtra[iid]) {
-            seenExtra[iid] = true;
-            preservedExtraInv.push(deepClone(item));
+        var existingInventoryKept = mergedInv.length;
+
+        // Detect whether ANY restored item already existed (idempotency guard for badgeBonusPoints)
+        var restorePlacedList = Array.isArray(restore.placedItems) ? restore.placedItems : [];
+        var restoreInvList = Array.isArray(restore.inventory) ? restore.inventory : [];
+        var hadRestoredBefore = false;
+        restorePlacedList.concat(restoreInvList).forEach(function (it) {
+          if (it && it.instanceId && seenIds[it.instanceId]) {
+            hadRestoredBefore = true;
           }
         });
 
+        var restoredPlacedOriginal = 0;
+        var restoredPlacedRelocated = 0;
+        var restoredAddedToBarn = 0;
+        var restoredSkippedDuplicate = 0;
+        var addedPoints = 0;
+        var newlyAddedCount = 0;
+        var newlyAddedDhikrByAsset = {};
+
+        function recordAddedItem(it) {
+          newlyAddedCount += 1;
+          if (it.sourceType === 'dhikr_reward') {
+            addedPoints += 2;
+            newlyAddedDhikrByAsset[it.assetId] = (newlyAddedDhikrByAsset[it.assetId] || 0) + 1;
+          } else {
+            var mins = parseMinutesFromMetric(it.metricValue);
+            addedPoints += (mins >= 45 ? 2 : 1);
+          }
+        }
+
+        // 1) Two-pass Additive Merge so colliding items NEVER cause a domino cascade:
+        //    Pass A: lock in every restored item whose original (row, col) is FREE.
+        //    Pass B: relocate ONLY the items that truly collided with existing user items
+        //            to the nearest free tile (or Barn inventory if grid is completely full).
+        var pendingRelocate = [];
+        restorePlacedList.forEach(function (rawItem) {
+          if (!rawItem || !rawItem.instanceId || !rawItem.assetId) return;
+          if (seenIds[rawItem.instanceId]) {
+            restoredSkippedDuplicate += 1;
+            return;
+          }
+          var item = deepClone(rawItem);
+          var span = spanOfAsset(item.assetId, spans);
+          var targetRow = parseInt(item.row, 10) || 0;
+          var targetCol = parseInt(item.col, 10) || 0;
+
+          if (canFitOnGrid(occupied, targetRow, targetCol, span)) {
+            item.row = targetRow;
+            item.col = targetCol;
+            mergedPlaced.push(item);
+            markGridOccupied(occupied, targetRow, targetCol, span, item.instanceId);
+            restoredPlacedOriginal += 1;
+            seenIds[item.instanceId] = true;
+            recordAddedItem(item);
+          } else {
+            pendingRelocate.push({ item: item, span: span, targetRow: targetRow, targetCol: targetCol });
+          }
+        });
+
+        pendingRelocate.forEach(function (entry) {
+          var item = entry.item;
+          if (seenIds[item.instanceId]) {
+            restoredSkippedDuplicate += 1;
+            return;
+          }
+          var freeSpot = findNearestFreeSpot(occupied, entry.targetRow, entry.targetCol, entry.span);
+          if (freeSpot) {
+            item.row = freeSpot.row;
+            item.col = freeSpot.col;
+            mergedPlaced.push(item);
+            markGridOccupied(occupied, freeSpot.row, freeSpot.col, entry.span, item.instanceId);
+            restoredPlacedRelocated += 1;
+          } else {
+            mergedInv.push(toInventoryShape(item));
+            restoredAddedToBarn += 1;
+          }
+          seenIds[item.instanceId] = true;
+          recordAddedItem(item);
+        });
+
+        // 2) Merge restored barn inventory items idempotently
+        restoreInvList.forEach(function (rawInv) {
+          if (!rawInv || !rawInv.instanceId || !rawInv.assetId) return;
+          if (seenIds[rawInv.instanceId]) {
+            restoredSkippedDuplicate += 1;
+            return;
+          }
+          var invCopy = deepClone(rawInv);
+          mergedInv.push(invCopy);
+          seenIds[invCopy.instanceId] = true;
+          restoredAddedToBarn += 1;
+          recordAddedItem(invCopy);
+        });
+
+        // 3) Idempotent additive commitmentPoints
+        var pointsBefore = parseInt(existing.commitmentPoints, 10) || 0;
+        var appliedBadgeBonus = (!hadRestoredBefore && newlyAddedCount > 0) ? bonusPts : 0;
+        var pointsAfter = Math.max(
+          pointsBefore + addedPoints + appliedBadgeBonus,
+          parseInt(restore.commitmentPoints, 10) || 0
+        );
+
+        // 4) Idempotent additive dhikrProgress for all 4 Ghiras Al-Dhikr rewards
         var mergedDhikr = deepClone(restore.dhikrProgress || {});
-        var exDhikr = existing.dhikrProgress || {};
-        Object.keys(exDhikr).forEach(function (key) {
-          if (!mergedDhikr[key]) return;
+        var exDhikr = (existing.dhikrProgress && typeof existing.dhikrProgress === 'object')
+          ? existing.dhikrProgress
+          : {};
+        Object.keys(mergedDhikr).forEach(function (key) {
+          var rp = mergedDhikr[key];
           var exProg = exDhikr[key];
           if (!exProg || typeof exProg !== 'object') return;
-          var rp = mergedDhikr[key];
           var target = Math.max(1, parseInt(rp.targetCount, 10) || 1);
+          var newlyEarned = newlyAddedDhikrByAsset[key] || 0;
           var exEarned = parseInt(exProg.earnedCount, 10) || 0;
+          var exClaimed = parseInt(exProg.claimedCount, 10) || 0;
+          var exSession = Math.max(0, parseInt(exProg.sessionCount, 10) || 0);
+          var exCurrent = parseInt(exProg.currentCount, 10) || 0;
           var rpEarned = parseInt(rp.earnedCount, 10) || 0;
-          var earned = Math.max(rpEarned, exEarned);
-          var claimed = Math.min(
-            earned,
-            Math.max(parseInt(rp.claimedCount, 10) || 0, parseInt(exProg.claimedCount, 10) || 0)
+          var rpClaimed = parseInt(rp.claimedCount, 10) || 0;
+          var rpCurrent = parseInt(rp.currentCount, 10) || 0;
+
+          var nextEarned = Math.max(exEarned + newlyEarned, rpEarned);
+          var nextClaimed = Math.min(nextEarned, Math.max(exClaimed + newlyEarned, rpClaimed));
+          var nextCurrent = Math.max(
+            exCurrent + newlyEarned * target,
+            rpCurrent,
+            nextEarned * target + exSession
           );
-          var session = earned === exEarned ? Math.max(0, parseInt(exProg.sessionCount, 10) || 0) : 0;
-          rp.earnedCount = earned;
-          rp.claimedCount = claimed;
-          rp.sessionCount = session;
-          rp.currentCount = Math.max(
-            parseInt(rp.currentCount, 10) || 0,
-            parseInt(exProg.currentCount, 10) || 0,
-            earned * target + session
-          );
+
+          rp.earnedCount = nextEarned;
+          rp.claimedCount = nextClaimed;
+          rp.sessionCount = exSession;
+          rp.currentCount = nextCurrent;
+          if (exProg.lastTapAt && !rp.lastTapAt) {
+            rp.lastTapAt = exProg.lastTapAt;
+          }
+          if (exProg.lastClaimedAt && (!rp.lastClaimedAt || exProg.lastClaimedAt > rp.lastClaimedAt)) {
+            rp.lastClaimedAt = exProg.lastClaimedAt;
+          }
         });
 
-        return {
+        // 5) Shift legacy pathTiles if schemaVersion < 2, else preserve byte-for-byte
+        var mergedPaths = {};
+        if (existing.pathTiles && typeof existing.pathTiles === 'object' && !Array.isArray(existing.pathTiles)) {
+          if (legacyShift > 0) {
+            Object.keys(existing.pathTiles).forEach(function (k) {
+              var parts = k.split(',');
+              var pr = parseInt(parts[0], 10);
+              var pc = parseInt(parts[1], 10);
+              if (!isNaN(pr) && !isNaN(pc)) {
+                var nr = pr + legacyShift;
+                var nc = pc + legacyShift;
+                if (nr >= 0 && nc >= 0 && nr < GRID_SIZE && nc < GRID_SIZE) {
+                  mergedPaths[nr + ',' + nc] = existing.pathTiles[k];
+                }
+              }
+            });
+          } else {
+            mergedPaths = deepClone(existing.pathTiles);
+          }
+        }
+
+        var nextLandLevel = Math.max(parseInt(existing.landLevel, 10) || 0, parseInt(restore.landLevel, 10) || 7);
+
+        var nextState = {
           schemaVersion: 2,
-          landLevel: Math.max(parseInt(existing.landLevel, 10) || 0, parseInt(restore.landLevel, 10) || 0),
+          landLevel: nextLandLevel,
           landSize: '16×16',
-          commitmentPoints: Math.max(
-            parseInt(existing.commitmentPoints, 10) || 0,
-            parseInt(restore.commitmentPoints, 10) || 0
-          ),
+          commitmentPoints: pointsAfter,
           selectedFocusAssetId: existing.selectedFocusAssetId || restore.selectedFocusAssetId || 'olive_tree',
-          placedItems: restoredPlaced,
-          inventory: restoredInv.concat(preservedExtraInv),
+          placedItems: mergedPlaced,
+          inventory: mergedInv,
           dhikrProgress: mergedDhikr,
-          pathTiles: (existing.pathTiles && typeof existing.pathTiles === 'object' && !Array.isArray(existing.pathTiles))
-            ? deepClone(existing.pathTiles)
-            : {},
+          pathTiles: mergedPaths,
           updatedAt: nowIso
+        };
+
+        return {
+          state: nextState,
+          report: {
+            existingPlacedKept: existingPlacedKept,
+            existingInventoryKept: existingInventoryKept,
+            restoredPlacedOriginal: restoredPlacedOriginal,
+            restoredPlacedRelocated: restoredPlacedRelocated,
+            restoredAddedToBarn: restoredAddedToBarn,
+            restoredSkippedDuplicate: restoredSkippedDuplicate,
+            totalPlacedAfter: mergedPlaced.length,
+            totalInventoryAfter: mergedInv.length,
+            pointsBefore: pointsBefore,
+            pointsAfter: pointsAfter,
+            newlyAddedDhikrByAsset: newlyAddedDhikrByAsset
+          }
         };
       }
 
+      /**
+       * Additive Union Merge for `focus`:
+       * - Preserves 100% of existing settings, history, and gardenItems.
+       * - Appends only restored sessions/gardenItems whose fixed ID is missing.
+       * - Sorts history chronologically by startedAt and gardenItems by completedAt.
+       */
       function mergeFocus(existing, restore) {
-        if (!existing || typeof existing !== 'object') {
-          return deepClone(restore);
-        }
-        var merged = deepClone(existing);
+        var rsHist = Array.isArray(restore.history) ? restore.history : [];
+        var rsGi = Array.isArray(restore.gardenItems) ? restore.gardenItems : [];
 
+        if (!existing || typeof existing !== 'object') {
+          var fresh = deepClone(restore);
+          var freshDays = {};
+          var freshMins = 0;
+          rsHist.forEach(function (r) {
+            if (r && r.status === 'completed') {
+              freshMins += parseInt(r.actualMinutes, 10) || 0;
+            }
+            if (r && r.dateKey) freshDays[r.dateKey] = true;
+          });
+          return {
+            state: fresh,
+            report: {
+              existingSessionsKept: 0,
+              restoredSessionsAdded: rsHist.length,
+              restoredSkippedDuplicate: 0,
+              restoredMinutesAdded: freshMins,
+              restoredDaysCount: Object.keys(freshDays).length,
+              totalSessionsAfter: rsHist.length,
+              totalMinutesAfter: freshMins
+            }
+          };
+        }
+
+        var merged = deepClone(existing);
         var exHist = Array.isArray(existing.history)
           ? existing.history.filter(function (r) { return r && typeof r === 'object'; })
           : [];
         var exHistIds = {};
         exHist.forEach(function (r) { if (r.id) exHistIds[r.id] = true; });
-        var newHist = (restore.history || [])
-          .filter(function (r) { return r && r.id && !exHistIds[r.id]; })
-          .map(deepClone);
-        merged.history = newHist.concat(deepClone(exHist));
+
+        var addedHist = [];
+        var addedMins = 0;
+        var addedDays = {};
+        var skipped = 0;
+        rsHist.forEach(function (r) {
+          if (!r || !r.id) return;
+          if (exHistIds[r.id]) {
+            skipped += 1;
+            return;
+          }
+          addedHist.push(deepClone(r));
+          if (r.status === 'completed') {
+            addedMins += parseInt(r.actualMinutes, 10) || 0;
+          }
+          if (r.dateKey) addedDays[r.dateKey] = true;
+        });
+
+        var combinedHist = deepClone(exHist).concat(addedHist);
+        combinedHist.sort(function (a, b) {
+          var sa = String(a.startedAt || '');
+          var sb = String(b.startedAt || '');
+          if (sa < sb) return -1;
+          if (sa > sb) return 1;
+          return String(a.id || '').localeCompare(String(b.id || ''));
+        });
+        merged.history = combinedHist;
 
         var exGi = Array.isArray(existing.gardenItems)
           ? existing.gardenItems.filter(function (g) { return g && typeof g === 'object'; })
           : [];
         var exGiIds = {};
         exGi.forEach(function (g) { if (g.id) exGiIds[g.id] = true; });
-        var newGi = (restore.gardenItems || [])
+        var addedGi = rsGi
           .filter(function (g) { return g && g.id && !exGiIds[g.id]; })
           .map(deepClone);
-        merged.gardenItems = newGi.concat(deepClone(exGi));
+        var combinedGi = deepClone(exGi).concat(addedGi);
+        combinedGi.sort(function (a, b) {
+          var ca = String(a.completedAt || '');
+          var cb = String(b.completedAt || '');
+          if (ca < cb) return -1;
+          if (ca > cb) return 1;
+          return String(a.id || '').localeCompare(String(b.id || ''));
+        });
+        merged.gardenItems = combinedGi;
 
-        return merged;
+        var totalMinsAfter = 0;
+        combinedHist.forEach(function (r) {
+          if (r && r.status === 'completed') {
+            totalMinsAfter += parseInt(r.actualMinutes, 10) || 0;
+          }
+        });
+
+        return {
+          state: merged,
+          report: {
+            existingSessionsKept: exHist.length,
+            restoredSessionsAdded: addedHist.length,
+            restoredSkippedDuplicate: skipped,
+            restoredMinutesAdded: addedMins,
+            restoredDaysCount: Object.keys(addedDays).length,
+            totalSessionsAfter: combinedHist.length,
+            totalMinutesAfter: totalMinsAfter
+          }
+        };
       }
 
-      function mergeBadges(existing, restore, nowIso) {
-        if (!existing || typeof existing !== 'object') {
-          var fresh = deepClone(restore);
-          fresh.updatedAt = nowIso;
-          return fresh;
-        }
-        var exRecords = existing.records || {};
-        var rsRecords = restore.records || {};
+      /**
+       * Monotonic Additive Union Merge for `badges`:
+       * - Preserves ALL existing badge records without ever downgrading tiers or values.
+       * - Recalculates live additive totals for focus & garden badges from merged state.
+       */
+      function mergeBadges(existing, restore, nowIso, mergedGardenState, mergedFocusState) {
+        var exRecords = (existing && existing.records && typeof existing.records === 'object') ? existing.records : {};
+        var rsRecords = (restore && restore.records && typeof restore.records === 'object') ? restore.records : {};
+
+        var liveHistory = (mergedFocusState && Array.isArray(mergedFocusState.history)) ? mergedFocusState.history : [];
+        var liveFocusSessions = 0;
+        var liveDeepFocusSessions = 0;
+        liveHistory.forEach(function (rec) {
+          if (rec && rec.status === 'completed') {
+            liveFocusSessions += 1;
+            if ((parseInt(rec.actualMinutes, 10) || 0) >= 40) {
+              liveDeepFocusSessions += 1;
+            }
+          }
+        });
+
+        var gPlaced = (mergedGardenState && Array.isArray(mergedGardenState.placedItems)) ? mergedGardenState.placedItems.length : 0;
+        var gInv = (mergedGardenState && Array.isArray(mergedGardenState.inventory)) ? mergedGardenState.inventory.length : 0;
+        var gLevel = (mergedGardenState && parseInt(mergedGardenState.landLevel, 10)) || 0;
+        var gPoints = (mergedGardenState && parseInt(mergedGardenState.commitmentPoints, 10)) || 0;
+
+        var liveTotals = {
+          focus_champion: liveFocusSessions,
+          deep_focus_master: liveDeepFocusSessions,
+          garden_architect: Math.max(gPlaced + gInv + gLevel * 5, gPoints),
+          grand_garden_builder: gPlaced + gLevel * 10
+        };
+
         var allIds = {};
         Object.keys(exRecords).forEach(function (k) { allIds[k] = true; });
         Object.keys(rsRecords).forEach(function (k) { allIds[k] = true; });
 
         var mergedRecords = {};
+        var existingUnlocked = 0;
+        var newlyUnlockedOrUpgraded = 0;
+        var totalUnlockedAfter = 0;
+
         Object.keys(allIds).sort().forEach(function (bid) {
           var ex = exRecords[bid];
           var rs = rsRecords[bid];
-          if (ex && !rs) {
-            mergedRecords[bid] = deepClone(ex);
-          } else if (rs && !ex) {
-            mergedRecords[bid] = deepClone(rs);
-          } else {
-            var exTier = String(ex.unlockedTier || 'locked').toLowerCase();
-            var rsTier = String(rs.unlockedTier || 'locked').toLowerCase();
-            var exRank = BADGE_TIER_RANK[exTier] || 0;
-            var rsRank = BADGE_TIER_RANK[rsTier] || 0;
-            var bestTier = exRank >= rsRank ? exTier : rsTier;
+          var exTier = ex ? String(ex.unlockedTier || 'locked').toLowerCase() : 'locked';
+          var rsTier = rs ? String(rs.unlockedTier || 'locked').toLowerCase() : 'locked';
+          var exVal = ex ? (parseInt(ex.currentValue, 10) || 0) : 0;
+          var rsVal = rs ? (parseInt(rs.currentValue, 10) || 0) : 0;
+          var exRank = BADGE_TIER_RANK[exTier] || 0;
+          var rsRank = BADGE_TIER_RANK[rsTier] || 0;
+          if (exRank > 0) existingUnlocked += 1;
 
-            var tsMap = deepClone(rs.tierUnlockedAt || {});
-            var exTs = ex.tierUnlockedAt || {};
-            Object.keys(exTs).forEach(function (t) {
-              if (!Object.prototype.hasOwnProperty.call(tsMap, t)) {
-                tsMap[t] = exTs[t];
-              }
-            });
+          var nextVal = Math.max(exVal, rsVal);
+          var bestTier = exRank >= rsRank ? exTier : rsTier;
+          var bestRank = BADGE_TIER_RANK[bestTier] || 0;
 
-            var claimedSet = {};
-            (ex.claimedRewardKeys || []).forEach(function (k) { claimedSet[k] = true; });
-            (rs.claimedRewardKeys || []).forEach(function (k) { claimedSet[k] = true; });
-
-            mergedRecords[bid] = {
-              badgeId: bid,
-              currentValue: Math.max(parseInt(ex.currentValue, 10) || 0, parseInt(rs.currentValue, 10) || 0),
-              unlockedTier: bestTier,
-              tierUnlockedAt: tsMap,
-              claimedRewardKeys: Object.keys(claimedSet).sort()
-            };
+          if (Object.prototype.hasOwnProperty.call(liveTotals, bid)) {
+            nextVal = Math.max(nextVal, liveTotals[bid]);
+            var evalTier = tierForDynamicValue(nextVal, DYNAMIC_BADGE_THRESHOLDS[bid]);
+            var evalRank = BADGE_TIER_RANK[evalTier] || 0;
+            if (evalRank > bestRank) {
+              bestTier = evalTier;
+              bestRank = evalRank;
+            }
           }
+
+          var tsMap = {};
+          var rsTs = (rs && rs.tierUnlockedAt) || {};
+          var exTs = (ex && ex.tierUnlockedAt) || {};
+          Object.keys(exTs).forEach(function (t) { tsMap[t] = exTs[t]; });
+          Object.keys(rsTs).forEach(function (t) {
+            if (!Object.prototype.hasOwnProperty.call(tsMap, t)) {
+              tsMap[t] = rsTs[t];
+            }
+          });
+          if (bestRank > 0 && !Object.prototype.hasOwnProperty.call(tsMap, bestTier)) {
+            tsMap[bestTier] = nowIso;
+          }
+
+          var claimedSet = {};
+          ((ex && ex.claimedRewardKeys) || []).forEach(function (k) { claimedSet[k] = true; });
+          ((rs && rs.claimedRewardKeys) || []).forEach(function (k) { claimedSet[k] = true; });
+
+          if (bestRank > exRank) newlyUnlockedOrUpgraded += 1;
+          if (bestRank > 0) totalUnlockedAfter += 1;
+
+          mergedRecords[bid] = {
+            badgeId: bid,
+            currentValue: nextVal,
+            unlockedTier: bestTier,
+            tierUnlockedAt: tsMap,
+            claimedRewardKeys: Object.keys(claimedSet).sort()
+          };
         });
 
         return {
-          schemaVersion: 1,
-          records: mergedRecords,
-          updatedAt: nowIso
+          state: {
+            schemaVersion: 1,
+            records: mergedRecords,
+            updatedAt: nowIso
+          },
+          report: {
+            existingUnlocked: existingUnlocked,
+            newlyUnlockedOrUpgraded: newlyUnlockedOrUpgraded,
+            totalUnlockedAfter: totalUnlockedAfter
+          }
         };
       }
 
-      function buildMergedSnapshot(existingSnapshot, restorePayload, nowIso) {
+      function buildMergedSnapshotWithReport(existingSnapshot, restorePayload, nowIso) {
+        var meta = (restorePayload && restorePayload._meta) || {};
+        var assetSpans = meta.assetSpans || {};
+        var badgeBonusPoints = (typeof meta.badgeBonusPoints === 'number') ? meta.badgeBonusPoints : 16;
+
         var base = existingSnapshot
           ? deepClone(existingSnapshot)
           : {
@@ -677,9 +1088,13 @@
           : {};
         var rsModules = restorePayload.modules;
 
-        exModules.garden_city = mergeGardenCity(exModules.garden_city, rsModules.garden_city, nowIso);
-        exModules.focus = mergeFocus(exModules.focus, rsModules.focus);
-        exModules.badges = mergeBadges(exModules.badges, rsModules.badges, nowIso);
+        var gardenRes = mergeGardenCity(exModules.garden_city, rsModules.garden_city, nowIso, assetSpans, badgeBonusPoints);
+        var focusRes = mergeFocus(exModules.focus, rsModules.focus);
+        var badgesRes = mergeBadges(exModules.badges, rsModules.badges, nowIso, gardenRes.state, focusRes.state);
+
+        exModules.garden_city = gardenRes.state;
+        exModules.focus = focusRes.state;
+        exModules.badges = badgesRes.state;
 
         MERGE_ONLY_MODULES.forEach(function (key) {
           exTimestamps[key] = nowIso;
@@ -688,14 +1103,28 @@
         base.modules = exModules;
         base.moduleTimestamps = exTimestamps;
         base.updatedAt = nowIso;
-        return base;
+
+        return {
+          snapshot: base,
+          report: {
+            garden: gardenRes.report,
+            focus: focusRes.report,
+            badges: badgesRes.report
+          }
+        };
       }
 
-      function verifyMergedIntegrity(beforeSnapshot, afterSnapshot) {
+      function buildMergedSnapshot(existingSnapshot, restorePayload, nowIso) {
+        return buildMergedSnapshotWithReport(existingSnapshot, restorePayload, nowIso).snapshot;
+      }
+
+      function verifyMergedIntegrity(beforeSnapshot, afterSnapshot, assetSpans) {
+        var spans = assetSpans || {};
         var beforeMods = (beforeSnapshot && beforeSnapshot.modules) || {};
         var afterMods = (afterSnapshot && afterSnapshot.modules) || {};
         var untouchedCount = 0;
 
+        // 1) All 15 other modules and their timestamps MUST match byte-for-byte
         Object.keys(beforeMods).forEach(function (key) {
           if (MERGE_ONLY_MODULES.indexOf(key) !== -1) return;
           untouchedCount += 1;
@@ -711,8 +1140,64 @@
           }
         });
 
+        // 2) Zero overlaps across ALL placedItems on the 16x16 grid
         var g = afterMods.garden_city || {};
+        var placed = Array.isArray(g.placedItems) ? g.placedItems : [];
+        var inv = Array.isArray(g.inventory) ? g.inventory : [];
+        var occupied = {};
+        var allAfterGardenIds = {};
+        placed.forEach(function (item) {
+          var span = spanOfAsset(item.assetId, spans);
+          var r = parseInt(item.row, 10);
+          var c = parseInt(item.col, 10);
+          if (!canFitOnGrid(occupied, r, c, span)) {
+            throw new Error('فشل التحقق: تم اكتشاف تصادم/خروج عن الشبكة عند (' + r + ',' + c + ') للعنصر ' + item.instanceId);
+          }
+          markGridOccupied(occupied, r, c, span, item.instanceId);
+          if (allAfterGardenIds[item.instanceId]) {
+            throw new Error('فشل التحقق: معرّف مكرر في الحديقة ' + item.instanceId);
+          }
+          allAfterGardenIds[item.instanceId] = true;
+        });
+        inv.forEach(function (invItem) {
+          if (allAfterGardenIds[invItem.instanceId]) {
+            throw new Error('فشل التحقق: معرّف مكرر في المخزون ' + invItem.instanceId);
+          }
+          allAfterGardenIds[invItem.instanceId] = true;
+        });
+
+        // 3) Every single pre-existing garden item & focus session MUST still exist
+        var beforeG = beforeMods.garden_city || {};
+        (beforeG.placedItems || []).forEach(function (it) {
+          if (it && it.instanceId && !allAfterGardenIds[it.instanceId]) {
+            throw new Error('فشل التحقق: فُقد عنصر حديقة موجود مسبقاً ' + it.instanceId);
+          }
+        });
+        (beforeG.inventory || []).forEach(function (it) {
+          if (it && it.instanceId && !allAfterGardenIds[it.instanceId]) {
+            throw new Error('فشل التحقق: فُقد عنصر مخزون موجود مسبقاً ' + it.instanceId);
+          }
+        });
+
         var f = afterMods.focus || {};
+        var afterHist = Array.isArray(f.history) ? f.history : [];
+        var afterHistIds = {};
+        afterHist.forEach(function (rec) {
+          if (rec && rec.id) {
+            if (afterHistIds[rec.id]) {
+              throw new Error('فشل التحقق: جلسة تركيز مكررة ' + rec.id);
+            }
+            afterHistIds[rec.id] = true;
+          }
+        });
+        var beforeF = beforeMods.focus || {};
+        (beforeF.history || []).forEach(function (rec) {
+          if (rec && rec.id && !afterHistIds[rec.id]) {
+            throw new Error('فشل التحقق: فُقدت جلسة تركيز موجودة مسبقاً ' + rec.id);
+          }
+        });
+
+        // 4) Expected minimum restored thresholds
         var b = (afterMods.badges && afterMods.badges.records) || {};
         var unlockedBadges = Object.keys(b).filter(function (id) {
           return b[id] && b[id].unlockedTier && b[id].unlockedTier !== 'locked';
@@ -721,10 +1206,10 @@
         if ((parseInt(g.landLevel, 10) || 0) < 7) {
           throw new Error('فشل التحقق: مستوى الأرض أقل من 16×16.');
         }
-        if (!Array.isArray(g.placedItems) || g.placedItems.length !== 51) {
-          throw new Error('فشل التحقق: عدد المباني الموضوعة ليس 51.');
+        if (placed.length < 51) {
+          throw new Error('فشل التحقق: عدد المباني الموضوعة أقل من 51.');
         }
-        if (!Array.isArray(f.history) || f.history.length < 32) {
+        if (afterHist.length < 32) {
           throw new Error('فشل التحقق: عدد جلسات البومودورو أقل من 32.');
         }
         if (unlockedBadges < 10) {
@@ -733,9 +1218,9 @@
 
         return {
           untouchedCount: untouchedCount,
-          placedCount: g.placedItems.length,
-          inventoryCount: (g.inventory || []).length,
-          focusSessions: f.history.length,
+          placedCount: placed.length,
+          inventoryCount: inv.length,
+          focusSessions: afterHist.length,
           unlockedBadges: unlockedBadges
         };
       }
@@ -756,6 +1241,7 @@
           mergeGardenCity: mergeGardenCity,
           mergeFocus: mergeFocus,
           mergeBadges: mergeBadges,
+          buildMergedSnapshotWithReport: buildMergedSnapshotWithReport,
           buildMergedSnapshot: buildMergedSnapshot,
           verifyMergedIntegrity: verifyMergedIntegrity
         };
@@ -782,13 +1268,31 @@
         if (detail && detailText) detail.textContent = detailText;
       }
 
-      function showResult(kind, message, meta) {
+      function formatArabicHoursMinutes(totalMinutes) {
+        var h = Math.floor(totalMinutes / 60);
+        var m = totalMinutes % 60;
+        if (h === 0) return m + ' دقيقة';
+        if (m === 0) return h + ' ساعة';
+        return h + ' ساعة و' + m + ' دقيقة';
+      }
+
+      function showResult(kind, message, summaryLines, meta) {
         var box = $('resultBox');
         box.className = 'result-box show ' + kind;
         box.innerHTML = '';
         var p = document.createElement('div');
         p.textContent = message;
         box.appendChild(p);
+        if (Array.isArray(summaryLines) && summaryLines.length > 0) {
+          var ul = document.createElement('div');
+          ul.className = 'summary-list';
+          summaryLines.forEach(function (line) {
+            var row = document.createElement('div');
+            row.textContent = line;
+            ul.appendChild(row);
+          });
+          box.appendChild(ul);
+        }
         if (meta) {
           var m = document.createElement('div');
           m.className = 'result-meta';
@@ -896,14 +1400,17 @@
 
       function runRecoveryWithToken(token) {
         var restorePayload;
+        var assetSpans = {};
         var beforeSnapshot = null;
         var mirrorFileId = null;
         var backupFileName = BACKUP_BASE_NAME + '.json';
         var nowDate = new Date();
         var nowIso = nowDate.toISOString();
+        var mergeReport = null;
 
         try {
           restorePayload = loadEmbeddedPayload();
+          assetSpans = (restorePayload._meta && restorePayload._meta.assetSpans) || {};
         } catch (e) {
           setStep('auth', 'error', e.message);
           showResult('error', e.message);
@@ -965,18 +1472,19 @@
             if (!backupMeta || !backupMeta.id) {
               throw new Error('تعذّر إنشاء النسخة الاحتياطية في Google Drive.');
             }
-            // Read back backup to guarantee it's valid before touching live mirror
             return downloadFileJson(token, backupMeta.id).then(function (readBack) {
               if (!readBack || typeof readBack !== 'object' || readBack.targetEmail !== TARGET_EMAIL) {
                 throw new Error('فشل التحقق من سلامة النسخة الاحتياطية — تم إيقاف الاستعادة لحماية بياناتك.');
               }
-              setStep('backup', 'done', 'تم حفظ والتحقق من: ' + backupFileName);
+              setStep('backup', 'done', 'تم حفظ والتحقق من النسخة الاحتياطية: ' + backupFileName);
             });
           })
           .then(function () {
-            // Step 3: Merge ONLY garden_city, focus, badges and upload
-            setStep('merge', 'active', 'جارٍ دمج الحديقة (16×16) والبومودورو وغراس الذكر والأوسمة...');
-            var merged = buildMergedSnapshot(beforeSnapshot, restorePayload, nowIso);
+            // Step 3: Additive Union Merge for ONLY garden_city, focus, badges
+            setStep('merge', 'active', 'جارٍ الدمج التراكمي للحديقة والبومودورو والأوسمة فوق بياناتك الحالية...');
+            var result = buildMergedSnapshotWithReport(beforeSnapshot, restorePayload, nowIso);
+            mergeReport = result.report;
+            var merged = result.snapshot;
             if (mirrorFileId) {
               return updateAppDataJsonFile(token, mirrorFileId, merged).then(function (res) {
                 return { merged: merged, fileId: (res && res.id) || mirrorFileId };
@@ -988,27 +1496,55 @@
             });
           })
           .then(function (uploadCtx) {
-            setStep('merge', 'done', 'تم رفع التحديث المدموج بأمان (3 موديولات فقط)');
+            var gRep = mergeReport.garden;
+            var fRep = mergeReport.focus;
+            var addedGardenTotal = gRep.restoredPlacedOriginal + gRep.restoredPlacedRelocated + gRep.restoredAddedToBarn;
+            var mergeStepText =
+              'تم الاحتفاظ بـ ' + (gRep.existingPlacedKept + gRep.existingInventoryKept) + ' عنصر حديقة حالي + ' +
+              'إضافة ' + addedGardenTotal + ' مسترجع (موضوع: ' + gRep.restoredPlacedOriginal +
+              (gRep.restoredPlacedRelocated > 0 ? '، منقول لأقرب خانة: ' + gRep.restoredPlacedRelocated : '') +
+              (gRep.restoredAddedToBarn > 0 ? '، للحظيرة: ' + gRep.restoredAddedToBarn : '') +
+              (gRep.restoredSkippedDuplicate > 0 ? '، موجود مسبقاً: ' + gRep.restoredSkippedDuplicate : '') +
+              ') | بومودورو: +' + formatArabicHoursMinutes(fRep.restoredMinutesAdded) +
+              ' (' + fRep.restoredSessionsAdded + ' جلسة على ' + fRep.restoredDaysCount + ' يوماً سابقاً)';
+            setStep('merge', 'done', mergeStepText);
 
-            // Step 4: Re-download and verify ALL 15 untouched modules byte-for-byte
-            setStep('verify', 'active', 'جارٍ إعادة القراءة والتحقق من سلامة باقي الـ 15 موديولاً...');
+            // Step 4: Re-download and verify zero overlaps & ALL 15 untouched modules byte-for-byte
+            setStep('verify', 'active', 'جارٍ إعادة القراءة والتحقق من صفر تداخل وسلامة الـ 15 موديولاً...');
             return downloadFileJson(token, uploadCtx.fileId).then(function (afterSnapshot) {
-              return verifyMergedIntegrity(beforeSnapshot, afterSnapshot);
+              return verifyMergedIntegrity(beforeSnapshot, afterSnapshot, assetSpans);
             });
           })
           .then(function (stats) {
-            setStep('verify', 'done', 'تم التحقق: ' + stats.untouchedCount + ' موديولاً سليماً 100% دون أي تغيير');
+            var gRep = mergeReport.garden;
+            var fRep = mergeReport.focus;
+            var bRep = mergeReport.badges;
+            var addedGardenTotal = gRep.restoredPlacedOriginal + gRep.restoredPlacedRelocated + gRep.restoredAddedToBarn;
+            setStep('verify', 'done', 'تم التحقق: ' + stats.untouchedCount + ' موديولاً سليماً 100% + صفر تداخل على الشبكة');
+
+            var summaryLines = [
+              '🌿 الحديقة: تم الاحتفاظ بـ ' + gRep.existingPlacedKept + ' مبنى + ' + gRep.existingInventoryKept + ' بالحظيرة، وأُضيف ' + addedGardenTotal + ' عنصراً مسترجعاً (إجمالي على الشبكة: ' + stats.placedCount + ' | بالحظيرة: ' + stats.inventoryCount + ').',
+              (gRep.restoredPlacedRelocated > 0
+                ? '📍 حماية التصادم: تم نقل ' + gRep.restoredPlacedRelocated + ' عنصراً مسترجعاً لأقرب خانة فاضية دون المساس بأي مبنى جديد بنيتيه.'
+                : '📍 جميع العناصر المسترجعة استقرت في خاناتها الأصلية بدون أي تصادم.'),
+              '⏱️ البومودورو: تم الاحتفاظ بـ ' + fRep.existingSessionsKept + ' جلسة حالية، وأُضيف ' + formatArabicHoursMinutes(fRep.restoredMinutesAdded) + ' (' + fRep.restoredSessionsAdded + ' جلسة موزعة على ' + fRep.restoredDaysCount + ' يوماً سابقاً).',
+              '🏆 الأوسمة: إجمالي الأوسمة المفتوحة الآن ' + bRep.totalUnlockedAfter + ' وساماً (بدون تكرار أو خفض أي مستوى).',
+              '🛡️ النسخة الاحتياطية: تم حفظها والتحقق منها قبل أي تعديل باسم ' + backupFileName + '.'
+            ];
+
             showResult(
               'success',
               'تم استعادة حديقتك (16×16) وبومودورو وغراس الذكر والأوسمة بنجاح 💚 اقفلي تطبيق نظامي من الخلفية وافتحيه تاني دلوقتي',
+              summaryLines,
               'Backup: ' + backupFileName +
                 ' | Placed: ' + stats.placedCount +
                 ' | Barn: ' + stats.inventoryCount +
+                ' | Points: ' + gRep.pointsAfter +
                 ' | Focus: ' + stats.focusSessions +
                 ' | Badges: ' + stats.unlockedBadges +
                 ' | Untouched verified: ' + stats.untouchedCount
             );
-            $('restoreBtn').textContent = '✓ تمت الاستعادة بنجاح';
+            $('restoreBtn').textContent = '✓ تمت الاستعادة والدمج التراكمي بنجاح';
           })
           .catch(function (err) {
             var msg = (err && err.message) ? err.message : 'حدث خطأ غير متوقع أثناء الاستعادة.';
@@ -1036,8 +1572,8 @@
         $('restoreBtn').disabled = true;
         setStep('auth', 'active', 'في انتظار موافقتك على نافذة Google...');
         setStep('backup', '', 'إنشاء nizamy_backup_before_restore_20261223.json والتحقق من قراءته');
-        setStep('merge', '', 'تحديث garden_city و focus و badges وترك الـ 15 موديولاً الأخرى كما هي');
-        setStep('verify', '', 'إعادة قراءة الملف من Drive والتأكد من سلامة الـ 15 موديولاً بايت ببايت');
+        setStep('merge', '', 'إضافة المسترجع فوق الموجود حالياً بدون مسح أو تكرار (مع نقل الخانات المتصادمة تلقائياً)');
+        setStep('verify', '', 'إعادة قراءة الملف من Drive والتأكد من صفر تداخل وسلامة الـ 15 موديولاً بايت ببايت');
         $('icon-auth').textContent = '…';
         $('icon-backup').textContent = '2';
         $('icon-merge').textContent = '3';
