@@ -152,6 +152,8 @@ renderer.shadowMap.needsUpdate = true;
 
 let fpsEMA = 60, fpsFrames = 0, lastPerfTime = performance.now();
 let lastStoryWebGLReleased = false, storyImgReady = false;
+let lastStoryHasUpgrade = false, lastStoryPreset = '';
+let grassBladesIM = null, grassTuftCandidates = [], grassActiveCount = 0;
 let mobileSprintToggle = false;
 let storedArchGroups = null;
 
@@ -975,6 +977,16 @@ let villaMetrics = {
   frontWallZ: 0.90,
   frontWallCenterX: -0.25,
   frontWallWidth: 3.40,
+  win2MinX: -1.55,
+  win2MaxX: 1.20,
+  win2MinY: 2.38,
+  win2MaxY: 3.76,
+  win2FrontZ: 0.953,
+  win1MinX: -1.55,
+  win1MaxX: 1.38,
+  win1MinY: 0.42,
+  win1MaxY: 1.86,
+  win1FrontZ: 0.953,
 };
 const highDetailGroup = new THREE.Group();
 scene.add(highDetailGroup);
@@ -1059,16 +1071,23 @@ function computeVillaMetrics(villaMeshes) {
   const topBox = new THREE.Box3();
   const poolBox = new THREE.Box3();
   const frontBox = new THREE.Box3();
+  const win2Box = new THREE.Box3();
+  const win1Box = new THREE.Box3();
   const v = new THREE.Vector3();
   for (const m of villaMeshes) {
     m.updateMatrixWorld(true);
     const matName = (m.material?.name || '').toLowerCase();
     const isPoolMat = matName.includes('pool') || matName.includes('water');
+    const isWinMat = matName.includes('interior_glow');
     const pos = m.geometry?.attributes?.position;
     if (!pos) continue;
     for (let i = 0; i < pos.count; i++) {
       v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
       if (isPoolMat) poolBox.expandByPoint(v);
+      if (isWinMat) {
+        if (v.y >= 2.20 && v.y <= 3.95 && v.z > 0.15) win2Box.expandByPoint(v);
+        if (v.y >= 0.20 && v.y <= 2.15 && v.z > 0.15) win1Box.expandByPoint(v);
+      }
       if (v.y >= 3.20 && v.y <= 4.35) roofBox.expandByPoint(v);
       // Isolate raised brown-capped top stone box sitting ABOVE the main white roof slab (y >= 4.18)
       if (v.y >= 4.18 && v.y <= 4.45) topBox.expandByPoint(v);
@@ -1103,23 +1122,37 @@ function computeVillaMetrics(villaMeshes) {
     villaMetrics.frontWallCenterX = (frontBox.min.x + frontBox.max.x) * 0.5;
     villaMetrics.frontWallWidth = frontBox.max.x - frontBox.min.x;
   }
+  if (!win2Box.isEmpty()) {
+    villaMetrics.win2MinX = win2Box.min.x;
+    villaMetrics.win2MaxX = win2Box.max.x;
+    villaMetrics.win2MinY = win2Box.min.y;
+    villaMetrics.win2MaxY = win2Box.max.y;
+    villaMetrics.win2FrontZ = win2Box.max.z;
+  }
+  if (!win1Box.isEmpty()) {
+    villaMetrics.win1MinX = win1Box.min.x;
+    villaMetrics.win1MaxX = win1Box.max.x;
+    villaMetrics.win1MinY = win1Box.min.y;
+    villaMetrics.win1MaxY = win1Box.max.y;
+    villaMetrics.win1FrontZ = win1Box.max.z;
+  }
 }
 function ensureArchMaterials() {
   if (archMats) return archMats;
   const lanternGlass = new THREE.MeshStandardMaterial({ color: '#FFE8B6', roughness: 0.14, emissive: '#FFBD66', emissiveIntensity: 0.45 });
   const roomTex = createInteriorRoomTexture();
   const glass = new THREE.MeshStandardMaterial({
-    color: '#9EB8BC',
+    color: '#DCE6E8',
     map: qualityMode === 'low' ? null : roomTex,
-    roughness: 0.10,
-    metalness: 0.28,
-    emissive: '#ECC078',
-    emissiveIntensity: 0.0,
+    roughness: 0.14,
+    metalness: 0.14,
+    emissive: '#FFE2B4',
+    emissiveIntensity: qualityMode === 'low' ? 0.0 : 0.24,
   });
   const ledStrip = new THREE.MeshStandardMaterial({ color: '#0A7A50', roughness: 0.22, emissive: '#0BE78A', emissiveIntensity: 0.28 });
   dynamicGlowMats.push(
     { mat: lanternGlass, dayColor: '#FFE8B8', nightColor: '#FFBD66', max: 2.35 },
-    { mat: glass, dayColor: '#9EB8BC', nightColor: '#FFD599', max: 0.85 },
+    { mat: glass, dayColor: '#DCE6E8', nightColor: '#FFD599', dayMin: 0.24, max: 0.92 },
     { mat: ledStrip, dayColor: '#0A7A50', nightColor: '#0BE78A', max: 1.38 }
   );
   archMats = {
@@ -1178,6 +1211,24 @@ function addVillaPoolDetails(detailGrp, mats) {
   const rimR = new THREE.Mesh(new THREE.BoxGeometry(rimT, rimH, pd), mats.creamStucco);
   rimR.position.set(poolMaxX + rimT * 0.5, rimY, pcz);
   detailGrp.add(rimF, rimB, rimL, rimR);
+
+  // Dark-teal inner basin wall liner + 2 submerged aqua entry steps for sunken water depth
+  const linerMat = new THREE.MeshStandardMaterial({ color: '#0B5E75', roughness: 0.35, metalness: 0.08 });
+  const lT = 0.05, lH = 0.10, lY = poolY - 0.005;
+  const linF = new THREE.Mesh(new THREE.BoxGeometry(pw, lH, lT), linerMat);
+  linF.position.set(pcx, lY, poolMaxZ - lT * 0.5);
+  const linB = new THREE.Mesh(new THREE.BoxGeometry(pw, lH, lT), linerMat);
+  linB.position.set(pcx, lY, poolMinZ + lT * 0.5);
+  const linL = new THREE.Mesh(new THREE.BoxGeometry(lT, lH, pd - lT * 2), linerMat);
+  linL.position.set(poolMinX + lT * 0.5, lY, pcz);
+  const linR = new THREE.Mesh(new THREE.BoxGeometry(lT, lH, pd - lT * 2), linerMat);
+  linR.position.set(poolMaxX - lT * 0.5, lY, pcz);
+  const stepMat = new THREE.MeshStandardMaterial({ color: '#3AC3D6', roughness: 0.22, metalness: 0.12 });
+  const step1 = new THREE.Mesh(new THREE.BoxGeometry(Math.min(0.46, pw * 0.26), 0.045, 0.20), stepMat);
+  step1.position.set(poolMinX + 0.28, poolY + 0.012, poolMinZ + 0.14);
+  const step2 = new THREE.Mesh(new THREE.BoxGeometry(Math.min(0.46, pw * 0.26), 0.032, 0.20), stepMat);
+  step2.position.set(poolMinX + 0.28, poolY - 0.004, poolMinZ + 0.34);
+  detailGrp.add(linF, linB, linL, linR, step1, step2);
 
   // Shiny Chrome Pool Ladder anchored on front-right edge dipping into water
   const lx = poolMaxX - 0.32, lz = poolMaxZ + 0.04;
@@ -1339,8 +1390,8 @@ function addVillaThirdStory(grp, detailGrp, mats, railMat, height = 2.22, hasCol
   if (detailGrp) addBalconySlidingDoorAndProps(detailGrp, mats, cx, y0, balZ0, balD, w);
 }
 
-function buildArchitecturalUpgrade(preset, grp, detailGrp) {
-  const mats = ensureArchMaterials();
+function buildArchitecturalUpgrade(preset, grp, detailGrp, overrideMats = null) {
+  const mats = overrideMats || ensureArchMaterials();
   const cx = villaMetrics.roofCenterX, cz = villaMetrics.roofCenterZ;
   const roofTopY = villaMetrics.roofTopY;
   const awnW = Math.min(2.10, villaMetrics.frontWallWidth * 0.65);
@@ -2193,6 +2244,51 @@ async function loadWorld() {
         m.roughness = 0.11;
       }
       if (m.name === 'Mat_Island_Terrain_Web' || m.name === 'Mat_Mountain_Web') m.vertexColors = true;
+      if (m.name === 'Mat_Island_Terrain_Web') {
+        m.roughness = 0.91;
+        m.metalness = 0.0;
+        m.onBeforeCompile = (shader) => {
+          shader.uniforms.uMeadowTime = oceanUniforms.uTime;
+          shader.vertexShader = shader.vertexShader
+            .replace('#include <common>', '#include <common>\nvarying vec3 vMeadowWorldPos;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMeadowWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+          shader.fragmentShader = shader.fragmentShader
+            .replace('#include <common>', `#include <common>
+uniform float uMeadowTime;
+varying vec3 vMeadowWorldPos;
+float mzHash(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+}
+float mzNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = mzHash(i);
+  float b = mzHash(i + vec2(1.0, 0.0));
+  float c = mzHash(i + vec2(0.0, 1.0));
+  float d = mzHash(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}`)
+            .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  float grassMask = smoothstep(0.03, 0.14, diffuseColor.g - max(diffuseColor.r, diffuseColor.b));
+  if (grassMask > 0.01) {
+    vec2 wp = vMeadowWorldPos.xz;
+    float broad = mzNoise(wp * 0.065);
+    float med = mzNoise(wp * 0.36 + vec2(7.3, 19.1));
+    float fine = mzNoise(wp * 2.8 + vec2(3.1, 11.7));
+    float windSheen = sin(wp.x * 0.14 + wp.y * 0.10 - uMeadowTime * 1.5) * 0.045;
+    vec3 deepTurf = diffuseColor.rgb * vec3(0.76, 0.86, 0.72);
+    vec3 sunlitMeadow = diffuseColor.rgb * vec3(1.18, 1.15, 0.84) + vec3(0.025, 0.032, 0.0);
+    vec3 meadow = mix(deepTurf, sunlitMeadow, broad * 0.68 + med * 0.32);
+    meadow *= (0.87 + fine * 0.24 + windSheen);
+    diffuseColor.rgb = mix(diffuseColor.rgb, meadow, grassMask);
+  }
+}`);
+        };
+        m.customProgramCacheKey = () => 'nizamy_meadow_terrain_v55';
+        m.needsUpdate = true;
+      }
     });
 
     if (obj.name.includes('Pier_Boat') || obj.parent?.name?.includes('Pier_Boat')) {
@@ -2230,6 +2326,7 @@ async function loadWorld() {
   buildMountainWaterfallLights(terrainGltf.scene);
   buildContinuousRiver(terrainGltf.scene);
   buildMountainSpiralTrail(terrainGltf.scene);
+  buildLivingGrassMeadow();
   buildVoteStructures();
   applyWorldState(worldState, false);
   initNameplatePool();
@@ -2262,7 +2359,7 @@ async function loadWorld() {
   const totalResCap = Math.max(1, byKind.villa.length + byKind.cottage.length + byKind.cottage_sand.length);
 
   const dummy = new THREE.Object3D();
-  const darkGlass = new THREE.Color('#1C3538');
+  const darkGlass = new THREE.Color('#D2E0E4');
   const warmGlass = new THREE.Color('#FFB86C');
 
   for (const kind of Object.keys(byKind)) {
@@ -2281,16 +2378,28 @@ async function loadWorld() {
 
       const mat = srcMesh.material.clone();
       const isWin = nm.includes('interior_glow') || nm.includes('cottage_glow');
+      const isOuterGlass = nm.includes('emerald_glass');
       const isWater = nm.includes('water') || nm.includes('pool');
+
+      if (isOuterGlass) {
+        mat.transparent = true;
+        mat.opacity = 0.16;
+        mat.color = new THREE.Color('#BCE8F0');
+        mat.roughness = 0.06;
+        mat.metalness = 0.28;
+        mat.depthWrite = false;
+        mat.emissive = new THREE.Color('#000000');
+        mat.emissiveIntensity = 0.0;
+      }
 
       if (isWater) {
         mat.emissive = new THREE.Color('#000000');
         mat.emissiveIntensity = 0.0;
-        mat.roughness = kind === 'villa' ? 0.05 : 0.10;
+        mat.roughness = kind === 'villa' ? 0.04 : 0.10;
         if (kind === 'villa') {
-          // Animated sparkling swimming-pool caustics shader!
-          mat.color = new THREE.Color('#1CC5DC');
-          mat.metalness = 0.22;
+          // Realistic sunken ceramic-tile mosaic pool with gentle refraction & delicate sun shimmer
+          mat.color = new THREE.Color('#149EB5');
+          mat.metalness = 0.26;
           mat.onBeforeCompile = (shader) => {
             shader.uniforms.uPoolTime = oceanUniforms.uTime;
             shader.vertexShader = shader.vertexShader
@@ -2301,13 +2410,23 @@ async function loadWorld() {
               .replace(
                 '#include <color_fragment>',
                 `#include <color_fragment>
-                float pw1 = sin(vPoolPos.x * 16.0 + uPoolTime * 2.6 + sin(vPoolPos.z * 11.0 - uPoolTime * 1.4));
-                float pw2 = cos(vPoolPos.z * 19.0 - uPoolTime * 2.2 + cos(vPoolPos.x * 13.0 + uPoolTime * 1.7));
-                float caustic = smoothstep(0.35, 0.96, (pw1 + pw2) * 0.5);
-                diffuseColor.rgb = mix(vec3(0.06, 0.62, 0.78), vec3(0.80, 0.98, 1.0), caustic * 0.58);`
+                vec2 refUV = vPoolPos.xz * 7.2 + vec2(sin(vPoolPos.z * 9.0 + uPoolTime * 1.7), cos(vPoolPos.x * 8.5 - uPoolTime * 1.5)) * 0.08;
+                vec2 cell = fract(refUV);
+                vec2 tileId = floor(refUV);
+                float grout = 1.0 - smoothstep(0.03, 0.075, min(min(cell.x, 1.0 - cell.x), min(cell.y, 1.0 - cell.y)));
+                float tileVar = fract(sin(dot(tileId, vec2(12.9898, 78.233))) * 43758.5453);
+                vec3 tileCol = mix(vec3(0.04, 0.48, 0.68), vec3(0.10, 0.68, 0.84), tileVar);
+                tileCol = mix(tileCol, vec3(0.54, 0.90, 0.96), grout * 0.48);
+                float edgeDist = min(min(abs(vPoolPos.x - ${villaMetrics.poolMinX.toFixed(3)}), abs(vPoolPos.x - ${villaMetrics.poolMaxX.toFixed(3)})), min(abs(vPoolPos.z - ${villaMetrics.poolMinZ.toFixed(3)}), abs(vPoolPos.z - ${villaMetrics.poolMaxZ.toFixed(3)})));
+                float depthShade = smoothstep(0.0, 0.34, edgeDist);
+                vec3 basinCol = mix(tileCol * 0.66, tileCol, depthShade);
+                float shim1 = sin(vPoolPos.x * 13.5 + vPoolPos.z * 9.2 + uPoolTime * 2.1);
+                float shim2 = cos(vPoolPos.x * 10.8 - vPoolPos.z * 14.6 - uPoolTime * 1.8);
+                float shimmer = pow(max(0.0, (shim1 * shim2 + 0.25) * 0.82), 4.0);
+                diffuseColor.rgb = mix(basinCol, vec3(0.84, 0.98, 1.0), shimmer * 0.34);`
               );
           };
-          mat.customProgramCacheKey = () => 'nizamy_pool_caustics_v54';
+          mat.customProgramCacheKey = () => 'nizamy_pool_mosaic_v55';
         }
       }
       if (isWin) {
@@ -2318,22 +2437,36 @@ async function loadWorld() {
         mat.metalness = 0.18;
         mat.emissive = new THREE.Color('#FFB058');
         mat.emissiveIntensity = 0.0;
-        // Modulate emissive radiance per instance via instanceColor so 65% glow warm at night, 0% by day!
+        // Triplanar upright interior room texture + per-instance warm night modulation!
         mat.onBeforeCompile = (shader) => {
-          shader.fragmentShader = shader.fragmentShader.replace(
-            '#include <emissivemap_fragment>',
-            `#include <emissivemap_fragment>
-            #ifdef USE_INSTANCING_COLOR
-              totalEmissiveRadiance *= vColor;
-            #endif`
-          );
+          shader.vertexShader = shader.vertexShader
+            .replace('#include <common>', '#include <common>\nvarying vec3 vWinP;\nvarying vec3 vWinN;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWinP = position;\nvWinN = normal;');
+          shader.fragmentShader = shader.fragmentShader
+            .replace('#include <common>', '#include <common>\nvarying vec3 vWinP;\nvarying vec3 vWinN;')
+            .replace(
+              '#include <map_fragment>',
+              `#ifdef USE_MAP
+                vec2 triUv = vec2(fract((abs(vWinN.x) > 0.5 ? vWinP.z : vWinP.x) * 0.82 + 0.5), clamp(fract((vWinP.y - 0.25) * 0.52), 0.04, 0.96));
+                vec4 sampledDiffuseColor = texture2D( map, triUv );
+                diffuseColor *= sampledDiffuseColor;
+              #endif`
+            )
+            .replace(
+              '#include <emissivemap_fragment>',
+              `#include <emissivemap_fragment>
+              #ifdef USE_INSTANCING_COLOR
+                totalEmissiveRadiance *= vColor;
+              #endif`
+            );
         };
+        mat.customProgramCacheKey = () => 'nizamy_win_triplanar_v55';
       }
 
       const imCap = kind === 'villa' ? totalResCap : list.length;
       const im = new THREE.InstancedMesh(srcMesh.geometry, mat, imCap);
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      im.castShadow = !isWater;
+      im.castShadow = !isWater && !isOuterGlass;
       im.receiveShadow = true;
       im.count = 0; // packed in applyLiveData so zero hidden plots are ever drawn!
       const triCount = srcMesh.geometry.index ? srcMesh.geometry.index.count / 3 : srcMesh.geometry.attributes.position.count / 3;
@@ -2636,6 +2769,7 @@ function applyLiveData(live) {
   }
   if (fountainDropIM) fountainDropIM.count = activeFountains.length * 24;
   if (fountainRippleIM) fountainRippleIM.count = activeFountains.length * 2;
+  refreshLivingGrassMeadow();
 
   refreshWindowColors();
   if (live.worldState && typeof live.worldState === 'object') {
@@ -2651,12 +2785,14 @@ function applyLiveData(live) {
 function refreshWindowColors() {
   for (const h of houseWindowEntries) {
     const vList = h.entry.visibleList || [];
-    h.mat.emissiveIntensity = 1.75 * currentCityOn;
+    const dayWarm = qualityMode === 'low' ? 0.0 : 0.18 * (1.0 - currentCityOn);
+    h.mat.emissiveIntensity = dayWarm + 1.75 * currentCityOn;
     if (h.im.instanceColor) {
-      lerpColorInto(_c1, '#1C3538', '#FFB86C', currentCityOn);
+      lerpColorInto(_c1, '#D2E0E4', '#FFB86C', currentCityOn);
+      lerpColorInto(_c2, '#D2E0E4', '#273940', currentCityOn);
       for (let i = 0; i < vList.length; i++) {
         const isLit = ((vList[i].id * 2654435761) >>> 0) % 100 < 65;
-        h.im.setColorAt(i, (isLit && currentCityOn > 0.01) ? _c1 : h.darkGlass);
+        h.im.setColorAt(i, (isLit && currentCityOn > 0.01) ? _c1 : _c2);
       }
       h.im.instanceColor.needsUpdate = true;
     }
@@ -2711,15 +2847,23 @@ function applyQualityMode(mode, isManual = true) {
   const isLow = qualityMode === 'low';
   highDetailGroup.visible = !isLow;
   const rTex = isLow ? null : createInteriorRoomTexture();
-  if (archMats?.glass && archMats.glass.map !== rTex) {
-    archMats.glass.map = rTex;
-    archMats.glass.needsUpdate = true;
+  if (archMats?.glass) {
+    if (archMats.glass.map !== rTex) {
+      archMats.glass.map = rTex;
+      archMats.glass.needsUpdate = true;
+    }
+    archMats.glass.emissiveIntensity = isLow ? 0.92 * currentCityOn : 0.24 + (0.92 - 0.24) * currentCityOn;
   }
   for (const h of houseWindowEntries) {
     if (h.mat && h.mat.map !== rTex) {
       h.mat.map = rTex;
       h.mat.needsUpdate = true;
     }
+  }
+  refreshWindowColors();
+  if (grassBladesIM) {
+    grassBladesIM.visible = !isLow;
+    grassBladesIM.count = qualityMode === 'high' ? grassActiveCount : (qualityMode === 'medium' ? Math.floor(grassActiveCount * 0.48) : 0);
   }
   const rainFrac = qualityMode === 'high' ? 1.0 : (qualityMode === 'medium' ? 0.6 : 0.25);
   rainGeo.setDrawRange(0, Math.floor(RAIN_COUNT * rainFrac) * 2);
@@ -3713,6 +3857,191 @@ function buildMountainSpiralTrail(terrainScene) {
   }
 }
 
+function buildGrassTuftGeometry() {
+  const pos = [];
+  const norm = [];
+  const bends = [];
+  const idx = [];
+  const blades = 6;
+  let vi = 0;
+  for (let b = 0; b < blades; b++) {
+    const ang = (b / blades) * Math.PI * 2 + (b % 2) * 0.28;
+    const rad = 0.05 + (b % 3) * 0.036;
+    const ox = Math.cos(ang) * rad;
+    const oz = Math.sin(ang) * rad;
+    const tx = -Math.sin(ang), tz = Math.cos(ang); // blade width axis
+    const nx = Math.cos(ang), nz = Math.sin(ang);  // outward lean axis
+    const h = 0.22 + ((b * 37) % 100) / 100 * 0.20;
+    const w0 = 0.115, w1 = 0.068;
+    const lean1 = 0.07 + (b % 2) * 0.04;
+    const lean2 = 0.18 + (b % 3) * 0.05;
+
+    // 0: base left, 1: base right, 2: mid left, 3: mid right, 4: tip
+    const pts = [
+      [ox - tx * w0, 0.0,      oz - tz * w0, 0.0],
+      [ox + tx * w0, 0.0,      oz + tz * w0, 0.0],
+      [ox + nx * lean1 - tx * w1, h * 0.54, oz + nz * lean1 - tz * w1, 0.38],
+      [ox + nx * lean1 + tx * w1, h * 0.54, oz + nz * lean1 + tz * w1, 0.38],
+      [ox + nx * lean2,           h,        oz + nz * lean2,           1.0],
+    ];
+    for (const p of pts) {
+      pos.push(p[0], p[1], p[2]);
+      norm.push(0.0, 1.0, 0.0); // Straight UP so grass harmonizes seamlessly with sunlit turf!
+      bends.push(p[3]);
+    }
+    // 3 triangles per blade (18 tris total per tuft)
+    idx.push(vi + 0, vi + 1, vi + 2, vi + 1, vi + 3, vi + 2, vi + 2, vi + 3, vi + 4);
+    vi += 5;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
+  geo.setAttribute('aBend', new THREE.Float32BufferAttribute(bends, 1));
+  geo.setIndex(idx);
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+function isNearRiverOrPool(x, z, margin = 2.5) {
+  if (Math.hypot(x, z + 49.0) <= 8.15 + margin) return true;
+  for (let i = 0; i < riverSpinePts.length - 1; i++) {
+    const a = riverSpinePts[i], b = riverSpinePts[i + 1];
+    const abx = b.x - a.x, abz = b.z - a.z;
+    const len2 = abx * abx + abz * abz;
+    if (len2 < 1e-4) continue;
+    const t = Math.max(0, Math.min(1, ((x - a.x) * abx + (z - a.z) * abz) / len2));
+    const cx = a.x + abx * t, cz = a.z + abz * t;
+    const hw = a.hw + (b.hw - a.hw) * t;
+    if (Math.hypot(x - cx, z - cz) <= hw + margin) return true;
+  }
+  return false;
+}
+
+function buildLivingGrassMeadow() {
+  if (grassBladesIM) return;
+  grassTuftCandidates = [];
+  const palette = ['#3FA645', '#4EB84A', '#62C852', '#35943E', '#76D358'];
+  const tipGold = '#96D95E';
+
+  // Deterministic PRNG (Mulberry32) so meadow clusters look natural & identical every load
+  let seed = 0x4E495A41;
+  const rand = () => {
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  const MAX_TESTS = 7200;
+  const TARGET_TUFTS = 3800;
+  for (let i = 0; i < MAX_TESTS && grassTuftCandidates.length < TARGET_TUFTS; i++) {
+    const ang = rand() * Math.PI * 2;
+    const r = Math.sqrt(rand() * (108 * 108 - 21.5 * 21.5) + 21.5 * 21.5);
+    const x = Math.cos(ang) * r;
+    const z = Math.sin(ang) * r;
+
+    // Gentle organic clustering so meadow shows lush beds & mown open pockets
+    const patch = Math.sin(x * 0.085) * Math.cos(z * 0.085) + 0.45 * Math.sin(x * 0.21 + z * 0.17);
+    if (patch < -0.58 && rand() < 0.72) continue;
+
+    if (isNearRiverOrPool(x, z, 2.5)) continue;
+    let nearBoulder = false;
+    for (let bi = 0; bi < boulderColliders.length; bi++) {
+      const b = boulderColliders[bi];
+      if (Math.hypot(x - b.x, z - b.z) < b.r + 1.3) { nearBoulder = true; break; }
+    }
+    if (nearBoulder) continue;
+
+    const g = sampleGround(x, z, 8.0);
+    if (g.surface !== 'grass' || g.y <= 1.35 || g.y >= 7.6 || g.normalY <= 0.88) continue;
+
+    // 4 cardinal margin checks so zero tufts ever poke into stone ring roads, walkways, or plaza borders
+    const gE = sampleGround(x + 1.25, z, 8.0);
+    const gW = sampleGround(x - 1.25, z, 8.0);
+    const gN = sampleGround(x, z - 1.25, 8.0);
+    const gS = sampleGround(x, z + 1.25, 8.0);
+    if (gE.surface !== 'grass' || gW.surface !== 'grass' || gN.surface !== 'grass' || gS.surface !== 'grass') continue;
+
+    const isGold = rand() < 0.07;
+    const colorHex = isGold ? tipGold : palette[Math.floor(rand() * palette.length)];
+    grassTuftCandidates.push({
+      x, y: g.y - 0.03, z,
+      rotY: rand() * Math.PI * 2,
+      sx: 0.95 + rand() * 0.60,
+      sy: 0.85 + rand() * 0.55,
+      colorHex,
+    });
+  }
+
+  const tuftGeo = buildGrassTuftGeometry();
+  const grassMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    roughness: 0.88,
+    metalness: 0.0,
+    side: THREE.DoubleSide,
+  });
+  grassMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uGrassTime = oceanUniforms.uTime;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aBend;\nuniform float uGrassTime;\nvarying float vBend;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+vBend = aBend;
+#ifdef USE_INSTANCING
+  vec3 instPos = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
+#else
+  vec3 instPos = vec3(0.0);
+#endif
+float gust = sin(instPos.x * 0.13 + instPos.z * 0.09 - uGrassTime * 2.15) * 0.65
+           + sin(instPos.x * 0.34 - instPos.z * 0.27 + uGrassTime * 3.35) * 0.35;
+float bendSq = aBend * aBend;
+transformed.x += gust * 0.16 * bendSq;
+transformed.z += gust * 0.11 * bendSq;
+transformed.y -= abs(gust) * 0.032 * bendSq;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vBend;')
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize( vNormal );')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(0.90, 1.22, vBend);');
+  };
+  grassMat.customProgramCacheKey = () => 'nizamy_grass_wind_v55b';
+
+  grassBladesIM = new THREE.InstancedMesh(tuftGeo, grassMat, Math.max(1, grassTuftCandidates.length));
+  grassBladesIM.castShadow = false;
+  grassBladesIM.receiveShadow = true;
+  grassBladesIM.frustumCulled = false;
+  scene.add(grassBladesIM);
+  refreshLivingGrassMeadow();
+}
+
+function refreshLivingGrassMeadow() {
+  if (!grassBladesIM || !grassTuftCandidates.length) return;
+  const dummy = new THREE.Object3D();
+  const col = new THREE.Color();
+  let kept = 0;
+  for (let i = 0; i < grassTuftCandidates.length; i++) {
+    const t = grassTuftCandidates[i];
+    let hitBld = false;
+    for (let bi = 0; bi < buildingColliders.length; bi++) {
+      const c = buildingColliders[bi];
+      if (Math.hypot(t.x - c.x, t.z - c.z) < 3.6) { hitBld = true; break; }
+    }
+    if (hitBld) continue;
+    dummy.position.set(t.x, t.y, t.z);
+    dummy.rotation.set(0, t.rotY, 0);
+    dummy.scale.set(t.sx, t.sy, t.sx);
+    dummy.updateMatrix();
+    grassBladesIM.setMatrixAt(kept, dummy.matrix);
+    col.set(t.colorHex);
+    grassBladesIM.setColorAt(kept, col);
+    kept++;
+  }
+  grassActiveCount = kept;
+  grassBladesIM.instanceMatrix.needsUpdate = true;
+  if (grassBladesIM.instanceColor) grassBladesIM.instanceColor.needsUpdate = true;
+  const isLow = qualityMode === 'low';
+  grassBladesIM.visible = !isLow;
+  grassBladesIM.count = qualityMode === 'high' ? grassActiveCount : (qualityMode === 'medium' ? Math.floor(grassActiveCount * 0.48) : 0);
+}
+
 function buildVoteStructures() {
   if (voteStructs.seawall.children.length) return;
   const stoneMat = new THREE.MeshStandardMaterial({ color: '#7D8785', roughness: 0.90 });
@@ -4338,7 +4667,8 @@ function applyTimeOfDay(hour) {
   pierLight.intensity = 120 * cityOn;
 
   dynamicGlowMats.forEach((d) => {
-    d.mat.emissiveIntensity = d.max * cityOn;
+    const baseMin = (d.dayMin && qualityMode !== 'low') ? d.dayMin : 0;
+    d.mat.emissiveIntensity = baseMin + (d.max - baseMin) * cityOn;
     if (d.dayColor && d.nightColor) d.mat.color.copy(lerpColorInto(_c2, d.dayColor, d.nightColor, cityOn));
   });
   refreshWindowColors();
@@ -4644,78 +4974,140 @@ function renderIsolatedHousePedestal(pl, size = 880) {
   let offR = null;
   storyTransparentCleared = false;
   storyBoundingSphereFit = false;
+  lastStoryHasUpgrade = false;
+  lastStoryPreset = '';
+  const disposableMats = [];
+  const disposableGeos = [];
   try {
     offR = new THREE.WebGLRenderer({ canvas: offCv, alpha: true, antialias: true, preserveDrawingBuffer: true });
     offR.setClearColor(0x000000, 0);
     offR.setSize(size, size, false);
     offR.outputColorSpace = THREE.SRGBColorSpace;
     offR.toneMapping = THREE.ACESFilmicToneMapping;
-    offR.toneMappingExposure = 1.08;
+    offR.toneMappingExposure = 1.12;
     storyTransparentCleared = true;
 
     const sc = new THREE.Scene();
     sc.background = null;
-    sc.add(new THREE.HemisphereLight('#9FD8C8', '#1C352C', 1.15));
+    sc.add(new THREE.HemisphereLight('#A8E2D2', '#203E32', 1.25));
     const key = new THREE.DirectionalLight('#FFE5B8', 2.45);
-    key.position.set(10, 14, 12);
+    key.position.set(10, 15, 12);
     sc.add(key);
-    const rim = new THREE.DirectionalLight('#0BE78A', 0.95);
-    rim.position.set(-10, 7, -9);
+    const rim = new THREE.DirectionalLight('#0BE78A', 1.0);
+    rim.position.set(-10, 8, -9);
     sc.add(rim);
-    const warmFront = new THREE.PointLight('#FFB86C', 14, 16);
-    warmFront.position.set(0, 2.5, 5.2);
+    const warmFront = new THREE.PointLight('#FFB86C', 18, 22);
+    warmFront.position.set(1.5, 4.2, 6.5);
     sc.add(warmFront);
 
-    // Subject group (pedestal + gold rim + house) for exact BoundingSphere framing
+    // Subject group (pedestal + gold rim + FULL upgraded house) for exact BoundingSphere framing
     const subjectGrp = new THREE.Group();
 
-    const ped = new THREE.Mesh(
-      new THREE.CylinderGeometry(4.5, 4.9, 0.85, 48),
-      [
-        new THREE.MeshStandardMaterial({ color: '#133529', roughness: 0.72 }),
-        new THREE.MeshStandardMaterial({ color: '#2E6A4C', roughness: 0.85 }),
-        new THREE.MeshStandardMaterial({ color: '#0B2018', roughness: 0.8 }),
-      ]
-    );
+    const pedGeo = new THREE.CylinderGeometry(4.5, 4.9, 0.85, 48);
+    const pedMats = [
+      new THREE.MeshStandardMaterial({ color: '#133529', roughness: 0.72 }),
+      new THREE.MeshStandardMaterial({ color: '#2E6A4C', roughness: 0.85 }),
+      new THREE.MeshStandardMaterial({ color: '#0B2018', roughness: 0.8 }),
+    ];
+    disposableGeos.push(pedGeo);
+    disposableMats.push(...pedMats);
+    const ped = new THREE.Mesh(pedGeo, pedMats);
     ped.position.y = -0.425;
     subjectGrp.add(ped);
 
-    const goldRim = new THREE.Mesh(
-      new THREE.TorusGeometry(4.52, 0.11, 14, 56),
-      new THREE.MeshStandardMaterial({ color: '#FABE23', roughness: 0.32, metalness: 0.68 })
-    );
+    const rimGeo = new THREE.TorusGeometry(4.52, 0.11, 14, 56);
+    const rimMat = new THREE.MeshStandardMaterial({ color: '#FABE23', roughness: 0.32, metalness: 0.68 });
+    disposableGeos.push(rimGeo);
+    disposableMats.push(rimMat);
+    const goldRim = new THREE.Mesh(rimGeo, rimMat);
     goldRim.rotation.x = Math.PI / 2;
     goldRim.position.y = -0.02;
     subjectGrp.add(goldRim);
 
-    const prims = (storedArchGroups && storedArchGroups[pl.kind]) || [];
+    const lv = getHouseLevel(pl);
+    const renderKind = (pl.id <= 125 || lv.cur.useVilla) ? 'villa' : pl.kind;
+    const prims = (storedArchGroups && storedArchGroups[renderKind]) || [];
     const houseGrp = new THREE.Group();
+    const roomTex = createInteriorRoomTexture();
     for (const srcMesh of prims) {
       const m = srcMesh.material.clone();
       const nm = (m.name || '').toLowerCase();
-      if (nm.includes('interior_glow') || nm.includes('cottage_glow') || nm.includes('window')) {
+      if (nm.includes('emerald_glass')) {
+        m.transparent = true;
+        m.opacity = 0.16;
+        m.color = new THREE.Color('#BCE8F0');
+        m.roughness = 0.06;
+        m.metalness = 0.28;
+        m.depthWrite = false;
+      } else if (nm.includes('interior_glow') || nm.includes('cottage_glow') || nm.includes('window')) {
+        m.map = roomTex;
         m.emissive = new THREE.Color('#FFB86C');
-        m.emissiveIntensity = 2.2;
-        m.color = new THREE.Color('#FFE4B0');
+        m.emissiveIntensity = 0.95;
+        m.color = new THREE.Color('#FFE8C2');
+        m.needsUpdate = true;
+      } else if (nm.includes('pool') || nm.includes('water')) {
+        m.color = new THREE.Color('#14A3BD');
+        m.roughness = 0.06;
+        m.metalness = 0.24;
+        m.emissive = new THREE.Color('#053A4A');
+        m.emissiveIntensity = 0.18;
       }
+      disposableMats.push(m);
       houseGrp.add(new THREE.Mesh(srcMesh.geometry, m));
     }
+
+    // Attach FULL architectural upgrade + high-detail interiors using isolated cloned materials!
+    const baseMats = ensureArchMaterials();
+    const storyMats = {};
+    for (const k of Object.keys(baseMats)) {
+      storyMats[k] = baseMats[k].clone();
+      disposableMats.push(storyMats[k]);
+    }
+    if (storyMats.glass) {
+      storyMats.glass.map = roomTex;
+      storyMats.glass.color.set('#FFE8C2');
+      storyMats.glass.emissive.set('#FFB86C');
+      storyMats.glass.emissiveIntensity = 0.90;
+      storyMats.glass.needsUpdate = true;
+    }
+    if (storyMats.lanternGlass) storyMats.lanternGlass.emissiveIntensity = 1.95;
+    if (storyMats.ledStrip) storyMats.ledStrip.emissiveIntensity = 1.15;
+
+    const upGrp = new THREE.Group();
+    const detGrp = new THREE.Group();
+    buildArchitecturalUpgrade(lv.cur.archPreset, upGrp, detGrp, storyMats);
+    upGrp.traverse((c) => {
+      if (c.isMesh) {
+        if (c.geometry) disposableGeos.push(c.geometry);
+        if (c.material && !disposableMats.includes(c.material)) disposableMats.push(c.material);
+      }
+    });
+    detGrp.traverse((c) => {
+      if (c.isMesh) {
+        if (c.geometry) disposableGeos.push(c.geometry);
+        if (c.material && !disposableMats.includes(c.material)) disposableMats.push(c.material);
+      }
+    });
+    houseGrp.add(upGrp, detGrp);
+    lastStoryHasUpgrade = (upGrp.children.length > 0 || detGrp.children.length > 0);
+    lastStoryPreset = lv.cur.archPreset || '';
+
     const b = new THREE.Box3().setFromObject(houseGrp);
     const ctr = b.getCenter(new THREE.Vector3());
     const sz = b.getSize(new THREE.Vector3());
-    const fitScale = 5.2 / Math.max(sz.x, sz.z, sz.y * 0.9, 1);
+    const fitScale = Math.min(5.3 / Math.max(sz.x, sz.z, 1), 6.8 / Math.max(sz.y, 1));
     houseGrp.scale.setScalar(fitScale);
     houseGrp.position.set(-ctr.x * fitScale, -b.min.y * fitScale, -ctr.z * fitScale);
-    houseGrp.rotation.y = 0.42;
+    houseGrp.rotation.y = 0.34;
     subjectGrp.add(houseGrp);
     sc.add(subjectGrp);
 
-    // Frame full house + golden pedestal using BoundingSphere * 1.35 margin (ZERO clipping!)
+    // Frame full upgraded house + golden pedestal using BoundingSphere * 1.32 margin (ZERO clipping!)
     const sp = new THREE.Box3().setFromObject(subjectGrp).getBoundingSphere(new THREE.Sphere());
     const fovDeg = 34;
-    const camDist = (sp.radius * 1.35) / Math.sin(THREE.MathUtils.degToRad(fovDeg) * 0.5);
+    const camDist = (sp.radius * 1.32) / Math.sin(THREE.MathUtils.degToRad(fovDeg) * 0.5);
     const cam = new THREE.PerspectiveCamera(fovDeg, 1, 0.2, 120);
-    const dir = new THREE.Vector3(0, 0.42, 0.91).normalize();
+    const dir = new THREE.Vector3(0.22, 0.34, 0.91).normalize();
     cam.position.copy(sp.center).addScaledVector(dir, camDist);
     cam.lookAt(sp.center);
     storyBoundingSphereFit = true;
@@ -4729,6 +5121,8 @@ function renderIsolatedHousePedestal(pl, size = 880) {
     octx.drawImage(offCv, 0, 0);
     return out;
   } finally {
+    for (const g of disposableGeos) { try { g.dispose(); } catch {} }
+    for (const m of disposableMats) { try { m.dispose(); } catch {} }
     if (offR) {
       offR.dispose();
       offR.forceContextLoss?.();
@@ -6379,7 +6773,17 @@ window.__getUpgradeState = () => {
     activeBoatWaterY: activeBoat ? Number(getWaterSurfaceY(activeBoat.group.position.x, activeBoat.group.position.z).toFixed(3)) : null,
     highDetailVisible: highDetailGroup.visible,
     interiorTexActive: Boolean(archMats?.glass?.map),
+    grassTuftCount: grassBladesIM ? grassBladesIM.count : 0,
+    grassActiveCount,
+    grassVisible: grassBladesIM ? grassBladesIM.visible : false,
+    lastStoryHasUpgrade,
+    lastStoryPreset,
   };
+};
+window.__openStoryByPlotId = async (id) => {
+  const pl = basePlotsById.get(Number(id));
+  if (pl) await openIsolatedStoryCard(pl);
+  return { ok: Boolean(pl), lastStoryHasUpgrade, lastStoryPreset };
 };
 window.__getPlotWorldPos = (id) => {
   const pl = basePlotsById.get(Number(id));
