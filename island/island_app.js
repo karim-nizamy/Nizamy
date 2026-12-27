@@ -60,10 +60,14 @@ function mosqueLocalToWorld(lx, lz) {
   return { x: lx * MOSQUE_COS + lz * MOSQUE_SIN, z: -lx * MOSQUE_SIN + lz * MOSQUE_COS };
 }
 let grandMosqueGroup = null, mosqueDoorLeftPivot = null, mosqueDoorRightPivot = null;
-let mosqueDoorOpen = 0, mosqueDoorTarget = 0, mosqueDoorWasOpen = false;
-let mosqueInteriorLight = null, mosqueFountainDrops = [], mosqueLampGlowMats = [];
+let mosqueDoorOpen = 0, mosqueDoorAngle = 0, mosqueDoorVel = 0, mosqueDoorTarget = 0, mosqueDoorWasOpen = false;
+let mosqueInteriorLight = null, mosqueFountainRipples = [], mosqueLampGlowMats = [];
 let playerInsideMosque = false, mosqueTexturesCache = null;
 let mosquePortalPlaqueCv = null, mosquePortalPlaqueTex = null;
+let houseIntTexCache = null, walkableHouseRecords = [], walkableHouseIds = new Set();
+let walkableHouseClickMeshes = [], activeWalkHouseId = null, activeWalkHouseFloor = '';
+let storyWalkableMatsCache = null;
+const walkableHousesGroup = new THREE.Group();
 let storyTransparentCleared = false, storyBoundingSphereFit = false;
 let boatBoxCollider = null;
 let pierDeckWalkable = false;
@@ -701,9 +705,21 @@ scene.add(voteStructGroup);
 let lighthouseBeamGroup = null;
 let lighthouseLanternMat = null;
 
+// Hidden Back-Mountain Secret Vault state (future underground tribe/cave expansion)
+let secretVaultGroup = null;
+let secretVaultLeftDoor = null;
+let secretVaultRightDoor = null;
+let secretVaultPos = { x: 0, y: 2.4, z: -124 };
+let secretVaultFacingAng = Math.PI;
+let secretVaultOpen = 0.0;
+let secretVaultUnlocked = false;
+let secretVaultRuneMat = null;
+let secretVaultFlameMats = [];
+let secretVaultHintVisible = false;
+
 // Future season expansion module registry (loaded dynamically later when enabled in unlockedModules)
 const MODULE_REGISTRY = {
-  mountain_cave: null,
+  mountain_cave: () => { secretVaultUnlocked = true; },
   tribes_animals: null,
   neighbor_islands: null,
   island_airport: null,
@@ -2577,26 +2593,73 @@ function buildGrandMosque() {
   frontRoof.position.set(0, floorY + riwaqH + 0.02, -7.42);
   root.add(frontRoof);
 
-  // Courtyard Octagonal Marble Ablution Fountain (x = 0, z = -5.7)
-  const fBase = tagMosque(new THREE.Mesh(new THREE.CylinderGeometry(1.12, 1.18, 0.56, 8), matMarble));
-  fBase.position.set(0, floorY + 0.28, -5.7);
-  const fRim = tagMosque(new THREE.Mesh(new THREE.TorusGeometry(1.06, 0.09, 10, 8), matGold));
-  fRim.rotation.x = Math.PI / 2; fRim.rotation.z = Math.PI / 8; fRim.position.set(0, floorY + 0.56, -5.7);
-  const fWater = new THREE.Mesh(new THREE.CircleGeometry(0.98, 8), matWater);
-  fWater.rotation.x = -Math.PI / 2; fWater.position.set(0, floorY + 0.52, -5.7);
-  const fSpout = tagMosque(new THREE.Mesh(makeTurnedColumnGeometry(0.16, 1.12), matMarble));
-  fSpout.position.set(0, floorY + 0.28, -5.7);
-  const fBowl = tagMosque(new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.18, 0.20, 8), matGold));
-  fBowl.position.set(0, floorY + 1.04, -5.7);
+  // Courtyard Octagonal Marble Ablution Fountain on RIGHT side of entrance (local x = -3.35 -> World +X right when entering!)
+  const fX = -3.35, fZ = -5.7;
+  const fBase = tagMosque(new THREE.Mesh(new THREE.CylinderGeometry(1.06, 1.12, 0.56, 8), matMarble));
+  fBase.position.set(fX, floorY + 0.28, fZ);
+  const fRim = tagMosque(new THREE.Mesh(new THREE.TorusGeometry(1.00, 0.085, 10, 8), matGold));
+  fRim.rotation.x = Math.PI / 2; fRim.rotation.z = Math.PI / 8; fRim.position.set(fX, floorY + 0.56, fZ);
+  const fWater = new THREE.Mesh(new THREE.CircleGeometry(0.92, 8), matWater);
+  fWater.rotation.x = -Math.PI / 2; fWater.position.set(fX, floorY + 0.52, fZ);
+  const fSpout = tagMosque(new THREE.Mesh(makeTurnedColumnGeometry(0.15, 1.12), matMarble));
+  fSpout.position.set(fX, floorY + 0.28, fZ);
+  const fBowl = tagMosque(new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.17, 0.20, 8), matGold));
+  fBowl.position.set(fX, floorY + 1.04, fZ);
   root.add(fBase, fRim, fWater, fSpout, fBowl);
-  // 12 animated water droplet meshes for courtyard fountain
-  mosqueFountainDrops = [];
-  const dropGeoM = new THREE.SphereGeometry(0.055, 6, 5);
-  for (let i = 0; i < 12; i++) {
-    const dm = new THREE.Mesh(dropGeoM, matWater);
-    dm.position.set(0, floorY + 1.0, -5.7);
-    root.add(dm);
-    mosqueFountainDrops.push({ mesh: dm, ang: (i / 4) * Math.PI * 2, phase: (i % 3) / 3 });
+
+  // Continuous Flowing Water Streams (animated downward shader — ZERO floating spheres!)
+  const matFlowWater = new THREE.MeshStandardMaterial({
+    color: '#2EC8DF',
+    transparent: true,
+    opacity: 0.78,
+    roughness: 0.05,
+    metalness: 0.18,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  matFlowWater.onBeforeCompile = (shader) => {
+    shader.uniforms.uFlowTime = oceanUniforms.uTime;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vFuv;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvFuv = uv;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uFlowTime;\nvarying vec2 vFuv;')
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float streak = 0.5 + 0.5 * sin(vFuv.x * 26.0 - uFlowTime * 11.5);
+        float ripple = 0.5 + 0.5 * sin(vFuv.x * 46.0 + vFuv.y * 12.0 - uFlowTime * 15.0);
+        float foam = smoothstep(0.68, 1.0, vFuv.x) * 0.55;
+        diffuseColor.rgb = mix(vec3(0.14, 0.72, 0.88), vec3(0.88, 0.99, 1.0), clamp(streak * 0.35 + ripple * 0.18 + foam, 0.0, 0.92));`
+      );
+  };
+  matFlowWater.customProgramCacheKey = () => 'nizamy_fountain_stream_v58';
+  for (let i = 0; i < 8; i++) {
+    const ang = (i / 8) * Math.PI * 2;
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    const curve = new THREE.QuadraticBezierCurve3(
+      new THREE.Vector3(fX + ca * 0.40, floorY + 1.12, fZ + sa * 0.40),
+      new THREE.Vector3(fX + ca * 0.68, floorY + 1.02, fZ + sa * 0.68),
+      new THREE.Vector3(fX + ca * 0.80, floorY + 0.52, fZ + sa * 0.80)
+    );
+    const stream = new THREE.Mesh(new THREE.TubeGeometry(curve, 14, 0.026, 6, false), matFlowWater);
+    root.add(stream);
+  }
+  // Gentle central translucent water veil overflowing around upper bowl
+  const veil = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.56, 0.52, 16, 1, true), matFlowWater);
+  veil.position.set(fX, floorY + 0.80, fZ);
+  root.add(veil);
+  // 2 Expanding concentric basin ripple rings
+  mosqueFountainRipples = [];
+  for (let i = 0; i < 2; i++) {
+    const rg = new THREE.RingGeometry(0.55, 0.63, 24);
+    rg.rotateX(-Math.PI / 2);
+    const rm = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({
+      color: '#DFFBFF', transparent: true, opacity: 0.48, side: THREE.DoubleSide, depthWrite: false,
+    }));
+    rm.position.set(fX, floorY + 0.535, fZ);
+    root.add(rm);
+    mosqueFountainRipples.push({ mesh: rm, phase: i * 0.5 });
   }
   // Courtyard entrance brass pedestal lanterns
   for (const [lx, lz] of [[-2.05, -8.35], [2.05, -8.35], [-2.15, -3.65], [2.15, -3.65]]) {
@@ -3035,45 +3098,67 @@ function playMosqueDoorSound(opening) {
 
 function updateMosqueDoors(dt, elapsed) {
   if (!grandMosqueGroup) return;
-  // Animate courtyard ablution fountain droplets gently
-  for (let i = 0; i < mosqueFountainDrops.length; i++) {
-    const d = mosqueFountainDrops[i];
-    const u = (elapsed * 1.15 + d.phase) % 1.0;
-    const rad = 0.22 + u * 0.62;
-    const y = 1.46 - u * u * 0.66 + Math.sin(u * Math.PI) * 0.14;
-    d.mesh.position.set(Math.cos(d.ang) * rad, y, -5.7 + Math.sin(d.ang) * rad);
+  // Animate courtyard ablution fountain concentric ripples gently
+  for (let i = 0; i < mosqueFountainRipples.length; i++) {
+    const r = mosqueFountainRipples[i];
+    const u = (elapsed * 0.65 + r.phase) % 1.0;
+    const sc = 0.72 + u * 0.72;
+    r.mesh.scale.set(sc, 1, sc);
+    r.mesh.material.opacity = 0.50 * (1.0 - u);
   }
   const hintEl = document.getElementById('mosque-hud-hint');
+  let showMosqueHint = false;
   if (walkMode && liveState.mosqueBuilt) {
     const { lx, lz } = worldToMosqueLocal(camera.position.x, camera.position.z);
     const distDoor = Math.hypot(lx, lz + 3.2);
     playerInsideMosque = (lx > -5.3 && lx < 5.3 && lz > -3.15 && lz < 5.35 && walkFootY > 5.0 && walkFootY < 11.2);
-    if (distDoor < 2.45) mosqueDoorTarget = 1.0;
-    else if (distDoor > 3.95) mosqueDoorTarget = 0.0;
+    // Bidirectional push-to-open: lock direction based on which side player pushes from!
+    if (distDoor < 1.90 && Math.abs(lx) < 1.45) {
+      if (Math.abs(mosqueDoorAngle) < 0.20) {
+        mosqueDoorTarget = lz < -3.2 ? 1.52 : -1.52;
+      }
+    } else if (distDoor > 3.15) {
+      mosqueDoorTarget = 0.0;
+    }
     if (hintEl) {
       if (playerInsideMosque) {
         hintEl.textContent = '🕌 داخل المسجد  •  🧭 اتجاه القبلة نحو مكة المكرمة';
         hintEl.style.display = 'block';
-      } else if (distDoor < 3.6) {
+        showMosqueHint = true;
+      } else if (distDoor < 3.4) {
         hintEl.textContent = '🚪 ادفع الباب للدخول إلى المسجد';
         hintEl.style.display = 'block';
-      } else {
-        hintEl.style.display = 'none';
+        showMosqueHint = true;
       }
     }
   } else {
     mosqueDoorTarget = 0.0;
     playerInsideMosque = false;
-    if (hintEl) hintEl.style.display = 'none';
   }
-  const wantOpen = mosqueDoorTarget > 0.5;
-  if (wantOpen !== mosqueDoorWasOpen && Math.abs(mosqueDoorOpen - mosqueDoorTarget) > 0.25) {
+  // Smooth critically-damped spring-damper (ZERO slamming!)
+  const err = mosqueDoorTarget - mosqueDoorAngle;
+  const isClosing = Math.abs(mosqueDoorTarget) < 0.05;
+  const maxSpd = isClosing ? 1.35 : 2.25;
+  const accel = err * (isClosing ? 8.5 : 14.0) - mosqueDoorVel * (isClosing ? 6.0 : 7.4);
+  mosqueDoorVel = THREE.MathUtils.clamp(mosqueDoorVel + accel * Math.min(dt, 0.05), -maxSpd, maxSpd);
+  mosqueDoorAngle = THREE.MathUtils.clamp(mosqueDoorAngle + mosqueDoorVel * Math.min(dt, 0.05), -1.55, 1.55);
+  if (Math.abs(err) < 0.008 && Math.abs(mosqueDoorVel) < 0.02) {
+    mosqueDoorAngle = mosqueDoorTarget;
+    mosqueDoorVel = 0;
+  }
+  mosqueDoorOpen = Math.abs(mosqueDoorAngle) / 1.52;
+
+  const wantOpen = Math.abs(mosqueDoorTarget) > 0.5;
+  if (wantOpen !== mosqueDoorWasOpen && Math.abs(mosqueDoorAngle - mosqueDoorTarget) > 0.25) {
     playMosqueDoorSound(wantOpen);
     mosqueDoorWasOpen = wantOpen;
   }
-  mosqueDoorOpen += (mosqueDoorTarget - mosqueDoorOpen) * Math.min(1, dt * 4.8);
-  if (mosqueDoorLeftPivot) mosqueDoorLeftPivot.rotation.y = -mosqueDoorOpen * 1.62;
-  if (mosqueDoorRightPivot) mosqueDoorRightPivot.rotation.y = mosqueDoorOpen * 1.62;
+  if (mosqueDoorLeftPivot) mosqueDoorLeftPivot.rotation.y = -mosqueDoorAngle;
+  if (mosqueDoorRightPivot) mosqueDoorRightPivot.rotation.y = mosqueDoorAngle;
+
+  if (hintEl && !showMosqueHint && !activeWalkHouseId && !secretVaultHintVisible) {
+    hintEl.style.display = 'none';
+  }
 }
 
 function testMosqueLocalCollision(nx, nz, footY) {
@@ -3081,12 +3166,14 @@ function testMosqueLocalCollision(nx, nz, footY) {
   if (Math.hypot(nx, nz) > 10.6) return false;
   const { lx, lz } = worldToMosqueLocal(nx, nz);
   const p = PLAYER_RADIUS;
-  // Auto-push door open immediately when player walks up to doorway!
-  if (Math.abs(lx) < 1.45 && Math.abs(lz + 3.2) < 1.35) mosqueDoorTarget = 1.0;
+  // Trigger smooth bidirectional push-open when player presses against doorway!
+  if (Math.abs(lx) < 1.45 && Math.abs(lz + 3.2) < 1.35 && Math.abs(mosqueDoorAngle) < 0.20) {
+    mosqueDoorTarget = lz < -3.2 ? 1.52 : -1.52;
+  }
 
-  // Front Prayer Wall (z = -3.2): OPEN doorway when |lx| < 1.18 && door swung open!
+  // Front Prayer Wall (z = -3.2): OPEN doorway when |lx| < 1.18 && door swung open either way!
   if (lz > -3.52 - p && lz < -2.88 + p && lx > -5.85 - p && lx < 5.85 + p) {
-    if (!(Math.abs(lx) < 1.18 && mosqueDoorOpen > 0.42)) return true;
+    if (!(Math.abs(lx) < 1.18 && Math.abs(mosqueDoorAngle) > 0.42)) return true;
   }
   // Qibla Wall (z = +5.6)
   if (lz > 5.28 - p && lz < 5.95 + p && lx > -5.85 - p && lx < 5.85 + p) return true;
@@ -3098,9 +3185,622 @@ function testMosqueLocalCollision(nx, nz, footY) {
   }
   // Minbar solid footprint (right of Mihrab)
   if (lx > -2.92 - p && lx < -1.78 + p && lz > 2.85 - p && lz < 5.28 + p) return true;
-  // Courtyard Octagonal Fountain
-  if (Math.hypot(lx, lz + 5.7) < 1.15 + p) return true;
+  // Courtyard Octagonal Fountain moved to RIGHT side of entrance (-3.35, -5.7)
+  if (Math.hypot(lx + 3.35, lz + 5.7) < 1.10 + p) return true;
   return false;
+}
+
+// ---------------------------------------------------------------------------
+// 5b. Hollow Walk-Inside Multi-Story Houses & Villas (All 4 Founder + 5 Resident Levels!)
+// ---------------------------------------------------------------------------
+scene.add(walkableHousesGroup);
+
+function createHouseInteriorTextures() {
+  if (houseIntTexCache) return houseIntTexCache;
+
+  // 1) Warm Honey-Oak Parquet Wood Floor (256×256)
+  const pfCv = document.createElement('canvas'); pfCv.width = 256; pfCv.height = 256;
+  const pfc = pfCv.getContext('2d');
+  pfc.fillStyle = '#B88754'; pfc.fillRect(0, 0, 256, 256);
+  for (let row = 0; row < 8; row++) {
+    const y = row * 32;
+    const off = (row % 2) * 32;
+    for (let col = -1; col < 5; col++) {
+      const sh = ((row * 11 + col * 7) & 7) - 3;
+      pfc.fillStyle = `rgb(${182 + sh * 5},${134 + sh * 4},${84 + sh * 3})`;
+      pfc.fillRect(col * 64 + off + 1, y + 1, 62, 30);
+    }
+    pfc.fillStyle = 'rgba(72,44,22,0.22)'; pfc.fillRect(0, y, 256, 1.5);
+  }
+  const parquetFloorTex = new THREE.CanvasTexture(pfCv);
+  parquetFloorTex.colorSpace = THREE.SRGBColorSpace;
+  parquetFloorTex.wrapS = parquetFloorTex.wrapT = THREE.RepeatWrapping;
+  parquetFloorTex.repeat.set(2, 2);
+
+  // 2) Warm Off-White Plaster Wall (256×256)
+  const pwCv = document.createElement('canvas'); pwCv.width = 256; pwCv.height = 256;
+  const pwc = pwCv.getContext('2d');
+  pwc.fillStyle = '#F2EDE4'; pwc.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 420; i++) {
+    const x = (i * 73) % 256, y = (i * 137) % 256;
+    pwc.fillStyle = i % 2 ? 'rgba(205,194,176,0.12)' : 'rgba(255,255,255,0.15)';
+    pwc.fillRect(x, y, 14, 6);
+  }
+  const plasterWallTex = new THREE.CanvasTexture(pwCv);
+  plasterWallTex.colorSpace = THREE.SRGBColorSpace;
+  plasterWallTex.wrapS = plasterWallTex.wrapT = THREE.RepeatWrapping;
+
+  // 3) Modern Emerald & Gold Geometric Living Rug (256×256)
+  const rgCv = document.createElement('canvas'); rgCv.width = 256; rgCv.height = 256;
+  const rgc = rgCv.getContext('2d');
+  rgc.fillStyle = '#0D523C'; rgc.fillRect(0, 0, 256, 256);
+  rgc.strokeStyle = '#E6BD4A'; rgc.lineWidth = 10; rgc.strokeRect(14, 14, 228, 228);
+  rgc.fillStyle = '#EFE6D2'; rgc.fillRect(36, 36, 184, 184);
+  rgc.fillStyle = '#0B6C4E';
+  rgc.beginPath(); rgc.moveTo(128, 56); rgc.lineTo(192, 128); rgc.lineTo(128, 200); rgc.lineTo(64, 128); rgc.closePath(); rgc.fill();
+  rgc.strokeStyle = '#DFB03A'; rgc.lineWidth = 4; rgc.stroke();
+  rgc.fillStyle = '#F5E4B0';
+  rgc.beginPath(); rgc.arc(128, 128, 20, 0, Math.PI * 2); rgc.fill();
+  const livingRugTex = new THREE.CanvasTexture(rgCv);
+  livingRugTex.colorSpace = THREE.SRGBColorSpace;
+
+  // 4) Modern Walnut Vertical-Slat Villa Door (256×512)
+  const vdCv = document.createElement('canvas'); vdCv.width = 256; vdCv.height = 512;
+  const vdc = vdCv.getContext('2d');
+  vdc.fillStyle = '#5B3820'; vdc.fillRect(0, 0, 256, 512);
+  for (let x = 0; x < 256; x += 24) {
+    vdc.fillStyle = (x / 24) % 2 ? '#6A4226' : '#4E2F1A';
+    vdc.fillRect(x, 0, 22, 512);
+    vdc.fillStyle = 'rgba(28,14,6,0.45)'; vdc.fillRect(x + 22, 0, 2, 512);
+  }
+  vdc.strokeStyle = '#D9AF42'; vdc.lineWidth = 8; vdc.strokeRect(8, 8, 240, 496);
+  // Frosted vertical glass slit inset
+  vdc.fillStyle = 'rgba(218, 240, 246, 0.85)';
+  vdc.fillRect(156, 48, 44, 416);
+  vdc.strokeStyle = '#242A28'; vdc.lineWidth = 6; vdc.strokeRect(156, 48, 44, 416);
+  const villaDoorTex = new THREE.CanvasTexture(vdCv);
+  villaDoorTex.colorSpace = THREE.SRGBColorSpace;
+
+  // 5) Framed Minimalist Emerald & Gold Geometric Wall Art (256×256)
+  const waCv = document.createElement('canvas'); waCv.width = 256; waCv.height = 256;
+  const wac = waCv.getContext('2d');
+  wac.fillStyle = '#F5F0E4'; wac.fillRect(0, 0, 256, 256);
+  wac.strokeStyle = '#D4A838'; wac.lineWidth = 14; wac.strokeRect(7, 7, 242, 242);
+  wac.fillStyle = '#0D5E43';
+  wac.beginPath(); wac.arc(128, 128, 68, 0, Math.PI * 2); wac.fill();
+  wac.strokeStyle = '#E8BE4B'; wac.lineWidth = 4; wac.stroke();
+  wac.fillStyle = '#EFE6D2';
+  wac.beginPath(); wac.arc(146, 118, 46, 0, Math.PI * 2); wac.fill();
+  const wallArtTex = new THREE.CanvasTexture(waCv);
+  wallArtTex.colorSpace = THREE.SRGBColorSpace;
+
+  // 6) Crisp Turquoise Ceramic Pool Mosaic Tiles (256×256)
+  const pmCv = document.createElement('canvas'); pmCv.width = 256; pmCv.height = 256;
+  const pmc = pmCv.getContext('2d');
+  pmc.fillStyle = '#B8F2FA'; pmc.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) {
+      const v = ((x * 7 + y * 13) & 7);
+      pmc.fillStyle = `rgb(${16 + v * 4},${148 + v * 6},${188 + v * 5})`;
+      pmc.fillRect(x * 32 + 2, y * 32 + 2, 28, 28);
+    }
+  }
+  const poolMosaicTex = new THREE.CanvasTexture(pmCv);
+  poolMosaicTex.colorSpace = THREE.SRGBColorSpace;
+  poolMosaicTex.wrapS = poolMosaicTex.wrapT = THREE.RepeatWrapping;
+  poolMosaicTex.repeat.set(2.5, 1.5);
+
+  houseIntTexCache = { parquetFloorTex, plasterWallTex, livingRugTex, villaDoorTex, wallArtTex, poolMosaicTex };
+  return houseIntTexCache;
+}
+
+let sharedWalkHouseMats = null;
+function ensureWalkableHouseMaterials() {
+  if (sharedWalkHouseMats) return sharedWalkHouseMats;
+  const t = createHouseInteriorTextures();
+  const base = ensureArchMaterials();
+  const windowGlass = new THREE.MeshStandardMaterial({
+    color: '#CBEFF5', transparent: true, opacity: 0.22,
+    roughness: 0.06, metalness: 0.28, depthWrite: false, side: THREE.DoubleSide,
+  });
+  const poolWater = new THREE.MeshStandardMaterial({
+    map: t.poolMosaicTex, color: '#2AC7DE', roughness: 0.05, metalness: 0.20,
+    emissive: '#07485A', emissiveIntensity: 0.14,
+  });
+  sharedWalkHouseMats = {
+    extStucco: new THREE.MeshStandardMaterial({ color: '#F5F2EB', roughness: 0.70, metalness: 0.03 }),
+    intWall: new THREE.MeshStandardMaterial({ map: t.plasterWallTex, roughness: 0.80, metalness: 0.01 }),
+    floorWood: new THREE.MeshStandardMaterial({ map: t.parquetFloorTex, roughness: 0.62, metalness: 0.04 }),
+    porchStone: new THREE.MeshStandardMaterial({ color: '#E9E3D8', roughness: 0.74, metalness: 0.02 }),
+    rug: new THREE.MeshStandardMaterial({ map: t.livingRugTex, roughness: 0.94, metalness: 0.0 }),
+    door: new THREE.MeshStandardMaterial({ map: t.villaDoorTex, roughness: 0.50, metalness: 0.08 }),
+    wallArt: new THREE.MeshStandardMaterial({ map: t.wallArtTex, roughness: 0.68 }),
+    sofa: new THREE.MeshStandardMaterial({ color: '#1F5647', roughness: 0.90 }),
+    cushion: base.cushion,
+    darkWood: base.darkWood,
+    cedarWood: base.cedarWood,
+    darkBronze: base.darkBronze,
+    goldTrim: base.goldTrim,
+    emeraldTrim: base.emeraldTrim,
+    chrome: base.chrome,
+    parasol: base.parasol,
+    stone: base.stone,
+    foliage: base.foliage,
+    foliageLight: base.foliageLight,
+    appleRed: base.appleRed,
+    lanternGlass: base.lanternGlass,
+    ledStrip: base.ledStrip,
+    poolWater,
+    liner: new THREE.MeshStandardMaterial({ color: '#0B5E75', roughness: 0.35 }),
+    stepAqua: new THREE.MeshStandardMaterial({ color: '#3AC3D6', roughness: 0.22 }),
+    windowGlass,
+  };
+  return sharedWalkHouseMats;
+}
+
+function buildWalkableHouse(pl, lvInfo, isStory = false, customMats = null) {
+  const m = customMats || ensureWalkableHouseMaterials();
+  const preset = lvInfo.cur.archPreset || 'founder_l1';
+  const isVilla = (pl.id <= 125 || preset === 'founder_l1' || preset === 'founder_l2' || preset === 'founder_l3' || preset === 'founder_l4' || preset === 'resident_l4' || preset === 'resident_l5');
+  const sc = 0.94 + ((pl.id * 17) % 13) / 100.0;
+  const radYaw = THREE.MathUtils.degToRad(pl.rotDeg || 0);
+
+  const root = new THREE.Group();
+  root.position.set(pl.x, pl.z, -pl.y);
+  root.rotation.y = radYaw;
+  root.scale.setScalar(sc);
+
+  const detailGrp = new THREE.Group();
+  root.add(detailGrp);
+  const walkMeshes = [];
+  const clickMeshes = [];
+  let doorPivot = null;
+
+  const tag = (mesh, walkable = false, surf = 'wood', toDetail = false) => {
+    mesh.castShadow = !walkable && mesh.material !== m.windowGlass && mesh.material !== m.poolWater;
+    mesh.receiveShadow = true;
+    mesh.userData.plotId = pl.id;
+    mesh.userData.isWalkableHouseMesh = true;
+    if (!isStory) {
+      clickMeshes.push(mesh);
+      if (walkable) { mesh.userData.surfaceTag = surf; walkMeshes.push(mesh); }
+    }
+    if (toDetail) detailGrp.add(mesh);
+    else root.add(mesh);
+    return mesh;
+  };
+
+  const addBox = (w, h, d, mat, x, y, z, walkable = false, surf = 'wood', toDetail = false) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(x, y, z);
+    return tag(mesh, walkable, surf, toDetail);
+  };
+
+  const addStaircase = (xCenter, zStart, zEnd, yFrom, yTo, steps = 8) => {
+    const dy = (yTo - yFrom) / steps;
+    const dz = (zEnd - zStart) / steps;
+    const td = Math.abs(dz) + 0.06;
+    for (let i = 0; i < steps; i++) {
+      const sy = yFrom + (i + 1) * dy;
+      const sz = zStart + (i + 0.5) * dz;
+      const tread = new THREE.Mesh(new THREE.BoxGeometry(0.84, Math.max(0.08, dy * 0.48), td), m.cedarWood);
+      tread.position.set(xCenter, sy - Math.max(0.04, dy * 0.24), sz);
+      tag(tread, true, 'wood', false);
+    }
+    // Slim gold handrail on inner side
+    const railX = xCenter > 0 ? xCenter - 0.40 : xCenter + 0.40;
+    const len = Math.hypot(zEnd - zStart, yTo - yFrom);
+    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, len, 6), m.goldTrim);
+    rail.position.set(railX, (yFrom + yTo) * 0.5 + 0.62, (zStart + zEnd) * 0.5);
+    rail.rotation.x = Math.atan2(zEnd - zStart, yTo - yFrom);
+    tag(rail, false, 'wood', true);
+  };
+
+  const addGlassWall = (x, yBase, z, len, h, rotY, hasOpening = false, openW = 1.24, openCenter = 0) => {
+    const g = new THREE.Group();
+    g.position.set(x, yBase, z);
+    g.rotation.y = rotY;
+    const addSeg = (cx, segW) => {
+      if (segW < 0.08) return;
+      const pane = new THREE.Mesh(new THREE.BoxGeometry(segW, h - 0.14, 0.06), m.windowGlass);
+      pane.position.set(cx, h * 0.5, 0);
+      tag(pane, false);
+      g.add(pane);
+      const topB = new THREE.Mesh(new THREE.BoxGeometry(segW + 0.04, 0.08, 0.11), m.darkBronze);
+      topB.position.set(cx, h - 0.04, 0);
+      const botB = new THREE.Mesh(new THREE.BoxGeometry(segW + 0.04, 0.08, 0.11), m.darkBronze);
+      botB.position.set(cx, 0.04, 0);
+      g.add(topB, botB);
+      const nM = Math.max(1, Math.floor(segW / 0.95));
+      for (let i = 0; i <= nM; i++) {
+        const ml = new THREE.Mesh(new THREE.BoxGeometry(0.055, h, 0.10), m.darkBronze);
+        ml.position.set(cx - segW * 0.5 + (segW * i) / nM, h * 0.5, 0);
+        g.add(ml);
+      }
+    };
+    if (hasOpening) {
+      const lW = (openCenter - openW * 0.5) - (-len * 0.5);
+      const rW = (len * 0.5) - (openCenter + openW * 0.5);
+      addSeg(-len * 0.5 + lW * 0.5, lW);
+      addSeg(openCenter + openW * 0.5 + rW * 0.5, rW);
+      // Top frame lintel above sliding door opening
+      const lint = new THREE.Mesh(new THREE.BoxGeometry(openW + 0.08, 0.22, 0.14), m.darkBronze);
+      lint.position.set(openCenter, h - 0.11, 0);
+      g.add(lint);
+    } else {
+      addSeg(0, len);
+    }
+    root.add(g);
+  };
+
+  const addSofaSet = (cx, yBase, cz, rotY = 0) => {
+    const sg = new THREE.Group();
+    sg.position.set(cx, yBase, cz);
+    sg.rotation.y = rotY;
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.26, 0.56), m.sofa);
+    seat.position.set(0, 0.16, 0);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.42, 0.14), m.sofa);
+    back.position.set(0, 0.36, -0.22);
+    const armL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.34, 0.56), m.sofa);
+    armL.position.set(-0.62, 0.26, 0);
+    const armR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.34, 0.56), m.sofa);
+    armR.position.set(0.62, 0.26, 0);
+    const tbl = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.18, 0.42), m.darkWood);
+    tbl.position.set(0, 0.12, 0.58);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.14, 0.10), m.lanternGlass);
+    lamp.position.set(0, 0.28, 0.58);
+    sg.add(seat, back, armL, armR, tbl, lamp);
+    detailGrp.add(sg);
+  };
+
+  let maxFloorLabel = 'الأول';
+  let hasBalcony2 = false, hasFloor3 = false, hasFloor4 = false, hasPergola = false;
+
+  if (isVilla) {
+    // 1) Ground Slab, LEFT Entry Porch (clear of pool!), RIGHT Sunken Ceramic-Tile Pool
+    addBox(4.30, 0.22, 2.74, m.floorWood, 0, 0.11, -0.60, true, 'wood'); // main house y = 0.22
+    addBox(1.88, 0.22, 1.24, m.porchStone, -1.19, 0.11, 1.35, true, 'stone'); // entry porch LEFT!
+    // Pool coping & sunken water RIGHT (x ∈ [-0.20, +2.00], z ∈ [0.78, 1.92])
+    const pMinX = -0.20, pMaxX = 2.00, pMinZ = 0.78, pMaxZ = 1.92;
+    const pw = pMaxX - pMinX, pd = pMaxZ - pMinZ, pcx = (pMinX + pMaxX) * 0.5, pcz = (pMinZ + pMaxZ) * 0.5;
+    addBox(pw, 0.08, pd, m.poolWater, pcx, 0.16, pcz, true, 'water');
+    addBox(pw + 0.22, 0.30, 0.12, m.porchStone, pcx, 0.15, pMaxZ + 0.06, false);
+    addBox(pw + 0.22, 0.30, 0.12, m.porchStone, pcx, 0.15, pMinZ - 0.06, false);
+    addBox(0.12, 0.30, pd, m.porchStone, pMinX - 0.06, 0.15, pcz, false);
+    addBox(0.12, 0.30, pd, m.porchStone, pMaxX + 0.06, 0.15, pcz, false);
+    // Pool details (inner liner, submerged steps, chrome ladder, parasol, loungers)
+    addBox(pw - 0.04, 0.10, 0.04, m.liner, pcx, 0.22, pMaxZ - 0.02, false, 'stone', true);
+    addBox(0.46, 0.05, 0.20, m.stepAqua, pMinX + 0.28, 0.18, pMinZ + 0.16, false, 'stone', true);
+    for (const ox of [-0.14, 0.14]) {
+      const rl = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.44, 6), m.chrome);
+      rl.position.set(pMaxX - 0.32 + ox, 0.30, pMaxZ + 0.02); detailGrp.add(rl);
+    }
+    const umbPole = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 1.52, 6), m.darkWood);
+    umbPole.position.set(1.72, 0.98, 1.66);
+    const umbTop = new THREE.Mesh(new THREE.ConeGeometry(0.60, 0.26, 8), m.parasol);
+    umbTop.position.set(1.72, 1.76, 1.66);
+    detailGrp.add(umbPole, umbTop);
+
+    // 2) Floor 1 Hollow Walls (y = 0.22..2.52) with FLUSH Door Opening LEFT (x ∈ [-1.72, -0.64], z = +0.75)
+    const fh = 2.30, y1 = 0.22;
+    addBox(0.42, fh, 0.14, m.extStucco, -1.94, y1 + fh * 0.5, 0.72); // left of door
+    addBox(1.08, 0.26, 0.14, m.extStucco, -1.18, y1 + fh - 0.13, 0.72); // lintel above door
+    addBox(0.62, fh, 0.14, m.extStucco, -0.33, y1 + fh * 0.5, 0.72); // between door & pool window
+    addBox(1.75, 0.46, 0.14, m.extStucco, 0.85, y1 + 0.23, 0.72); // sill under pool window
+    addBox(1.75, 0.26, 0.14, m.extStucco, 0.85, y1 + fh - 0.13, 0.72); // header above pool window
+    addBox(0.42, fh, 0.14, m.extStucco, 1.94, y1 + fh * 0.5, 0.72); // far right corner pier
+    addGlassWall(0.85, y1 + 0.46, 0.72, 1.74, fh - 0.72, 0, false); // pool-view window
+    // Left, Right & Back exterior walls
+    addBox(0.14, fh, 2.74, m.extStucco, -2.08, y1 + fh * 0.5, -0.60);
+    addBox(0.14, fh, 2.74, m.extStucco, 2.08, y1 + fh * 0.5, -0.60);
+    addBox(4.30, fh, 0.14, m.extStucco, 0, y1 + fh * 0.5, -1.92);
+    // Warm flush awning above front door + twin ground lanterns
+    addBox(1.42, 0.10, 0.62, m.darkBronze, -1.18, y1 + 2.18, 1.00);
+    for (const lx of [-1.92, -0.44]) {
+      const lp = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.68, 6), m.darkBronze);
+      lp.position.set(lx, y1 + 0.34, 1.82);
+      const lb = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.18, 0.14), m.lanternGlass);
+      lb.position.set(lx, y1 + 0.76, 1.82);
+      root.add(lp, lb);
+    }
+
+    // Flush Bidirectional Push-to-Open Front Door (hinged LEFT at x = -1.72, z = +0.72!)
+    doorPivot = new THREE.Group();
+    doorPivot.position.set(-1.72, y1, 0.72);
+    const dLeaf = new THREE.Mesh(new THREE.BoxGeometry(1.06, 2.02, 0.08), m.door);
+    dLeaf.position.set(0.53, 1.01, 0);
+    tag(dLeaf, false); doorPivot.add(dLeaf);
+    for (const sz of [-0.075, 0.075]) {
+      const hdl = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.32, 0.045), m.goldTrim);
+      hdl.position.set(0.92, 1.02, sz);
+      doorPivot.add(hdl);
+    }
+    root.add(doorPivot);
+
+    // Floor 1 Interior Living Room + Staircase #1 (right wall rising to Floor 2!)
+    addBox(2.2, 0.02, 1.5, m.rug, -0.52, y1 + 0.012, -0.52, false, 'wood', true);
+    addSofaSet(-0.55, y1, -1.25, 0);
+    const art1 = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.75), m.wallArt);
+    art1.position.set(-0.55, y1 + 1.42, -1.83); detailGrp.add(art1);
+    const ceilLamp1 = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), m.lanternGlass);
+    ceilLamp1.position.set(-0.45, y1 + fh - 0.18, -0.55); detailGrp.add(ceilLamp1);
+    addStaircase(1.44, -0.22, -1.64, y1, y1 + fh, 8);
+
+    // 3) Floor 2 (y = 2.52..4.82) with Open Stairwell #1 Cutout + Open Walkable Front Balcony!
+    const y2 = y1 + fh;
+    hasBalcony2 = true;
+    addBox(3.04, 0.14, 2.74, m.floorWood, -0.60, y2 - 0.07, -0.60, true, 'wood'); // left main slab
+    addBox(1.16, 0.14, 1.04, m.floorWood, 1.50, y2 - 0.07, 0.28, true, 'wood');   // right front landing (stair hole behind!)
+    addBox(4.30, 0.14, 0.72, m.porchStone, 0, y2 - 0.07, 1.12, true, 'stone');   // front walkable balcony
+    // Balcony safety railings
+    addBox(4.28, 0.07, 0.07, m.goldTrim, 0, y2 + 0.80, 1.44);
+    for (const sx of [-2.08, 2.08]) addBox(0.07, 0.07, 0.72, m.goldTrim, sx, y2 + 0.80, 1.12);
+    for (let bi = -4; bi <= 4; bi++) addBox(0.045, 0.76, 0.045, m.darkBronze, bi * 0.50, y2 + 0.40, 1.44);
+    // Floor 2 walls + panoramic see-through glass front with open sliding balcony doorway!
+    addGlassWall(0, y2, 0.72, 4.16, fh, 0, true, 1.24, 0);
+    addBox(0.14, fh, 2.74, m.extStucco, -2.08, y2 + fh * 0.5, -0.60);
+    addBox(0.14, fh, 2.74, m.extStucco, 2.08, y2 + fh * 0.5, -0.60);
+    addBox(4.30, fh, 0.14, m.extStucco, 0, y2 + fh * 0.5, -1.92);
+    addSofaSet(0.05, y2, -1.18, 0);
+    const ceilLamp2 = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), m.lanternGlass);
+    ceilLamp2.position.set(-0.2, y2 + fh - 0.18, -0.35); detailGrp.add(ceilLamp2);
+    maxFloorLabel = 'الثاني';
+
+    const y3 = y2 + fh;
+    if (preset === 'founder_l1' || preset === 'resident_l4') {
+      // Closed roof slab with clean parapet
+      addBox(4.48, 0.18, 2.94, m.extStucco, 0, y3 + 0.05, -0.60, true, 'stone');
+      addBox(4.48, 0.24, 0.14, m.goldTrim, 0, y3 + 0.24, 0.80);
+    } else if (preset === 'founder_l2') {
+      // Walkable Rooftop Pergola Lounge reached via Staircase #2!
+      hasPergola = true; maxFloorLabel = 'السطح والبرجولة';
+      addStaircase(-1.42, -0.22, -1.64, y2, y3, 8);
+      addBox(3.04, 0.14, 2.74, m.porchStone, 0.60, y3 - 0.07, -0.60, true, 'stone');
+      addBox(1.16, 0.14, 1.04, m.porchStone, -1.50, y3 - 0.07, 0.28, true, 'stone');
+      // Safety parapet around rooftop terrace
+      addBox(4.36, 0.58, 0.12, m.extStucco, 0, y3 + 0.29, 0.72);
+      addBox(4.36, 0.58, 0.12, m.extStucco, 0, y3 + 0.29, -1.92);
+      addBox(0.12, 0.58, 2.76, m.extStucco, 2.12, y3 + 0.29, -0.60);
+      addBox(0.12, 0.58, 2.76, m.extStucco, -2.12, y3 + 0.29, -0.60);
+      // Exact-corner cedar wooden pergola + Edison bulbs + lounge armchairs + plants
+      const px0 = -0.78, px1 = 1.94, pz0 = -1.72, pz1 = 0.52, pH = 1.65;
+      for (const px of [px0, px1]) {
+        for (const pz of [pz0, pz1]) addBox(0.12, pH, 0.12, m.darkWood, px, y3 + pH * 0.5, pz);
+        addBox(0.12, 0.11, pz1 - pz0 + 0.12, m.darkWood, px, y3 + pH + 0.04, (pz0 + pz1) * 0.5);
+      }
+      for (let i = 0; i < 6; i++) {
+        const sz = pz0 + ((pz1 - pz0) * i) / 5;
+        addBox(px1 - px0 + 0.12, 0.065, 0.085, m.cedarWood, (px0 + px1) * 0.5, y3 + pH + 0.12, sz);
+      }
+      addBox(px1 - px0 - 0.1, 0.05, pz1 - pz0 - 0.1, m.cedarWood, (px0 + px1) * 0.5, y3 + 0.025, (pz0 + pz1) * 0.5, true, 'wood', true);
+      addSofaSet((px0 + px1) * 0.5, y3 + 0.04, (pz0 + pz1) * 0.5 - 0.2, 0);
+      for (const [bx, bz] of [[px0 + 0.55, pz0 + 0.55], [px1 - 0.55, pz0 + 0.55], [px0 + 0.55, pz1 - 0.55], [px1 - 0.55, pz1 - 0.55]]) {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.10, 0.08), m.lanternGlass);
+        b.position.set(bx, y3 + pH - 0.08, bz); detailGrp.add(b);
+      }
+    } else if (preset === 'founder_l3' || preset === 'resident_l5' || preset === 'founder_l4') {
+      // 3rd-Story Panoramic Palace Hall reached via Staircase #2!
+      hasFloor3 = true; maxFloorLabel = 'الثالث';
+      const trimM = preset === 'resident_l5' ? m.emeraldTrim : m.goldTrim;
+      addStaircase(-1.42, -0.22, -1.64, y2, y3, 8);
+      addBox(3.04, 0.14, 2.74, m.floorWood, 0.60, y3 - 0.07, -0.60, true, 'wood');
+      addBox(1.16, 0.14, 1.04, m.floorWood, -1.50, y3 - 0.07, 0.28, true, 'wood');
+      addBox(4.30, 0.14, 0.72, m.porchStone, 0, y3 - 0.07, 1.12, true, 'stone');
+      addBox(4.28, 0.07, 0.07, trimM, 0, y3 + 0.80, 1.44);
+      for (const sx of [-2.08, 2.08]) addBox(0.07, 0.07, 0.72, trimM, sx, y3 + 0.80, 1.12);
+      for (let bi = -4; bi <= 4; bi++) addBox(0.045, 0.76, 0.045, trimM, bi * 0.50, y3 + 0.40, 1.44);
+      addGlassWall(0, y3, 0.72, 4.16, fh, 0, true, 1.24, 0);
+      addGlassWall(-2.08, y3, -0.60, 2.66, fh, Math.PI / 2, false);
+      addGlassWall(2.08, y3, -0.60, 2.66, fh, -Math.PI / 2, false);
+      addGlassWall(0, y3, -1.92, 4.16, fh, 0, false);
+      for (const [cx, cz] of [[-2.08, 0.72], [2.08, 0.72], [-2.08, -1.92], [2.08, -1.92]]) {
+        addBox(0.18, fh, 0.18, trimM, cx, y3 + fh * 0.5, cz);
+      }
+      addSofaSet(0.25, y3, -1.05, 0);
+      const y4 = y3 + fh;
+      if (preset === 'founder_l4') {
+        // 4th-Story Royal Glass Penthouse Sky-Tower reached via Staircase #3!
+        hasFloor4 = true; maxFloorLabel = 'الرابع (البنتهاوس)';
+        addStaircase(1.18, -0.22, -1.56, y3, y4, 8);
+        addBox(2.90, 0.14, 2.74, m.floorWood, -0.60, y4 - 0.07, -0.60, true, 'wood');
+        addBox(1.30, 0.14, 1.12, m.floorWood, 1.38, y4 - 0.07, 0.24, true, 'wood');
+        addBox(4.36, 0.10, 0.10, m.emeraldTrim, 0, y4 + 0.08, 0.78);
+        const tw = 2.84, td = 2.18, tcz = -0.64, th4 = 2.22;
+        addGlassWall(0, y4, tcz + td * 0.5, tw, th4, 0, false);
+        addGlassWall(0, y4, tcz - td * 0.5, tw, th4, 0, false);
+        addGlassWall(-tw * 0.5, y4, tcz, td, th4, Math.PI / 2, false);
+        addGlassWall(tw * 0.5, y4, tcz, td, th4, -Math.PI / 2, false);
+        for (const sx of [-1, 1]) {
+          for (const sz of [-1, 1]) {
+            addBox(0.16, th4, 0.16, m.goldTrim, sx * (tw * 0.5), y4 + th4 * 0.5, tcz + sz * (td * 0.5));
+            addBox(0.08, th4, 0.08, m.ledStrip, sx * (tw * 0.5 + 0.04), y4 + th4 * 0.5, tcz + sz * (td * 0.5 + 0.04));
+            const rl = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.16), m.lanternGlass);
+            rl.position.set(sx * (tw * 0.5 + 0.08), y4 + th4 + 0.30, tcz + sz * (td * 0.5 + 0.08));
+            root.add(rl);
+          }
+        }
+        addBox(tw + 0.44, 0.18, td + 0.42, m.emeraldTrim, 0, y4 + th4 + 0.09, tcz);
+        addBox(tw + 0.50, 0.07, td + 0.48, m.goldTrim, 0, y4 + th4 + 0.20, tcz);
+        addSofaSet(-0.2, y4, -0.78, 0);
+      } else {
+        addBox(4.48, 0.18, 2.94, m.extStucco, 0, y4 + 0.05, -0.60, true, 'stone');
+        addBox(4.52, 0.10, 2.98, trimM, 0, y4 + 0.18, -0.60);
+      }
+    }
+  } else {
+    // B) Hollow Walkable Resident Cottages (resident_l1, resident_l2, resident_l3)
+    const cw = 2.70, cd = 2.30, ch = 2.20, y1 = 0.20;
+    addBox(cw, 0.20, cd, m.floorWood, 0, 0.10, -0.10, true, 'wood');
+    addBox(0.84, ch, 0.14, m.extStucco, -0.93, y1 + ch * 0.5, 1.00);
+    addBox(0.84, ch, 0.14, m.extStucco, 0.93, y1 + ch * 0.5, 1.00);
+    addBox(1.02, 0.24, 0.14, m.extStucco, 0, y1 + ch - 0.12, 1.00);
+    addBox(0.14, ch, cd, m.extStucco, -1.28, y1 + ch * 0.5, -0.10);
+    addBox(0.14, ch, cd, m.extStucco, 1.28, y1 + ch * 0.5, -0.10);
+    addGlassWall(0, y1 + 0.45, -1.20, 1.60, 1.35, 0, false);
+    addBox(0.55, ch, 0.14, m.extStucco, -1.07, y1 + ch * 0.5, -1.20);
+    addBox(0.55, ch, 0.14, m.extStucco, 1.07, y1 + ch * 0.5, -1.20);
+    addBox(1.60, 0.45, 0.14, m.extStucco, 0, y1 + 0.225, -1.20);
+    addBox(1.60, 0.40, 0.14, m.extStucco, 0, y1 + ch - 0.20, -1.20);
+    doorPivot = new THREE.Group();
+    doorPivot.position.set(-0.50, y1, 1.00);
+    const dl = new THREE.Mesh(new THREE.BoxGeometry(0.98, 1.94, 0.08), m.door);
+    dl.position.set(0.49, 0.97, 0);
+    tag(dl, false); doorPivot.add(dl);
+    root.add(doorPivot);
+    addBox(1.2, 0.02, 1.0, m.rug, 0, y1 + 0.012, -0.2, false, 'wood', true);
+    if (preset === 'resident_l3') {
+      hasBalcony2 = true; maxFloorLabel = 'الثاني';
+      addStaircase(0.84, 0.05, -0.98, y1, y1 + ch, 7);
+      const y2 = y1 + ch;
+      addBox(1.75, 0.14, cd, m.floorWood, -0.45, y2 - 0.07, -0.10, true, 'wood');
+      addBox(cw, 0.14, 0.56, m.cedarWood, 0, y2 - 0.07, 1.24, true, 'wood');
+      addGlassWall(0, y2, 1.00, 2.50, ch, 0, true, 1.04, 0);
+      addBox(0.14, ch, cd, m.extStucco, -1.28, y2 + ch * 0.5, -0.10);
+      addBox(0.14, ch, cd, m.extStucco, 1.28, y2 + ch * 0.5, -0.10);
+      addBox(cw, ch, 0.14, m.extStucco, 0, y2 + ch * 0.5, -1.20);
+      addBox(cw + 0.34, 0.18, cd + 0.34, m.darkWood, 0, y2 + ch + 0.06, -0.10, true, 'wood');
+    } else {
+      addBox(cw + 0.36, 0.20, cd + 0.36, m.cedarWood, 0, y1 + ch + 0.08, -0.10);
+      if (preset === 'resident_l2') {
+        addBox(0.42, 1.15, 0.42, m.stone, 0.65, y1 + ch + 0.55, -0.35);
+      }
+    }
+  }
+
+  return {
+    id: pl.id,
+    name: pl.name || pl.handle,
+    handle: pl.handle,
+    isVilla,
+    preset,
+    baseY: pl.z,
+    x: pl.x, z: -pl.y,
+    cos: Math.cos(radYaw), sin: Math.sin(radYaw), sc,
+    root, detailGrp,
+    doorPivot,
+    doorAngle: 0, doorVel: 0, doorTarget: 0,
+    doorCx: isVilla ? -1.18 : 0.0,
+    doorZ: isVilla ? 0.72 : 1.00,
+    doorHalfW: isVilla ? 0.54 : 0.50,
+    hasBalcony2, hasFloor3, hasFloor4, hasPergola, maxFloorLabel,
+    walkMeshes, clickMeshes,
+  };
+}
+
+function testWalkableHouseCollision(nx, nz, footY) {
+  const p = PLAYER_RADIUS;
+  for (let i = 0; i < walkableHouseRecords.length; i++) {
+    const h = walkableHouseRecords[i];
+    const dx = nx - h.x, dz = nz - h.z;
+    if (dx * dx + dz * dz > (4.8 * h.sc) * (4.8 * h.sc)) continue;
+    const lx = (dx * h.cos - dz * h.sin) / h.sc;
+    const lz = (dx * h.sin + dz * h.cos) / h.sc;
+    const ly = (footY - h.baseY) / h.sc;
+    if (ly < -0.5 || ly > 10.5) continue;
+
+    // Trigger bidirectional door swing smoothly when pressing doorway on Floor 1!
+    if (ly < 2.2 && Math.abs(lx - h.doorCx) < h.doorHalfW + 0.25 && Math.abs(lz - h.doorZ) < 1.15) {
+      if (Math.abs(h.doorAngle) < 0.20) h.doorTarget = lz > h.doorZ ? 1.48 : -1.48;
+    }
+
+    if (h.isVilla) {
+      if (Math.abs(lx) > 2.45 || lz > 2.15 || lz < -2.25) continue;
+      // Floor 1 walls (0.0..2.38)
+      if (ly < 2.38) {
+        if (Math.abs(lx + 2.08) < 0.12 + p / h.sc && lz > -1.96 && lz < 0.78) return true;
+        if (Math.abs(lx - 2.08) < 0.12 + p / h.sc && lz > -1.96 && lz < 0.78) return true;
+        if (Math.abs(lz + 1.92) < 0.12 + p / h.sc && Math.abs(lx) < 2.12) return true;
+        if (Math.abs(lz - 0.72) < 0.12 + p / h.sc && Math.abs(lx) < 2.12) {
+          if (!(Math.abs(lx - h.doorCx) < h.doorHalfW && Math.abs(h.doorAngle) > 0.42)) return true;
+        }
+      } else if (ly < 4.68) {
+        // Floor 2 walls + balcony railings + open sliding door (x ∈ [-0.60, +0.60])
+        if (Math.abs(lx + 2.08) < 0.12 + p / h.sc && lz > -1.96 && lz < 1.48) return true;
+        if (Math.abs(lx - 2.08) < 0.12 + p / h.sc && lz > -1.96 && lz < 1.48) return true;
+        if (Math.abs(lz + 1.92) < 0.12 + p / h.sc && Math.abs(lx) < 2.12) return true;
+        if (Math.abs(lz - 1.44) < 0.10 + p / h.sc && Math.abs(lx) < 2.12) return true; // balcony outer rail!
+        if (Math.abs(lz - 0.72) < 0.10 + p / h.sc && Math.abs(lx) < 2.12 && Math.abs(lx) > 0.56) return true;
+      } else if (h.hasFloor3 && ly < 6.98) {
+        if (Math.abs(lx + 2.08) < 0.12 + p / h.sc && lz > -1.96 && lz < 1.48) return true;
+        if (Math.abs(lx - 2.08) < 0.12 + p / h.sc && lz > -1.96 && lz < 1.48) return true;
+        if (Math.abs(lz + 1.92) < 0.12 + p / h.sc && Math.abs(lx) < 2.12) return true;
+        if (Math.abs(lz - 1.44) < 0.10 + p / h.sc && Math.abs(lx) < 2.12) return true;
+        if (Math.abs(lz - 0.72) < 0.10 + p / h.sc && Math.abs(lx) < 2.12 && Math.abs(lx) > 0.56) return true;
+      } else if (h.hasPergola && ly < 6.4) {
+        if (Math.abs(lx + 2.12) < 0.14 + p / h.sc && lz > -1.96 && lz < 0.76) return true;
+        if (Math.abs(lx - 2.12) < 0.14 + p / h.sc && lz > -1.96 && lz < 0.76) return true;
+        if (Math.abs(lz + 1.92) < 0.14 + p / h.sc && Math.abs(lx) < 2.18) return true;
+        if (Math.abs(lz - 0.72) < 0.14 + p / h.sc && Math.abs(lx) < 2.18) return true;
+      } else if (h.hasFloor4 && ly < 9.35) {
+        if (Math.abs(lx + 1.42) < 0.12 + p / h.sc && lz > -1.78 && lz < 0.50) return true;
+        if (Math.abs(lx - 1.42) < 0.12 + p / h.sc && lz > -1.78 && lz < 0.50) return true;
+        if (Math.abs(lz + 1.73) < 0.12 + p / h.sc && Math.abs(lx) < 1.46) return true;
+        if (Math.abs(lz - 0.45) < 0.12 + p / h.sc && Math.abs(lx) < 1.46) return true;
+      }
+    } else {
+      // Hollow Cottage collision
+      if (Math.abs(lx) > 1.65 || lz > 1.45 || lz < -1.55) continue;
+      if (ly < 2.25) {
+        if (Math.abs(lx + 1.28) < 0.12 + p / h.sc && lz > -1.25 && lz < 1.05) return true;
+        if (Math.abs(lx - 1.28) < 0.12 + p / h.sc && lz > -1.25 && lz < 1.05) return true;
+        if (Math.abs(lz + 1.20) < 0.12 + p / h.sc && Math.abs(lx) < 1.32) return true;
+        if (Math.abs(lz - 1.00) < 0.12 + p / h.sc && Math.abs(lx) < 1.32) {
+          if (!(Math.abs(lx) < h.doorHalfW && Math.abs(h.doorAngle) > 0.42)) return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+function updateWalkableHouses(dt) {
+  let foundId = null, foundFloor = '', foundName = '';
+  const stepDt = Math.min(dt, 0.05);
+  for (let i = 0; i < walkableHouseRecords.length; i++) {
+    const h = walkableHouseRecords[i];
+    if (walkMode) {
+      const dx = camera.position.x - h.x, dz = camera.position.z - h.z;
+      if (dx * dx + dz * dz < (6.0 * h.sc) * (6.0 * h.sc)) {
+        const lx = (dx * h.cos - dz * h.sin) / h.sc;
+        const lz = (dx * h.sin + dz * h.cos) / h.sc;
+        const ly = (walkFootY - h.baseY) / h.sc;
+        const distD = Math.hypot(lx - h.doorCx, lz - h.doorZ);
+        if (ly < 2.2 && distD < 1.35 && Math.abs(lx - h.doorCx) < 1.05) {
+          if (Math.abs(h.doorAngle) < 0.20) h.doorTarget = lz > h.doorZ ? 1.48 : -1.48;
+        } else if (distD > 2.35) {
+          h.doorTarget = 0.0;
+        }
+        const insideXZ = h.isVilla ? (Math.abs(lx) < 2.02 && lz > -1.85 && lz < 1.38) : (Math.abs(lx) < 1.22 && lz > -1.15 && lz < 0.96);
+        if (insideXZ && ly > -0.2 && ly < 10.2) {
+          foundId = h.id;
+          foundName = h.name;
+          foundFloor = ly < 2.1 ? 'الدور الأول'
+            : (ly < 4.4 ? 'الدور الثاني'
+            : (h.hasPergola ? 'السطح والبرجولة'
+            : (ly < 6.7 ? 'الدور الثالث' : 'الدور الرابع (البنتهاوس)')));
+        }
+      } else {
+        h.doorTarget = 0.0;
+      }
+    } else {
+      h.doorTarget = 0.0;
+    }
+    const err = h.doorTarget - h.doorAngle;
+    const isClosing = Math.abs(h.doorTarget) < 0.05;
+    const maxSpd = isClosing ? 1.45 : 2.35;
+    const accel = err * (isClosing ? 9.0 : 14.5) - h.doorVel * (isClosing ? 6.2 : 7.6);
+    h.doorVel = THREE.MathUtils.clamp(h.doorVel + accel * stepDt, -maxSpd, maxSpd);
+    h.doorAngle = THREE.MathUtils.clamp(h.doorAngle + h.doorVel * stepDt, -1.52, 1.52);
+    if (Math.abs(err) < 0.008 && Math.abs(h.doorVel) < 0.02) { h.doorAngle = h.doorTarget; h.doorVel = 0; }
+    if (h.doorPivot) h.doorPivot.rotation.y = h.doorAngle;
+  }
+  activeWalkHouseId = foundId;
+  activeWalkHouseFloor = foundFloor;
+  const hintEl = document.getElementById('mosque-hud-hint');
+  if (hintEl && walkMode && !playerInsideMosque && foundId) {
+    hintEl.textContent = `🏠 بيت ${foundName} (#${foundId})  •  ${foundFloor}`;
+    hintEl.style.display = 'block';
+  }
 }
 
 async function loadWorld() {
@@ -3282,6 +3982,7 @@ float mzNoise(vec2 p) {
   buildMountainWaterfallLights(terrainGltf.scene);
   buildContinuousRiver(terrainGltf.scene);
   buildMountainSpiralTrail(terrainGltf.scene);
+  buildSecretMountainVault();
   try {
     await Promise.race([
       document.fonts.load("700 46px 'AmiriCalligraphy'"),
@@ -3610,8 +4311,37 @@ function applyLiveData(live) {
   mosqueLight.visible = mBuilt;
   const mBtn = document.getElementById('mosque-btn');
   if (mBtn) mBtn.textContent = mBuilt ? '★ المسجد' : 'ساحة المسجد — مستنية أوّل مؤسّس';
+  const mInfoPlaque = (liveState.landmarks && liveState.landmarks.mosque) || {};
+  const isCustomNamed = mBuilt && mInfoPlaque.name && mInfoPlaque.name !== 'مسجد النور' && mInfoPlaque.namedBy && mInfoPlaque.namedBy !== 'متاح للتسمية';
+  updateMosquePortalPlaque(isCustomNamed ? mInfoPlaque.name : '');
 
-  // Pack ONLY visible plots into slots 0..visibleList.length-1 (zero hidden draws!)
+  // Build UP TO 24 closest residential plots as HOLLOW WALK-INSIDE multi-story houses!
+  // Clean previous walkable house meshes out of walkableMeshes first (zero stale leaks on 60s refresh)
+  while (walkableHousesGroup.children.length) walkableHousesGroup.remove(walkableHousesGroup.children[0]);
+  for (let wi = walkableMeshes.length - 1; wi >= 0; wi--) {
+    if (walkableMeshes[wi]?.userData?.isWalkableHouseMesh) walkableMeshes.splice(wi, 1);
+  }
+  walkableHouseRecords = [];
+  walkableHouseIds = new Set();
+  walkableHouseClickMeshes = [];
+  const resCandidates = [...visiblePlotIds]
+    .filter((id) => !extraOwnerByPlotId.has(id))
+    .map((id) => basePlotsById.get(id))
+    .filter((pl) => pl && (pl.kind === 'villa' || pl.kind === 'cottage' || pl.kind === 'cottage_sand'))
+    .sort((a, b) => Math.hypot(a.x, -a.y) - Math.hypot(b.x, -b.y))
+    .slice(0, 24);
+  for (const pl of resCandidates) {
+    const lvInfo = getHouseLevel(pl);
+    const rec = buildWalkableHouse(pl, lvInfo, false, null);
+    rec.detailGrp.visible = qualityMode !== 'low';
+    walkableHousesGroup.add(rec.root);
+    walkableHouseRecords.push(rec);
+    walkableHouseIds.add(pl.id);
+    for (const wm of rec.walkMeshes) walkableMeshes.push(wm);
+    for (const cm of rec.clickMeshes) walkableHouseClickMeshes.push(cm);
+  }
+
+  // Pack ONLY visible NON-walkable plots into InstancedMesh slots 0..visibleList.length-1 (zero duplicate geometry!)
   // Re-match residential plots by CURRENT pl.kind so Founders (#1..#125) and upgraded Residents (6+ eps) render as real Villas!
   for (const entry of buildingInstancedEntries) {
     const { im, list, kind } = entry;
@@ -3622,6 +4352,7 @@ function applyLiveData(live) {
     for (let i = 0; i < srcPlots.length; i++) {
       const pl = srcPlots[i];
       if (!visiblePlotIds.has(pl.id)) continue;
+      if (walkableHouseIds.has(pl.id)) continue; // rendered as real hollow walkable house!
       if (visList.length >= im.instanceMatrix.count) break;
       const slot = visList.length;
       visList.push(pl);
@@ -3640,13 +4371,13 @@ function applyLiveData(live) {
     im.computeBoundingSphere?.();
   }
 
-  // Build REAL 3D architectural upgrades (ZERO green domes, ZERO yellow donuts!)
+  // Build REAL 3D architectural upgrades ONLY for distant InstancedMesh plots (zero duplicate geometry!)
   while (tierAccentsGroup.children.length) tierAccentsGroup.remove(tierAccentsGroup.children[0]);
   while (highDetailGroup.children.length) highDetailGroup.remove(highDetailGroup.children[0]);
   ensureArchMaterials();
 
   for (const id of visiblePlotIds) {
-    if (extraOwnerByPlotId.has(id)) continue;
+    if (extraOwnerByPlotId.has(id) || walkableHouseIds.has(id)) continue;
     const pl = basePlotsById.get(id);
     if (!pl || (pl.kind !== 'villa' && pl.kind !== 'cottage' && pl.kind !== 'cottage_sand')) continue;
     const lvInfo = getHouseLevel(pl);
@@ -3678,14 +4409,14 @@ function applyLiveData(live) {
     const sc = 0.94 + ((pl.id * 17) % 13) / 100.0;
     const radYaw = THREE.MathUtils.degToRad(pl.rotDeg || 0);
     const cos = Math.cos(radYaw), sin = Math.sin(radYaw);
-    if (pl.kind === 'villa') {
+    if (pl.kind === 'villa' && !walkableHouseIds.has(id)) {
       buildingColliders.push({
         x: pl.x, z: -pl.y, cos, sin, isCyl: false,
         minX: -2.14 * sc, maxX: 1.78 * sc, minZ: -1.94 * sc, maxZ: 0.94 * sc,
         minY: pl.z - 0.5, maxY: pl.z + 9.0 * sc,
         veranda: { minX: -2.0 * sc, maxX: 1.85 * sc, minZ: 0.85 * sc, maxZ: 1.92 * sc, y: pl.z + 0.28 * sc },
       });
-    } else if (pl.kind === 'cottage' || pl.kind === 'cottage_sand') {
+    } else if ((pl.kind === 'cottage' || pl.kind === 'cottage_sand') && !walkableHouseIds.has(id)) {
       buildingColliders.push({
         x: pl.x, z: -pl.y, cos, sin, isCyl: false,
         minX: -1.07 * sc, maxX: 1.07 * sc, minZ: -1.04 * sc, maxZ: 0.88 * sc,
@@ -3811,6 +4542,7 @@ function applyQualityMode(mode, isManual = true) {
   // Weather particle density (100% / 60% / 25%) + High-Detail Architectural Layer & Interior Room Textures
   const isLow = qualityMode === 'low';
   highDetailGroup.visible = !isLow;
+  for (const wh of walkableHouseRecords) wh.detailGrp.visible = !isLow;
   const rTex = isLow ? null : createInteriorRoomTexture();
   if (archMats?.glass) {
     if (archMats.glass.map !== rTex) {
@@ -5134,6 +5866,11 @@ function refreshLivingGrassMeadow() {
       if (Math.hypot(t.x - c.x, t.z - c.z) < 3.6) { hitBld = true; break; }
     }
     if (hitBld) continue;
+    for (let wi = 0; wi < walkableHouseRecords.length; wi++) {
+      const h = walkableHouseRecords[wi];
+      if (Math.hypot(t.x - h.x, t.z - h.z) < 4.35 * h.sc) { hitBld = true; break; }
+    }
+    if (hitBld) continue;
     dummy.position.set(t.x, t.y, t.z);
     dummy.rotation.set(0, t.rotY, 0);
     dummy.scale.set(t.sx, t.sy, t.sx);
@@ -5149,6 +5886,260 @@ function refreshLivingGrassMeadow() {
   const isLow = qualityMode === 'low';
   grassBladesIM.visible = !isLow;
   grassBladesIM.count = qualityMode === 'high' ? grassActiveCount : (qualityMode === 'medium' ? Math.floor(grassActiveCount * 0.48) : 0);
+}
+
+function buildSecretMountainVault() {
+  if (secretVaultGroup) return;
+  const px = mountainSummitPos ? mountainSummitPos.x : 0;
+  const pz = mountainSummitPos ? mountainSummitPos.z : -88;
+
+  // Gather XZ positions of all spiral-stair meshes so the vault gate NEVER sits under/behind retaining walls
+  const stairPts = [];
+  if (mountainTrailGroup) {
+    mountainTrailGroup.updateMatrixWorld(true);
+    const _tp = new THREE.Vector3();
+    mountainTrailGroup.traverse((o) => {
+      if (o.isMesh) {
+        o.getWorldPosition(_tp);
+        stairPts.push({ x: _tp.x, z: _tp.z, y: _tp.y });
+      }
+    });
+  }
+  const minDistToStairs = (x, z) => {
+    let best = 9999;
+    for (let i = 0; i < stairPts.length; i++) {
+      const s = stairPts[i];
+      const d = Math.hypot(x - s.x, z - s.z);
+      if (d < best) best = d;
+    }
+    return best;
+  };
+
+  let chosen = null;
+  let bestScore = -9999;
+  const testAngles = [Math.PI, Math.PI - 0.35, Math.PI + 0.35, Math.PI - 0.62, Math.PI + 0.62, Math.PI - 0.90, Math.PI + 0.90];
+  for (const ang of testAngles) {
+    const dx = Math.sin(ang), dz = Math.cos(ang);
+    for (let r = 34; r <= 56; r += 2) {
+      const cx = px + dx * r;
+      const cz = pz + dz * r;
+      const g = sampleGround(cx, cz, 35.0);
+      if (!g || !Number.isFinite(g.y) || g.y < 1.3 || g.y > 4.8) continue;
+      // Ensure gate AND the viewing plaza 6m in front of it are completely clear of spiral trail retaining walls
+      const dGate = minDistToStairs(cx, cz);
+      const dFront = minDistToStairs(cx + dx * 6.0, cz + dz * 6.0);
+      if (dGate < 6.0 || dFront < 6.5) continue;
+      // Prefer centered on back of mountain (-Z) and grounded cliff-base height (~2.0..4.0)
+      const anglePenalty = Math.abs(ang - Math.PI) * 14.0;
+      const score = Math.min(dGate, dFront, 18.0) * 2.0 - anglePenalty + (g.y >= 1.8 && g.y <= 3.8 ? 4.0 : 0.0);
+      if (score > bestScore) {
+        bestScore = score;
+        chosen = { x: cx, y: g.y, z: cz, ang, stairClearance: Number(Math.min(dGate, dFront).toFixed(2)) };
+      }
+    }
+  }
+  if (!chosen) chosen = { x: px - 18, y: 2.2, z: pz - 38, ang: Math.PI + 0.44, stairClearance: 0 };
+  secretVaultPos = { x: Number(chosen.x.toFixed(2)), y: Number(chosen.y.toFixed(2)), z: Number(chosen.z.toFixed(2)) };
+  secretVaultFacingAng = chosen.ang;
+
+  const grp = new THREE.Group();
+  grp.name = 'Secret_Mountain_Vault';
+  grp.position.set(secretVaultPos.x, secretVaultPos.y, secretVaultPos.z);
+  grp.rotation.y = secretVaultFacingAng; // local +Z faces cleanly outward away from mountain
+
+  const basaltMat = new THREE.MeshStandardMaterial({ color: '#455054', roughness: 0.90, metalness: 0.08 });
+  const darkRockMat = new THREE.MeshStandardMaterial({ color: '#2F383C', roughness: 0.95 });
+  const doorStoneMat = new THREE.MeshStandardMaterial({ color: '#4E595E', roughness: 0.82, metalness: 0.16 });
+  const goldTrimMat = new THREE.MeshStandardMaterial({ color: '#D4AC50', roughness: 0.34, metalness: 0.72 });
+  const voidMat = new THREE.MeshStandardMaterial({ color: '#060C0E', roughness: 0.98 });
+  const stepMat = new THREE.MeshStandardMaterial({ color: '#5A6569', roughness: 0.88 });
+
+  secretVaultRuneMat = new THREE.MeshStandardMaterial({
+    color: '#0BE78A',
+    emissive: '#0BE78A',
+    emissiveIntensity: 1.15,
+    roughness: 0.22,
+    metalness: 0.2,
+  });
+
+  // Grounded stone plaza & foundation slab anchored deep into cliff terrain
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(7.2, 3.2, 6.2), darkRockMat);
+  plinth.position.set(0, -1.55, 0.2);
+  plinth.receiveShadow = true;
+  grp.add(plinth);
+  const apron = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.28, 3.2), stepMat);
+  apron.position.set(0, 0.02, 2.35);
+  apron.receiveShadow = true;
+  grp.add(apron);
+
+  // Sculpted volcanic cliff hood wrapping seamlessly behind the rear archway (clear of doors!)
+  const cliffHood = new THREE.Mesh(new THREE.DodecahedronGeometry(4.6, 1), darkRockMat);
+  cliffHood.scale.set(1.45, 1.12, 0.78);
+  cliffHood.position.set(0, 3.1, -4.65);
+  cliffHood.receiveShadow = true;
+  grp.add(cliffHood);
+
+  // Carved basalt outer archway (4.8m wide x 4.4m tall x 2.6m deep)
+  const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(1.15, 4.4, 2.6), basaltMat);
+  leftPillar.position.set(-2.25, 2.2, 0.2);
+  leftPillar.castShadow = true; leftPillar.receiveShadow = true;
+  const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(1.15, 4.4, 2.6), basaltMat);
+  rightPillar.position.set(2.25, 2.2, 0.2);
+  rightPillar.castShadow = true; rightPillar.receiveShadow = true;
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(5.9, 1.15, 2.9), basaltMat);
+  lintel.position.set(0, 4.55, 0.2);
+  lintel.castShadow = true; lintel.receiveShadow = true;
+  const crest = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.48, 2.4), darkRockMat);
+  crest.position.set(0, 5.32, 0.1);
+  const keystone = new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 0), goldTrimMat);
+  keystone.position.set(0, 4.55, 1.70);
+  const browTrim = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.14, 0.18), goldTrimMat);
+  browTrim.position.set(0, 4.02, 1.62);
+  grp.add(leftPillar, rightPillar, lintel, crest, keystone, browTrim);
+
+  // Side rock buttresses embedding the gate naturally into the cliff
+  for (const s of [-1, 1]) {
+    const buttress = new THREE.Mesh(new THREE.DodecahedronGeometry(2.35, 0), darkRockMat);
+    buttress.scale.set(1.05, 1.55, 1.25);
+    buttress.position.set(s * 3.65, 1.85, -0.75);
+    buttress.rotation.set(0.2, s * 0.4, s * 0.18);
+    buttress.castShadow = true; buttress.receiveShadow = true;
+    grp.add(buttress);
+  }
+
+  // Recessed 5.5m tunnel cavity behind the monolith doors
+  const tunnelBack = new THREE.Mesh(new THREE.BoxGeometry(3.8, 4.2, 0.4), voidMat);
+  tunnelBack.position.set(0, 2.1, -5.4);
+  const tunnelRoof = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.6, 5.8), darkRockMat);
+  tunnelRoof.position.set(0, 4.15, -2.7);
+  const tunnelL = new THREE.Mesh(new THREE.BoxGeometry(0.5, 4.4, 5.8), darkRockMat);
+  tunnelL.position.set(-1.95, 2.1, -2.7);
+  const tunnelR = new THREE.Mesh(new THREE.BoxGeometry(0.5, 4.4, 5.8), darkRockMat);
+  tunnelR.position.set(1.95, 2.1, -2.7);
+  grp.add(tunnelBack, tunnelRoof, tunnelL, tunnelR);
+
+  // 5 descending carved stone steps leading down into the underground cavern
+  for (let i = 0; i < 5; i++) {
+    const st = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.28, 0.72), stepMat);
+    st.position.set(0, -0.05 - i * 0.26, -0.95 - i * 0.78);
+    st.receiveShadow = true;
+    grp.add(st);
+  }
+
+  // 6 glowing subterranean emerald/turquoise crystals inside the tunnel
+  const crystalMat = new THREE.MeshStandardMaterial({
+    color: '#1FF0B8', emissive: '#0CD4A4', emissiveIntensity: 1.35, roughness: 0.18, metalness: 0.1,
+  });
+  const crystalCoords = [
+    [-1.45, 0.55, -1.7, 0.26, 0.92, 0.28],
+    [1.42, 0.42, -2.2, 0.22, 0.80, -0.25],
+    [-1.38, 0.22, -3.1, 0.30, 1.05, 0.20],
+    [1.36, 0.12, -3.8, 0.24, 0.88, -0.18],
+    [-0.95, -0.18, -4.5, 0.20, 0.72, 0.15],
+    [1.02, -0.24, -4.7, 0.25, 0.86, -0.14],
+  ];
+  for (const [cx, cy, cz, cr, ch, tilt] of crystalCoords) {
+    const crMesh = new THREE.Mesh(new THREE.OctahedronGeometry(cr, 0), crystalMat);
+    crMesh.scale.set(0.85, ch / cr * 0.55, 0.85);
+    crMesh.position.set(cx, cy, cz);
+    crMesh.rotation.set(0.12, tilt * 2.0, tilt);
+    grp.add(crMesh);
+  }
+
+  // Two heavy sliding sealed stone monolith doors with embossed emerald-gold geometric seals
+  const makeDoorHalf = (side) => {
+    const door = new THREE.Group();
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(1.68, 3.92, 0.36), doorStoneMat);
+    slab.position.set(0, 1.96, 0);
+    slab.castShadow = true; slab.receiveShadow = true;
+    door.add(slab);
+
+    const frameTop = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.08, 0.08), goldTrimMat);
+    frameTop.position.set(0, 3.68, 0.19);
+    const frameBot = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.08, 0.08), goldTrimMat);
+    frameBot.position.set(0, 0.24, 0.19);
+    const frameEdge = new THREE.Mesh(new THREE.BoxGeometry(0.08, 3.52, 0.08), goldTrimMat);
+    frameEdge.position.set(-side * 0.74, 1.96, 0.19);
+    door.add(frameTop, frameBot, frameEdge);
+
+    // Embossed emerald rune rings & vertical glyph spine
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.04, 8, 24), secretVaultRuneMat);
+    ring.position.set(-side * 0.14, 2.05, 0.20);
+    const innerDiamond = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.06), secretVaultRuneMat);
+    innerDiamond.position.set(-side * 0.14, 2.05, 0.20);
+    innerDiamond.rotation.z = Math.PI * 0.25;
+    const runeSpine = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.35, 0.05), secretVaultRuneMat);
+    runeSpine.position.set(-side * 0.14, 1.05, 0.20);
+    const upperSpine = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.72, 0.05), secretVaultRuneMat);
+    upperSpine.position.set(-side * 0.14, 3.05, 0.20);
+    door.add(ring, innerDiamond, runeSpine, upperSpine);
+
+    door.position.set(side * 0.85, 0, 0.48);
+    return door;
+  };
+  secretVaultLeftDoor = makeDoorHalf(-1);
+  secretVaultRightDoor = makeDoorHalf(1);
+  grp.add(secretVaultLeftDoor, secretVaultRightDoor);
+
+  // Twin flanking stone braziers with flickering amber ember cores
+  secretVaultFlameMats = [];
+  for (const s of [-1, 1]) {
+    const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.40, 1.15, 7), basaltMat);
+    pedestal.position.set(s * 2.38, 0.58, 2.02);
+    pedestal.castShadow = true;
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.24, 0.28, 7), goldTrimMat);
+    bowl.position.set(s * 2.38, 1.24, 2.02);
+    const emberMat = new THREE.MeshStandardMaterial({
+      color: '#FFB85A', emissive: '#FF7E1D', emissiveIntensity: 1.9, roughness: 0.2,
+    });
+    const flame = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), emberMat);
+    flame.scale.set(0.85, 1.45, 0.85);
+    flame.position.set(s * 2.38, 1.52, 2.02);
+    grp.add(pedestal, bowl, flame);
+    secretVaultFlameMats.push({ mat: emberMat, phase: s > 0 ? 1.7 : 0.0, mesh: flame });
+
+    if (qualityMode !== 'low') {
+      const bLight = new THREE.PointLight('#FF9844', 1.8, 9.5, 2.0);
+      bLight.position.set(s * 2.38, 1.85, 2.05);
+      grp.add(bLight);
+    }
+  }
+
+  secretVaultGroup = grp;
+  scene.add(grp);
+}
+
+function updateSecretVault(dt, elapsed) {
+  if (!secretVaultGroup) return;
+  const target = secretVaultUnlocked ? 1.0 : 0.0;
+  secretVaultOpen += (target - secretVaultOpen) * Math.min(1, dt * 1.4);
+  if (secretVaultLeftDoor) secretVaultLeftDoor.position.x = -0.85 - secretVaultOpen * 1.48;
+  if (secretVaultRightDoor) secretVaultRightDoor.position.x = 0.85 + secretVaultOpen * 1.48;
+  if (secretVaultRuneMat) {
+    const pulse = 0.65 + 0.55 * (0.5 + 0.5 * Math.sin(elapsed * 2.1));
+    secretVaultRuneMat.emissiveIntensity = secretVaultUnlocked ? 1.85 : pulse;
+  }
+  for (let i = 0; i < secretVaultFlameMats.length; i++) {
+    const f = secretVaultFlameMats[i];
+    const flick = 1.55 + 0.55 * Math.sin(elapsed * 7.5 + f.phase) + 0.25 * Math.sin(elapsed * 13.3 + f.phase);
+    f.mat.emissiveIntensity = flick;
+    if (f.mesh) f.mesh.scale.y = 1.32 + 0.24 * Math.sin(elapsed * 9.2 + f.phase);
+  }
+  let showVaultHint = false;
+  if (walkMode && !playerInsideMosque && !activeWalkHouseId) {
+    const d = Math.hypot(camera.position.x - secretVaultPos.x, camera.position.z - secretVaultPos.z);
+    if (d < 5.2) {
+      const hintEl = document.getElementById('mosque-hud-hint');
+      if (hintEl) {
+        hintEl.textContent = secretVaultUnlocked
+          ? '🪨 بوابة المخبأ السري مفتوحة — استعد للنزول إلى العالم السفلي'
+          : '🔒 بوابة حجرية مختومة خلف الجبل — هل يُفتح المخبأ السري في الحلقات القادمة؟';
+        hintEl.style.display = 'block';
+        showVaultHint = true;
+      }
+    }
+  }
+  secretVaultHintVisible = showVaultHint;
 }
 
 function buildVoteStructures() {
@@ -6145,71 +7136,29 @@ function renderIsolatedHousePedestal(pl, size = 880) {
     subjectGrp.add(goldRim);
 
     const lv = getHouseLevel(pl);
-    const renderKind = (pl.id <= 125 || lv.cur.useVilla) ? 'villa' : pl.kind;
-    const prims = (storedArchGroups && storedArchGroups[renderKind]) || [];
-    const houseGrp = new THREE.Group();
-    const roomTex = createInteriorRoomTexture();
-    for (const srcMesh of prims) {
-      const m = srcMesh.material.clone();
-      const nm = (m.name || '').toLowerCase();
-      if (nm.includes('emerald_glass')) {
-        m.transparent = true;
-        m.opacity = 0.16;
-        m.color = new THREE.Color('#BCE8F0');
-        m.roughness = 0.06;
-        m.metalness = 0.28;
-        m.depthWrite = false;
-      } else if (nm.includes('interior_glow') || nm.includes('cottage_glow') || nm.includes('window')) {
-        m.map = roomTex;
-        m.emissive = new THREE.Color('#FFB86C');
-        m.emissiveIntensity = 0.95;
-        m.color = new THREE.Color('#FFE8C2');
-        m.needsUpdate = true;
-      } else if (nm.includes('pool') || nm.includes('water')) {
-        m.color = new THREE.Color('#14A3BD');
-        m.roughness = 0.06;
-        m.metalness = 0.24;
-        m.emissive = new THREE.Color('#053A4A');
-        m.emissiveIntensity = 0.18;
-      }
-      disposableMats.push(m);
-      houseGrp.add(new THREE.Mesh(srcMesh.geometry, m));
+    // Build the exact same realistic hollow multi-story house (flush door, pool, glowing rooms, ALL floors 1-4!)
+    const baseWM = ensureWalkableHouseMaterials();
+    const storyWM = {};
+    for (const k of Object.keys(baseWM)) {
+      storyWM[k] = baseWM[k].clone();
+      disposableMats.push(storyWM[k]);
     }
-
-    // Attach FULL architectural upgrade + high-detail interiors using isolated cloned materials!
-    const baseMats = ensureArchMaterials();
-    const storyMats = {};
-    for (const k of Object.keys(baseMats)) {
-      storyMats[k] = baseMats[k].clone();
-      disposableMats.push(storyMats[k]);
-    }
-    if (storyMats.glass) {
-      storyMats.glass.map = roomTex;
-      storyMats.glass.color.set('#FFE8C2');
-      storyMats.glass.emissive.set('#FFB86C');
-      storyMats.glass.emissiveIntensity = 0.90;
-      storyMats.glass.needsUpdate = true;
-    }
-    if (storyMats.lanternGlass) storyMats.lanternGlass.emissiveIntensity = 1.95;
-    if (storyMats.ledStrip) storyMats.ledStrip.emissiveIntensity = 1.15;
-
-    const upGrp = new THREE.Group();
-    const detGrp = new THREE.Group();
-    buildArchitecturalUpgrade(lv.cur.archPreset, upGrp, detGrp, storyMats);
-    upGrp.traverse((c) => {
+    if (storyWM.lanternGlass) storyWM.lanternGlass.emissiveIntensity = 1.95;
+    if (storyWM.ledStrip) storyWM.ledStrip.emissiveIntensity = 1.15;
+    if (storyWM.poolWater) storyWM.poolWater.emissiveIntensity = 0.25;
+    if (storyWM.intWall) { storyWM.intWall.emissive = new THREE.Color('#402B14'); storyWM.intWall.emissiveIntensity = 0.22; }
+    const builtRec = buildWalkableHouse(pl, lv, true, storyWM);
+    const houseGrp = builtRec.root;
+    houseGrp.position.set(0, 0, 0);
+    houseGrp.rotation.set(0, 0, 0);
+    houseGrp.scale.setScalar(1);
+    houseGrp.traverse((c) => {
       if (c.isMesh) {
         if (c.geometry) disposableGeos.push(c.geometry);
         if (c.material && !disposableMats.includes(c.material)) disposableMats.push(c.material);
       }
     });
-    detGrp.traverse((c) => {
-      if (c.isMesh) {
-        if (c.geometry) disposableGeos.push(c.geometry);
-        if (c.material && !disposableMats.includes(c.material)) disposableMats.push(c.material);
-      }
-    });
-    houseGrp.add(upGrp, detGrp);
-    lastStoryHasUpgrade = (upGrp.children.length > 0 || detGrp.children.length > 0);
+    lastStoryHasUpgrade = true;
     lastStoryPreset = lv.cur.archPreset || '';
 
     const b = new THREE.Box3().setFromObject(houseGrp);
@@ -6482,6 +7431,9 @@ function hitsSolidObstacle(nx, nz, footY) {
   // 2) Hollow Walk-Inside Mosque collision (true walls, columns, minbar, fountain + push-to-open doorway!)
   if (testMosqueLocalCollision(nx, nz, footY)) return true;
 
+  // 2a) Hollow Walk-Inside Multi-Story Houses collision (walls, balconies, railings + bidirectional doors!)
+  if (testWalkableHouseCollision(nx, nz, footY)) return true;
+
   // 2b) Solid Arabian Sailboat AABB beside the pier
   if (boatBoxCollider) {
     const pad = PLAYER_RADIUS;
@@ -6536,11 +7488,11 @@ function pushOutSolid(posObj, footY) {
     // Only push out gently if overlapping courtyard fountain (NEVER push player out of hollow Mosque interior!)
     if (liveState.mosqueBuilt && footY < 10.0) {
       const { lx, lz } = worldToMosqueLocal(posObj.x, posObj.z);
-      const dx = lx, dz = lz + 5.7;
+      const dx = lx + 3.35, dz = lz + 5.7;
       const d = Math.hypot(dx, dz);
-      const minD = 1.15 + PLAYER_RADIUS;
+      const minD = 1.10 + PLAYER_RADIUS;
       if (d < minD && d > 1e-4) {
-        const w = mosqueLocalToWorld((dx / d) * minD, -5.7 + (dz / d) * minD);
+        const w = mosqueLocalToWorld(-3.35 + (dx / d) * minD, -5.7 + (dz / d) * minD);
         posObj.x = w.x; posObj.z = w.z;
       }
     }
@@ -6755,8 +7707,9 @@ canvas.addEventListener('pointerup', (e) => {
   _vNdc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
   raycaster.setFromCamera(_vNdc, camera);
 
-  // Check nearest visible boat, building, OR landmark mesh
+  // Check nearest visible boat, building (InstancedMesh OR hollow walkable house), OR landmark mesh
   const boatHits = boatClickMeshes.length ? raycaster.intersectObjects(boatClickMeshes, false) : [];
+  const whHits = walkableHouseClickMeshes.length ? raycaster.intersectObjects(walkableHouseClickMeshes, false) : [];
   const bHits = raycaster.intersectObjects(buildingInstancedEntries.map((en) => en.im).filter((im) => im.count > 0), false);
   const lHits = raycaster.intersectObjects(landmarkMeshes.filter((m) => m.visible && (!mosqueRoot || m.userData.landmarkKey !== 'mosque' || mosqueRoot.visible)), false);
 
@@ -6767,12 +7720,18 @@ canvas.addEventListener('pointerup', (e) => {
     if (brec) bestBoat = { dist: boatHits[0].distance, rec: brec };
   }
   let bestBuilding = null;
+  if (whHits.length) {
+    const pl = basePlotsById.get(Number(whHits[0].object.userData.plotId));
+    if (pl) bestBuilding = { dist: whHits[0].distance, pl };
+  }
   for (const hit of bHits) {
     const entry = buildingInstancedEntries.find((en) => en.im === hit.object);
     if (!entry || hit.instanceId == null) continue;
     const pl = entry.visibleList[hit.instanceId];
     if (!pl) continue;
-    bestBuilding = { dist: hit.distance, pl };
+    if (!bestBuilding || hit.distance < bestBuilding.dist) {
+      bestBuilding = { dist: hit.distance, pl };
+    }
     break;
   }
   const bestLandmark = lHits.length ? { dist: lHits[0].distance, key: lHits[0].object.userData.landmarkKey } : null;
@@ -7152,6 +8111,8 @@ function animate() {
     lighthouseBeamGroup.rotation.y = elapsed * 0.55;
   }
   updateMosqueDoors(dt, elapsed);
+  updateWalkableHouses(dt);
+  updateSecretVault(dt, elapsed);
   // Subtle distant storm lightning flash when skyMood or weather === 'storm'
   if (activeSkyMood === 'storm' || activeWeather === 'storm') {
     if (elapsed >= nextLightningAt) {
@@ -7883,10 +8844,77 @@ window.__getUpgradeState = () => {
     lastStoryHasUpgrade,
     lastStoryPreset,
     mosqueDoorOpen: Number(mosqueDoorOpen.toFixed(3)),
+    mosqueDoorAngle: Number(mosqueDoorAngle.toFixed(3)),
+    mosqueFountainPos: { x: -3.35, z: -5.7 },
+    walkableHouseCount: walkableHouseRecords.length,
+    activeWalkHouseId,
+    activeWalkHouseFloor,
     playerInsideMosque,
     mosqueQiblaDeg: 136,
     canWalkInsideMosque: !hitsSolidObstacle(0, 0, 5.6),
+    secretVaultPos,
+    secretVaultUnlocked,
+    secretVaultOpen: Number(secretVaultOpen.toFixed(3)),
   };
+};
+window.__focusSecretVault = () => {
+  if (!secretVaultGroup) return null;
+  if (walkMode) exitWalkMode();
+  camAnim = null;
+  const fx = Math.sin(secretVaultFacingAng), fz = Math.cos(secretVaultFacingAng);
+  const rx = fz, rz = -fx;
+  camera.position.set(
+    secretVaultPos.x + fx * 11.5 + rx * 2.4,
+    secretVaultPos.y + 3.4,
+    secretVaultPos.z + fz * 11.5 + rz * 2.4
+  );
+  controls.target.set(secretVaultPos.x, secretVaultPos.y + 2.35, secretVaultPos.z);
+  controls.update();
+  renderer.render(scene, camera);
+  return { secretVaultPos, secretVaultFacingAng, secretVaultUnlocked, secretVaultOpen: Number(secretVaultOpen.toFixed(3)) };
+};
+window.__setWalkHouseLocal = (plotId, lx, ly, lz, lookLx = 0, lookLz = 0, pitch = 0.0, forceDoorAngle = null) => {
+  const h = walkableHouseRecords.find((r) => r.id === Number(plotId));
+  if (!h) return null;
+  if (!walkMode) enterWalkMode();
+  if (forceDoorAngle !== null) {
+    h.doorTarget = forceDoorAngle; h.doorAngle = forceDoorAngle; h.doorVel = 0;
+    if (h.doorPivot) h.doorPivot.rotation.y = h.doorAngle;
+  }
+  const wx = h.x + (lx * h.cos + lz * h.sin) * h.sc;
+  const wz = h.z + (-lx * h.sin + lz * h.cos) * h.sc;
+  const tx = h.x + (lookLx * h.cos + lookLz * h.sin) * h.sc;
+  const tz = h.z + (-lookLx * h.sin + lookLz * h.cos) * h.sc;
+  walkFootY = h.baseY + ly * h.sc; jumpVelocity = 0; isGrounded = true;
+  currentSurface = 'wood'; playerInWater = false;
+  camera.position.set(wx, walkFootY + WALK_EYE_HEIGHT, wz);
+  walkYaw = Math.atan2(-(tx - wx), -(tz - wz));
+  walkPitch = pitch;
+  camera.rotation.set(walkPitch, walkYaw, 0);
+  updateWalkableHouses(0.016);
+  renderer.render(scene, camera);
+  return { id: h.id, y: Number(walkFootY.toFixed(3)), activeWalkHouseId, activeWalkHouseFloor, doorAngle: Number(h.doorAngle.toFixed(3)) };
+};
+window.__setHouseCamLocal = (plotId, lx, ly, lz, tx, ty, tz) => {
+  const h = walkableHouseRecords.find((r) => r.id === Number(plotId));
+  if (!h) return false;
+  if (walkMode) exitWalkMode();
+  camAnim = null;
+  camera.position.set(h.x + (lx * h.cos + lz * h.sin) * h.sc, h.baseY + ly * h.sc, h.z + (-lx * h.sin + lz * h.cos) * h.sc);
+  controls.target.set(h.x + (tx * h.cos + tz * h.sin) * h.sc, h.baseY + ty * h.sc, h.z + (-tx * h.sin + tz * h.cos) * h.sc);
+  controls.update();
+  renderer.render(scene, camera);
+  return true;
+};
+window.__testMosqueDoorPush = (fromSide = 'outside', steps = 30) => {
+  if (!walkMode) enterWalkMode();
+  mosqueDoorAngle = 0; mosqueDoorVel = 0; mosqueDoorTarget = 0;
+  const lz = fromSide === 'outside' ? -4.35 : -2.05;
+  const p = mosqueLocalToWorld(0, lz);
+  camera.position.set(p.x, 5.58 + WALK_EYE_HEIGHT, p.z);
+  walkFootY = 5.58;
+  for (let i = 0; i < steps; i++) updateMosqueDoors(0.033, i * 0.033);
+  return { fromSide, angle: Number(mosqueDoorAngle.toFixed(3)), target: Number(mosqueDoorTarget.toFixed(3)), open: Number(mosqueDoorOpen.toFixed(3)) };
 };
 window.__setWalkMosqueLocal = (lx, lz, lookAtLx = 0, lookAtLz = 5.5, lookPitch = 0.0, forceDoorOpen = null) => {
   if (!walkMode) enterWalkMode();
