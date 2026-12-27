@@ -756,6 +756,10 @@ let secretVaultUnlocked = false;
 let secretVaultRuneMat = null;
 let secretVaultFlameMats = [];
 let secretVaultEmbers = [];
+let secretVaultEmberIM = null;
+let secretVaultPointLight = null;
+const _vaultEmberDummy = new THREE.Object3D();
+const mountainTrailStairPts = [];
 let secretVaultHintVisible = false;
 let vaultCrackleTimer = 0;
 
@@ -5452,14 +5456,16 @@ function buildArchedRiverBridge() {
   const archY = (u) => THREE.MathUtils.lerp(pA.y, pB.y, u) + Math.sin(u * Math.PI) * archRise;
 
   // Solid wooden approach abutments embedded 0.35m straight down into stone road banks (zero gap/shadow slit!)
+  const bridgeStaticMeshes = [];
+  const bridgeWalkProxies = [];
   for (const [endZ, endY] of [[-spanLen * 0.5, pA.y], [spanLen * 0.5, pB.y]]) {
     const ab = new THREE.Mesh(new THREE.BoxGeometry(width + 0.16, 0.55, 0.90), darkW);
     ab.position.set(0, endY - 0.24, endZ);
-    bridgeGroup.add(ab);
+    bridgeStaticMeshes.push(ab);
   }
 
   for (let i = 0; i < segs; i++) {
-    const u0 = i / segs, u1 = (i + 1) / segs, um = (u0 + u1) * 0.5;
+    const u0 = i / segs, u1 = (i + 1) / segs;
     const z0 = (u0 - 0.5) * spanLen, z1 = (u1 - 0.5) * spanLen;
     const y0 = archY(u0), y1 = archY(u1);
     const dz = z1 - z0, dy = y1 - y0;
@@ -5470,12 +5476,8 @@ function buildArchedRiverBridge() {
     const plank = new THREE.Mesh(new THREE.BoxGeometry(width, 0.24, segLen), i % 2 === 0 ? cedar : darkW);
     plank.position.set(0, (y0 + y1) * 0.5 - 0.06, (z0 + z1) * 0.5);
     plank.rotation.x = -slope;
-    plank.castShadow = true; plank.receiveShadow = true;
-    plank.userData.landmarkKey = 'waterfall';
-    plank.userData.surfaceTag = 'wood';
-    bridgeGroup.add(plank);
-    landmarkMeshes.push(plank);
-    walkableMeshes.push(plank);
+    bridgeStaticMeshes.push(plank);
+    bridgeWalkProxies.push(plank);
 
     // Side curved laminated arch beams + handrail + balusters
     for (const sx of [-1, 1]) {
@@ -5483,17 +5485,17 @@ function buildArchedRiverBridge() {
       const beam = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.34, segLen + 0.04), darkW);
       beam.position.set(bx, (y0 + y1) * 0.5 - 0.22, (z0 + z1) * 0.5);
       beam.rotation.x = -slope;
-      bridgeGroup.add(beam);
+      bridgeStaticMeshes.push(beam);
 
       const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, segLen + 0.04), cedar);
       rail.position.set(bx, (y0 + y1) * 0.5 + 0.96, (z0 + z1) * 0.5);
       rail.rotation.x = -slope;
-      bridgeGroup.add(rail);
+      bridgeStaticMeshes.push(rail);
 
       if (i % 2 === 0) {
         const bal = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.98, 0.10), darkW);
         bal.position.set(bx, y0 + 0.48, z0);
-        bridgeGroup.add(bal);
+        bridgeStaticMeshes.push(bal);
       }
     }
   }
@@ -5505,7 +5507,7 @@ function buildArchedRiverBridge() {
     for (const sx of [-1, 1]) {
       const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.24, py + 3.8, 8), darkW);
       piling.position.set(sx * (width * 0.5 - 0.25), (py - 3.8) * 0.5, pz);
-      bridgeGroup.add(piling);
+      bridgeStaticMeshes.push(piling);
     }
   }
 
@@ -5522,7 +5524,7 @@ function buildArchedRiverBridge() {
       const cap = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.18, 4), mats.darkBronze);
       cap.rotation.y = Math.PI / 4;
       cap.position.set(lx, py + 2.24, pz);
-      bridgeGroup.add(post, bulb, cap);
+      bridgeStaticMeshes.push(post, bulb, cap);
 
       const halo = new THREE.Sprite(lanternHaloMat);
       const wPos = new THREE.Vector3(lx, py + 1.98, pz).applyMatrix4(
@@ -5533,6 +5535,51 @@ function buildArchedRiverBridge() {
       lanternHaloGroup.add(halo);
     }
   }
+
+  // Merge all static bridge meshes by material (slashes ~140 Draw Calls -> 4!)
+  const mergedBridge = mergeMeshesByMaterial(
+    bridgeStaticMeshes,
+    (mat) => mat === cedar || mat === darkW,
+    { landmarkKey: 'waterfall', surfaceTag: 'wood' }
+  );
+  for (const mm of mergedBridge) {
+    bridgeGroup.add(mm);
+    landmarkMeshes.push(mm);
+  }
+  // Single invisible merged raycast proxy for bridge planks (cuts 26 walkableMeshes -> 1!)
+  if (bridgeWalkProxies.length) {
+    const bpGeos = [];
+    let bpVerts = 0;
+    for (let bi = 0; bi < bridgeWalkProxies.length; bi++) {
+      const bm = bridgeWalkProxies[bi];
+      bm.updateMatrix();
+      const g = bm.geometry.index ? bm.geometry.toNonIndexed() : bm.geometry.clone();
+      g.applyMatrix4(bm.matrix);
+      if (!g.attributes.normal) g.computeVertexNormals();
+      bpGeos.push(g);
+      bpVerts += g.attributes.position.count;
+    }
+    const pArr = new Float32Array(bpVerts * 3);
+    const nArr = new Float32Array(bpVerts * 3);
+    let off = 0;
+    for (let bi = 0; bi < bpGeos.length; bi++) {
+      pArr.set(bpGeos[bi].attributes.position.array, off);
+      nArr.set(bpGeos[bi].attributes.normal.array, off);
+      off += bpGeos[bi].attributes.position.array.length;
+      bpGeos[bi].dispose();
+    }
+    const bpGeo = new THREE.BufferGeometry();
+    bpGeo.setAttribute('position', new THREE.BufferAttribute(pArr, 3));
+    bpGeo.setAttribute('normal', new THREE.BufferAttribute(nArr, 3));
+    const bpMesh = new THREE.Mesh(bpGeo, cedar);
+    bpMesh.visible = false;
+    bpMesh.userData.surfaceTag = 'wood';
+    bpMesh.userData.landmarkKey = 'waterfall';
+    bridgeGroup.add(bpMesh);
+    walkableMeshes.push(bpMesh);
+  }
+  // Dispose source temporary bridge geometries that were merged
+  for (let bi = 0; bi < bridgeStaticMeshes.length; bi++) bridgeStaticMeshes[bi].geometry.dispose();
   const bridgeLight = new THREE.PointLight('#FFB458', 5.5, 24, 1.4);
   bridgeLight.position.set(mid.x, Math.max(pA.y, pB.y) + archRise + 1.8, mid.z);
   scene.add(bridgeLight);
@@ -5671,8 +5718,11 @@ function buildMountainSpiralTrail(terrainScene) {
 
   let prevSy = null;
   stairStepRiseMin = Infinity;
-  // Merge all mountain spiral treads into ONE invisible Raycast proxy mesh (saves ~100 Raycast checks per frame!)
+  // Merge all mountain spiral visual meshes by material (slashes ~340 Draw Calls -> ~5!)
+  // AND merge all treads into ONE invisible Raycast proxy mesh!
   const trailTreadCollect = [];
+  const trailStaticMeshes = [];
+  mountainTrailStairPts.length = 0;
   stairStepRiseMax = 0;
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
@@ -5681,6 +5731,7 @@ function buildMountainSpiralTrail(terrainScene) {
     const sx = peakX + Math.sin(ang) * rad;
     const sz = peakZ + Math.cos(ang) * rad;
     const sy = THREE.MathUtils.lerp(startY, endY, t); // STRICTLY monotonic uniform rise!
+    mountainTrailStairPts.push({ x: sx, z: sz, y: sy });
     if (prevSy !== null) {
       const dr = sy - prevSy;
       if (dr < stairStepRiseMin) stairStepRiseMin = dr;
@@ -5693,16 +5744,14 @@ function buildMountainSpiralTrail(terrainScene) {
     const tread = new THREE.Mesh(treadGeo, i % 2 === 0 ? stoneMat : darkStone);
     tread.position.set(sx, sy - 0.12, sz);
     tread.rotation.y = ang;
-    tread.receiveShadow = true;
-    tread.castShadow = (i % 5 === 0);
-    mountainTrailGroup.add(tread);
+    trailStaticMeshes.push(tread);
     trailTreadCollect.push(tread);
 
     // Solid retaining-wall foundation descending into the mountain (ZERO floating steps!)
     const found = new THREE.Mesh(foundGeo, darkStone);
     found.position.set(sx, sy - 0.24 - 2.8, sz);
     found.rotation.y = ang;
-    mountainTrailGroup.add(found);
+    trailStaticMeshes.push(found);
 
     // Low outer stone parapet curb
     const outX = sx + Math.sin(ang) * 1.46;
@@ -5710,7 +5759,7 @@ function buildMountainSpiralTrail(terrainScene) {
     const curb = new THREE.Mesh(curbGeo, darkStone);
     curb.position.set(outX, sy + 0.20, outZ);
     curb.rotation.y = ang;
-    mountainTrailGroup.add(curb);
+    trailStaticMeshes.push(curb);
 
     // Evenly spaced guide lantern every 12 steps right up to the summit platform
     if (i > 0 && i < steps && i % 12 === 0) {
@@ -5718,7 +5767,7 @@ function buildMountainSpiralTrail(terrainScene) {
       post.position.set(outX, sy + 0.86, outZ);
       const lamp = new THREE.Mesh(lampGeo, glowMat);
       lamp.position.set(outX, sy + 1.62, outZ);
-      mountainTrailGroup.add(post, lamp);
+      trailStaticMeshes.push(post, lamp);
       const halo = new THREE.Sprite(lanternHaloMat);
       halo.position.set(outX, sy + 1.62, outZ);
       halo.scale.set(2.8, 2.8, 1);
@@ -5770,7 +5819,7 @@ function buildMountainSpiralTrail(terrainScene) {
   const rim = new THREE.Mesh(new THREE.TorusGeometry(4.1, 0.18, 8, 24), darkStone);
   rim.rotation.x = Math.PI / 2;
   rim.position.set(peakX, peakY + 0.24, peakZ);
-  mountainTrailGroup.add(rim);
+  trailStaticMeshes.push(rim);
 
   for (let k = 0; k < 8; k++) {
     const a = (k / 8) * Math.PI * 2;
@@ -5778,17 +5827,21 @@ function buildMountainSpiralTrail(terrainScene) {
     const bz = peakZ + Math.sin(a) * 3.92;
     const post = new THREE.Mesh(postGeo, postMat);
     post.position.set(bx, peakY + 0.82, bz);
-    mountainTrailGroup.add(post);
+    trailStaticMeshes.push(post);
     if (k % 2 === 0) {
       const lamp = new THREE.Mesh(lampGeo, glowMat);
       lamp.position.set(bx, peakY + 1.54, bz);
-      mountainTrailGroup.add(lamp);
+      trailStaticMeshes.push(lamp);
       const halo = new THREE.Sprite(lanternHaloMat);
       halo.position.set(bx, peakY + 1.54, bz);
       halo.scale.set(3.4, 3.4, 1);
       lanternHaloGroup.add(halo);
     }
   }
+
+  const mergedTrail = mergeMeshesByMaterial(trailStaticMeshes, (mat) => mat === stoneMat);
+  for (const mm of mergedTrail) mountainTrailGroup.add(mm);
+  treadGeo.dispose(); foundGeo.dispose(); curbGeo.dispose(); postGeo.dispose(); lampGeo.dispose(); rim.geometry.dispose();
 }
 
 function buildGrassTuftGeometry() {
@@ -6130,18 +6183,8 @@ function buildSecretMountainVault() {
   const px = mountainSummitPos ? mountainSummitPos.x : 0;
   const pz = mountainSummitPos ? mountainSummitPos.z : -88;
 
-  // Gather XZ positions of all spiral-stair meshes so the vault gate NEVER sits under/behind retaining walls
-  const stairPts = [];
-  if (mountainTrailGroup) {
-    mountainTrailGroup.updateMatrixWorld(true);
-    const _tp = new THREE.Vector3();
-    mountainTrailGroup.traverse((o) => {
-      if (o.isMesh) {
-        o.getWorldPosition(_tp);
-        stairPts.push({ x: _tp.x, z: _tp.z, y: _tp.y });
-      }
-    });
-  }
+  // Gather XZ positions of all spiral-stair steps so the vault gate NEVER sits under/behind retaining walls
+  const stairPts = mountainTrailStairPts.slice();
   const minDistToStairs = (x, z) => {
     let best = 9999;
     for (let i = 0; i < stairPts.length; i++) {
@@ -6176,14 +6219,28 @@ function buildSecretMountainVault() {
     }
   }
   if (!chosen) chosen = { x: px + 14.5, y: 2.1, z: pz - 31.0, ang: Math.PI + 0.42, stairClearance: 0 };
-  // Recess inward by 3.2m toward the mountain heart (-dx, -dz) so the entrance looks truly hollowed into solid rock!
+  // Recess inward by 1.4m toward the mountain heart (-dx, -dz) so the entrance looks carved into solid rock
+  // while keeping the front threshold apron cleanly off the steep inner hillock!
   const outDx = Math.sin(chosen.ang), outDz = Math.cos(chosen.ang);
-  const recX = chosen.x - outDx * 3.2;
-  const recZ = chosen.z - outDz * 3.2;
-  const gRec = sampleGround(recX, recZ, 30.0);
-  const groundAtRec = (gRec && Number.isFinite(gRec.y) && gRec.y > 0.8 && gRec.y < 7.5)
-    ? Math.max(1.38, Math.min(chosen.y + 0.65, gRec.y + 0.22))
-    : Math.max(1.38, chosen.y + 0.22);
+  const cAng = Math.cos(chosen.ang), sAng = Math.sin(chosen.ang);
+  const recX = chosen.x - outDx * 1.4;
+  const recZ = chosen.z - outDz * 1.4;
+  // Probe actual terrain heights across the doorway apron so ZERO sand triangle can poke through!
+  let maxApronGround = -999;
+  for (const lx of [-1.8, 0, 1.8]) {
+    for (const lz of [0.65, 1.50, 2.35]) {
+      const wx = recX + lx * cAng + lz * sAng;
+      const wz = recZ - lx * sAng + lz * cAng;
+      const ga = sampleGround(wx, wz, 26.0);
+      if (ga && Number.isFinite(ga.y) && ga.y < 6.0 && ga.y > maxApronGround) maxApronGround = ga.y;
+    }
+  }
+  const frontX = recX + outDx * 3.6;
+  const frontZ = recZ + outDz * 3.6;
+  const gFront = sampleGround(frontX, frontZ, 26.0);
+  const frontY = (gFront && Number.isFinite(gFront.y)) ? gFront.y : chosen.y;
+  const minClearRec = maxApronGround > -100 ? (maxApronGround - 0.02) : (frontY + 0.24);
+  const groundAtRec = Math.max(0.55, Math.min(Math.max(frontY + 0.28, minClearRec), 1.65));
   secretVaultPos = { x: Number(recX.toFixed(2)), y: Number(groundAtRec.toFixed(2)), z: Number(recZ.toFixed(2)) };
   secretVaultFacingAng = chosen.ang;
 
@@ -6207,66 +6264,75 @@ function buildSecretMountainVault() {
     metalness: 0.2,
   });
 
-  // Probe actual ground height under the bottom front step so ALL 4 steps anchor firmly into the earth (ZERO floating!)
-  const botStepWx = secretVaultPos.x + outDx * 4.55;
-  const botStepWz = secretVaultPos.z + outDz * 4.55;
+  // Probe actual ground height under the bottom front step so ALL 3 low slabs anchor firmly into sand (ZERO floating!)
+  const botStepWx = secretVaultPos.x + outDx * 4.20;
+  const botStepWz = secretVaultPos.z + outDz * 4.20;
   const gBot = sampleGround(botStepWx, botStepWz, 22.0);
-  const botGroundY = (gBot && Number.isFinite(gBot.y)) ? gBot.y : (secretVaultPos.y - 0.65);
-  const neededDrop = Math.max(1.15, (secretVaultPos.y - botGroundY) + 0.85);
+  const botGroundY = (gBot && Number.isFinite(gBot.y)) ? gBot.y : (secretVaultPos.y - 0.38);
+  const neededDrop = Math.max(1.10, (secretVaultPos.y - botGroundY) + 0.85);
+
+  const vaultStaticMeshes = [];
 
   // Deep rock foundation anchored straight into mountain base
   const plinth = new THREE.Mesh(new THREE.BoxGeometry(7.6, neededDrop + 2.4, 7.6), darkRockMat);
-  plinth.position.set(0, -(neededDrop + 2.4) * 0.5 + 0.05, -0.3);
-  plinth.receiveShadow = true;
-  grp.add(plinth);
-  // Flush stone apron right in front of the monolith doors (z = +0.55 .. +2.55, y = +0.18)
-  const apron = new THREE.Mesh(new THREE.BoxGeometry(5.6, neededDrop + 0.45, 2.0), stepMat);
-  apron.position.set(0, 0.18 - (neededDrop + 0.45) * 0.5, 1.55);
-  apron.receiveShadow = true;
-  grp.add(apron);
-  // 4 wide solid carved stone steps extending straight into the terrain (ZERO floating bottom step!)
-  for (let si = 0; si < 4; si++) {
-    const topY = -si * 0.20;
-    const sz = 2.80 + si * 0.50;
-    const stH = neededDrop + 0.55 + topY;
-    const st = new THREE.Mesh(new THREE.BoxGeometry(5.2 + si * 0.18, Math.max(0.45, stH), 0.56), si % 2 === 0 ? stepMat : basaltMat);
-    st.position.set(0, topY - Math.max(0.45, stH) * 0.5, sz);
-    st.receiveShadow = true;
-    grp.add(st);
+  plinth.position.set(0, -(neededDrop + 2.4) * 0.5 + 0.02, -0.3);
+  vaultStaticMeshes.push(plinth);
+  // Low weathered basalt threshold apron right in front of the monolith doors (z = +0.55 .. +2.45, topY = +0.08)
+  const apron = new THREE.Mesh(new THREE.BoxGeometry(5.4, neededDrop + 0.40, 1.9), stepMat);
+  apron.position.set(0, 0.08 - (neededDrop + 0.40) * 0.5, 1.50);
+  vaultStaticMeshes.push(apron);
+  // 3 wide, low, gently staggered weathered stone stepping slabs (+0.08 -> -0.04 -> -0.16 -> -0.28)
+  const stepWidths = [5.15, 5.55, 6.00];
+  for (let si = 0; si < 3; si++) {
+    const topY = -0.04 - si * 0.12;
+    const sz = 2.68 + si * 0.62;
+    const stH = Math.max(0.55, neededDrop + 0.45 + topY);
+    const st = new THREE.Mesh(new THREE.BoxGeometry(stepWidths[si], stH, 0.66), si % 2 === 0 ? stepMat : basaltMat);
+    st.position.set(0, topY - stH * 0.5, sz);
+    vaultStaticMeshes.push(st);
+  }
+  // Small natural weathered basalt border stones flanking the low steps to blend seamlessly into sand & cliff
+  const borderStones = [
+    [-2.95, -0.02, 2.75, 0.58, 0.32, 0.52, 0.35],
+    [2.98, -0.05, 2.82, 0.54, 0.30, 0.48, -0.42],
+    [-3.22, -0.18, 3.85, 0.48, 0.24, 0.44, 0.62],
+    [3.18, -0.16, 3.92, 0.52, 0.26, 0.46, -0.28],
+  ];
+  for (const [bx, by, bz, sx, sy, sz, ry] of borderStones) {
+    const bs = new THREE.Mesh(new THREE.DodecahedronGeometry(0.62, 0), darkRockMat);
+    bs.scale.set(sx / 0.62, sy / 0.62, sz / 0.62);
+    bs.position.set(bx, by, bz);
+    bs.rotation.set(0.15, ry, 0.1);
+    vaultStaticMeshes.push(bs);
   }
   // Massive sculpted volcanic rock cheeks wrapping over & beside the archway into the mountain body
   for (const s of [-1, 1]) {
     const cheek = new THREE.Mesh(new THREE.DodecahedronGeometry(3.2, 1), darkRockMat);
     cheek.scale.set(1.1, 1.65, 1.45);
     cheek.position.set(s * 4.4, 2.4, -1.6);
-    cheek.receiveShadow = true;
-    grp.add(cheek);
+    vaultStaticMeshes.push(cheek);
   }
 
   // Sculpted volcanic cliff hood wrapping seamlessly behind the rear archway (clear of doors!)
   const cliffHood = new THREE.Mesh(new THREE.DodecahedronGeometry(4.6, 1), darkRockMat);
   cliffHood.scale.set(1.45, 1.12, 0.78);
   cliffHood.position.set(0, 3.1, -4.65);
-  cliffHood.receiveShadow = true;
-  grp.add(cliffHood);
+  vaultStaticMeshes.push(cliffHood);
 
   // Carved basalt outer archway (4.8m wide x 4.4m tall x 2.6m deep)
   const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(1.15, 4.4, 2.6), basaltMat);
   leftPillar.position.set(-2.25, 2.2, 0.2);
-  leftPillar.castShadow = true; leftPillar.receiveShadow = true;
   const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(1.15, 4.4, 2.6), basaltMat);
   rightPillar.position.set(2.25, 2.2, 0.2);
-  rightPillar.castShadow = true; rightPillar.receiveShadow = true;
   const lintel = new THREE.Mesh(new THREE.BoxGeometry(5.9, 1.15, 2.9), basaltMat);
   lintel.position.set(0, 4.55, 0.2);
-  lintel.castShadow = true; lintel.receiveShadow = true;
   const crest = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.48, 2.4), darkRockMat);
   crest.position.set(0, 5.32, 0.1);
   const keystone = new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 0), goldTrimMat);
   keystone.position.set(0, 4.55, 1.70);
   const browTrim = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.14, 0.18), goldTrimMat);
   browTrim.position.set(0, 4.02, 1.62);
-  grp.add(leftPillar, rightPillar, lintel, crest, keystone, browTrim);
+  vaultStaticMeshes.push(leftPillar, rightPillar, lintel, crest, keystone, browTrim);
 
   // Side rock buttresses embedding the gate naturally into the cliff
   for (const s of [-1, 1]) {
@@ -6274,8 +6340,7 @@ function buildSecretMountainVault() {
     buttress.scale.set(1.05, 1.55, 1.25);
     buttress.position.set(s * 3.65, 1.85, -0.75);
     buttress.rotation.set(0.2, s * 0.4, s * 0.18);
-    buttress.castShadow = true; buttress.receiveShadow = true;
-    grp.add(buttress);
+    vaultStaticMeshes.push(buttress);
   }
 
   // Recessed 5.5m tunnel cavity behind the monolith doors
@@ -6287,14 +6352,13 @@ function buildSecretMountainVault() {
   tunnelL.position.set(-1.95, 2.1, -2.7);
   const tunnelR = new THREE.Mesh(new THREE.BoxGeometry(0.5, 4.4, 5.8), darkRockMat);
   tunnelR.position.set(1.95, 2.1, -2.7);
-  grp.add(tunnelBack, tunnelRoof, tunnelL, tunnelR);
+  vaultStaticMeshes.push(tunnelBack, tunnelRoof, tunnelL, tunnelR);
 
   // 5 descending carved stone steps leading down into the underground cavern
   for (let i = 0; i < 5; i++) {
     const st = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.28, 0.72), stepMat);
     st.position.set(0, -0.05 - i * 0.26, -0.95 - i * 0.78);
-    st.receiveShadow = true;
-    grp.add(st);
+    vaultStaticMeshes.push(st);
   }
 
   // 6 glowing subterranean emerald/turquoise crystals inside the tunnel
@@ -6314,7 +6378,7 @@ function buildSecretMountainVault() {
     crMesh.scale.set(0.85, ch / cr * 0.55, 0.85);
     crMesh.position.set(cx, cy, cz);
     crMesh.rotation.set(0.12, tilt * 2.0, tilt);
-    grp.add(crMesh);
+    vaultStaticMeshes.push(crMesh);
   }
 
   // Two heavy sliding sealed stone monolith doors with embossed emerald-gold geometric seals
@@ -6352,22 +6416,22 @@ function buildSecretMountainVault() {
   secretVaultRightDoor = makeDoorHalf(1);
   grp.add(secretVaultLeftDoor, secretVaultRightDoor);
 
-  // Twin flanking stone braziers with LIVING MULTI-LAYER FLAMES + rising ember sparks!
+  // Twin flanking stone braziers with LIVING MULTI-LAYER FLAMES + 1 InstancedMesh for rising embers!
   secretVaultFlameMats = [];
   secretVaultEmbers = [];
+  const coalMat = new THREE.MeshStandardMaterial({ color: '#4B1D0A', emissive: '#FF4E08', emissiveIntensity: 1.4, roughness: 0.9 });
   const coreFlameGeo = new THREE.ConeGeometry(0.14, 0.42, 6);
   const outerFlameGeo = new THREE.ConeGeometry(0.24, 0.62, 6);
   const emberGeo = new THREE.BoxGeometry(0.055, 0.055, 0.055);
   const emberSparkMat = new THREE.MeshBasicMaterial({ color: '#FFCC66', transparent: true, opacity: 0.92 });
   for (const s of [-1, 1]) {
     const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.40, 1.15, 7), basaltMat);
-    pedestal.position.set(s * 2.38, 0.58 + 0.18, 2.02);
-    pedestal.castShadow = true;
+    pedestal.position.set(s * 2.38, 0.58 + 0.08, 2.02);
     const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.24, 0.28, 7), goldTrimMat);
-    bowl.position.set(s * 2.38, 1.24 + 0.18, 2.02);
-    const coalBed = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.30, 0.10, 7), new THREE.MeshStandardMaterial({ color: '#4B1D0A', emissive: '#FF4E08', emissiveIntensity: 1.4, roughness: 0.9 }));
-    coalBed.position.set(s * 2.38, 1.38 + 0.18, 2.02);
-    grp.add(pedestal, bowl, coalBed);
+    bowl.position.set(s * 2.38, 1.24 + 0.08, 2.02);
+    const coalBed = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.30, 0.10, 7), coalMat);
+    coalBed.position.set(s * 2.38, 1.38 + 0.08, 2.02);
+    vaultStaticMeshes.push(pedestal, bowl, coalBed);
 
     // 3 swaying layered flame tongues per brazier
     for (let ti = 0; ti < 3; ti++) {
@@ -6380,7 +6444,7 @@ function buildSecretMountainVault() {
         depthWrite: false,
       });
       const flame = new THREE.Mesh(isCore ? coreFlameGeo : outerFlameGeo, fMat);
-      flame.position.set(s * 2.38 + (ti - 1) * 0.06, (isCore ? 1.66 : 1.72) + 0.18, 2.02 + (ti === 2 ? 0.05 : -0.02));
+      flame.position.set(s * 2.38 + (ti - 1) * 0.06, (isCore ? 1.66 : 1.72) + 0.08, 2.02 + (ti === 2 ? 0.05 : -0.02));
       grp.add(flame);
       secretVaultFlameMats.push({
         mat: fMat,
@@ -6392,32 +6456,45 @@ function buildSecretMountainVault() {
       });
     }
 
-    // 8 rising glowing ember sparks per brazier
+    // Store 8 ember trajectories per brazier (rendered in ONE InstancedMesh below!)
     for (let ei = 0; ei < 8; ei++) {
-      const sp = new THREE.Mesh(emberGeo, emberSparkMat);
-      sp.position.set(s * 2.38, 1.65, 2.02);
-      grp.add(sp);
       secretVaultEmbers.push({
-        mesh: sp,
         cx: s * 2.38,
-        baseY: 1.68,
+        baseY: 1.58,
         cz: 2.02,
         ph: ei * 0.37 + (s > 0 ? 1.3 : 0.0),
         spd: 0.45 + (ei % 4) * 0.16,
         sway: 0.12 + (ei % 3) * 0.06,
       });
     }
-
-    if (qualityMode !== 'low') {
-      const bLight = new THREE.PointLight('#FF9640', 3.2, 11.5, 1.8);
-      bLight.position.set(s * 2.38, 2.05, 2.08);
-      grp.add(bLight);
-      secretVaultFlameMats.push({ light: bLight, phase: s > 0 ? 1.7 : 0.0 });
-    }
   }
 
-  // Register clickable archway/doors with landmarkMeshes so Drone-mode clicks open teaser card!
-  for (const clickable of [leftPillar, rightPillar, lintel, secretVaultLeftDoor.children[0], secretVaultRightDoor.children[0]]) {
+  secretVaultEmberIM = new THREE.InstancedMesh(emberGeo, emberSparkMat, secretVaultEmbers.length);
+  secretVaultEmberIM.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  secretVaultEmberIM.frustumCulled = true;
+  grp.add(secretVaultEmberIM);
+
+  // Merge all static vault meshes by material (slashes ~45 Draw Calls -> ~7!)
+  const mergedVault = mergeMeshesByMaterial(
+    vaultStaticMeshes,
+    (mat) => mat === basaltMat || mat === darkRockMat,
+    { landmarkKey: 'secret_vault' }
+  );
+  for (const mm of mergedVault) {
+    grp.add(mm);
+    landmarkMeshes.push(mm);
+  }
+  for (let vi = 0; vi < vaultStaticMeshes.length; vi++) vaultStaticMeshes[vi].geometry.dispose();
+
+  // Single lightweight shared PointLight centered between braziers (distance-culled in updateSecretVault!)
+  if (qualityMode !== 'low') {
+    secretVaultPointLight = new THREE.PointLight('#FF9640', 0, 10.5, 1.8);
+    secretVaultPointLight.position.set(0, 1.95, 2.15);
+    grp.add(secretVaultPointLight);
+  }
+
+  // Register clickable door slabs with landmarkMeshes so Drone-mode clicks open teaser card!
+  for (const clickable of [secretVaultLeftDoor.children[0], secretVaultRightDoor.children[0]]) {
     clickable.userData.landmarkKey = 'secret_vault';
     landmarkMeshes.push(clickable);
   }
@@ -6437,19 +6514,19 @@ function vaultLocalToWorld(lx, lz) {
   return { x: secretVaultPos.x + lx * c + lz * s, z: secretVaultPos.z - lx * s + lz * c };
 }
 
-// Smooth ground-level stone footing on the 4 wide steps & apron of the Secret Vault
+// Smooth ground-level stone footing on the 3 low wide slabs & apron of the Secret Vault
 function sampleSecretVaultHeight(x, z, refFootY) {
   if (!secretVaultGroup) return null;
   if (Math.hypot(x - secretVaultPos.x, z - secretVaultPos.z) > 7.5) return null;
   const { lx, lz } = worldToVaultLocal(x, z);
-  if (Math.abs(lx) > 3.1 || lz > 4.9 || lz < -5.5) return null;
+  if (Math.abs(lx) > 3.1 || lz > 4.6 || lz < -5.5) return null;
   let ly = null;
-  if (lz >= 0.45 && lz <= 2.58 && Math.abs(lx) <= 2.82) ly = 0.18;
-  else if (lz > 2.58 && lz <= 4.78 && Math.abs(lx) <= 3.00) {
-    const t = THREE.MathUtils.clamp((lz - 2.58) / 2.20, 0, 1);
-    ly = THREE.MathUtils.lerp(0.18, -0.62, t);
+  if (lz >= 0.45 && lz <= 2.45 && Math.abs(lx) <= 2.75) ly = 0.08;
+  else if (lz > 2.45 && lz <= 4.35 && Math.abs(lx) <= 3.05) {
+    const t = THREE.MathUtils.clamp((lz - 2.45) / 1.90, 0, 1);
+    ly = THREE.MathUtils.lerp(0.08, -0.32, t);
   } else if (secretVaultOpen > 0.65 && lz >= -5.0 && lz < 0.45 && Math.abs(lx) <= 1.65) {
-    ly = 0.18 - Math.max(0, -0.8 - lz) * 0.30;
+    ly = 0.08 - Math.max(0, -0.8 - lz) * 0.30;
   }
   if (ly === null) return null;
   const wy = secretVaultPos.y + ly;
@@ -6516,28 +6593,43 @@ function updateSecretVault(dt, elapsed) {
     const pulse = 0.68 + 0.55 * (0.5 + 0.5 * Math.sin(elapsed * 2.1));
     secretVaultRuneMat.emissiveIntensity = secretVaultUnlocked ? 1.85 : pulse;
   }
-  for (let i = 0; i < secretVaultFlameMats.length; i++) {
-    const f = secretVaultFlameMats[i];
-    if (f.light) {
-      f.light.intensity = (qualityMode === 'low' ? 0 : 2.9) + Math.sin(elapsed * 8.4 + f.phase) * 0.65 + Math.sin(elapsed * 15.1 + f.phase) * 0.30;
-    } else if (f.mesh) {
-      const sy = (f.isCore ? 0.92 : 0.96) + Math.sin(elapsed * 9.5 + f.phase) * 0.24 + Math.cos(elapsed * 14.7 + f.phase) * 0.12;
-      const sx = 0.92 + Math.sin(elapsed * 7.8 + f.phase) * 0.11;
-      f.mesh.scale.set(sx, Math.max(0.55, sy), sx);
-      f.mesh.position.x = f.baseX + Math.sin(elapsed * 6.2 + f.phase) * 0.04;
-      f.mesh.rotation.z = Math.sin(elapsed * 5.8 + f.phase) * 0.18;
+  const dCamVault = Math.hypot(camera.position.x - secretVaultPos.x, camera.position.z - secretVaultPos.z);
+  if (secretVaultPointLight) {
+    if (qualityMode === 'low' || dCamVault > 28) {
+      secretVaultPointLight.intensity = 0;
+    } else {
+      const fade = THREE.MathUtils.clamp(1.0 - (dCamVault - 18) / 10, 0, 1);
+      const flicker = Math.sin(elapsed * 8.4) * 0.55 + Math.sin(elapsed * 15.1) * 0.25;
+      secretVaultPointLight.intensity = (3.4 + flicker) * fade;
     }
   }
-  for (let i = 0; i < secretVaultEmbers.length; i++) {
-    const e = secretVaultEmbers[i];
-    const u = ((elapsed * e.spd + e.ph) % 1.0 + 1.0) % 1.0;
-    e.mesh.position.set(
-      e.cx + Math.sin(elapsed * 3.2 + e.ph * 5) * e.sway,
-      e.baseY + u * 2.25,
-      e.cz + Math.cos(elapsed * 2.7 + e.ph * 4) * e.sway * 0.6
-    );
-    const sc = (1.0 - u) * 1.1;
-    e.mesh.scale.setScalar(Math.max(0.05, sc));
+  if (dCamVault < 55) {
+    for (let i = 0; i < secretVaultFlameMats.length; i++) {
+      const f = secretVaultFlameMats[i];
+      if (f.mesh) {
+        const sy = (f.isCore ? 0.92 : 0.96) + Math.sin(elapsed * 9.5 + f.phase) * 0.24 + Math.cos(elapsed * 14.7 + f.phase) * 0.12;
+        const sx = 0.92 + Math.sin(elapsed * 7.8 + f.phase) * 0.11;
+        f.mesh.scale.set(sx, Math.max(0.55, sy), sx);
+        f.mesh.position.x = f.baseX + Math.sin(elapsed * 6.2 + f.phase) * 0.04;
+        f.mesh.rotation.z = Math.sin(elapsed * 5.8 + f.phase) * 0.18;
+      }
+    }
+  }
+  if (secretVaultEmberIM && dCamVault < 45) {
+    for (let i = 0; i < secretVaultEmbers.length; i++) {
+      const e = secretVaultEmbers[i];
+      const u = ((elapsed * e.spd + e.ph) % 1.0 + 1.0) % 1.0;
+      _vaultEmberDummy.position.set(
+        e.cx + Math.sin(elapsed * 3.2 + e.ph * 5) * e.sway,
+        e.baseY + u * 2.25,
+        e.cz + Math.cos(elapsed * 2.7 + e.ph * 4) * e.sway * 0.6
+      );
+      const sc = Math.max(0.05, (1.0 - u) * 1.1);
+      _vaultEmberDummy.scale.setScalar(sc);
+      _vaultEmberDummy.updateMatrix();
+      secretVaultEmberIM.setMatrixAt(i, _vaultEmberDummy.matrix);
+    }
+    secretVaultEmberIM.instanceMatrix.needsUpdate = true;
   }
 
   let showVaultHint = false;
@@ -8121,6 +8213,12 @@ window.addEventListener('keydown', (e) => {
   if (!e.repeat && e.code === 'KeyP') {
     e.preventDefault();
     captureCleanScreenshot();
+    return;
+  }
+  // v6.0 Fullscreen toggle shortcut [Z] (works in Drone, Walk & Sailing modes!)
+  if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && e.code === 'KeyZ') {
+    e.preventDefault();
+    toggleFullscreen();
     return;
   }
   // v6.0 Mini-Map & Fast Travel Home shortcuts inside Walk Mode
@@ -9726,17 +9824,25 @@ function playCameraShutterSound() {
 }
 
 let lastCapturedShotUrl = '';
+let lastCapturedShotBlob = null;
+function dataUrlToBlob(dataUrl) {
+  try {
+    const parts = dataUrl.split(',');
+    const mime = (parts[0].match(/:(.*?);/) || [])[1] || 'image/png';
+    const bstr = atob(parts[1] || '');
+    const u8 = new Uint8Array(bstr.length);
+    for (let i = 0; i < bstr.length; i++) u8[i] = bstr.charCodeAt(i);
+    return new Blob([u8], { type: mime });
+  } catch {
+    return null;
+  }
+}
 function captureCleanScreenshot() {
   const wasHudClass = document.body.classList.contains('capturing-shot');
   document.body.classList.add('capturing-shot');
   renderer.render(scene, camera);
-  let dataUrl = '';
-  try { dataUrl = canvas.toDataURL('image/png'); } catch {}
-  if (!wasHudClass) document.body.classList.remove('capturing-shot');
-  if (!dataUrl || dataUrl.length < 1000) return '';
-  lastCapturedShotUrl = dataUrl;
 
-  // Shutter white flash + crisp mechanical click
+  // Trigger shutter white flash + crisp Halal mechanical click immediately
   const flash = document.getElementById('shutter-flash');
   if (flash) {
     flash.style.transition = 'none';
@@ -9752,31 +9858,70 @@ function captureCleanScreenshot() {
   const pad = (n) => String(n).padStart(2, '0');
   const fname = `nizamy-island-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.png`;
 
-  if (isInAppBrowser()) {
-    const img = document.getElementById('shot-fallback-img');
-    const dl = document.getElementById('shot-fallback-dl');
-    if (img) img.src = dataUrl;
-    if (dl) { dl.href = dataUrl; dl.download = fname; }
-    document.getElementById('shot-fallback-modal')?.classList.add('open');
-  } else {
-    try {
-      const a = document.createElement('a');
-      a.href = dataUrl;
-      a.download = fname;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-    } catch {}
-  }
+  return new Promise((resolve) => {
+    const finishWithBlob = (blob) => {
+      if (!blob || blob.size < 1000) {
+        resolve({ ok: false, blobSize: 0, filename: fname, usedBlobUrl: false });
+        return;
+      }
+      const prevUrl = lastCapturedShotUrl;
+      const blobUrl = URL.createObjectURL(blob);
+      lastCapturedShotUrl = blobUrl;
+      lastCapturedShotBlob = blob;
+      if (prevUrl && prevUrl.startsWith('blob:')) {
+        setTimeout(() => { try { URL.revokeObjectURL(prevUrl); } catch {} }, 60000);
+      }
 
-  const toast = document.getElementById('explorer-toast');
-  if (toast) {
-    toast.textContent = '📸 تم حفظ المشهد بنجاح على جهازك!';
-    toast.classList.add('show');
-    if (explorerToastTimer) clearTimeout(explorerToastTimer);
-    explorerToastTimer = setTimeout(() => toast.classList.remove('show'), 3200);
-  }
-  return dataUrl;
+      const img = document.getElementById('shot-fallback-img');
+      const dl = document.getElementById('shot-fallback-dl');
+      if (img) img.src = blobUrl;
+      if (dl) { dl.href = blobUrl; dl.download = fname; }
+
+      const isIOS = /iPad|iPhone|iPod/i.test(navigator.userAgent || '') ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+      if (isInAppBrowser() || isIOS) {
+        document.getElementById('shot-fallback-modal')?.classList.add('open');
+      } else {
+        try {
+          const a = document.createElement('a');
+          a.href = blobUrl;
+          a.download = fname;
+          a.rel = 'noopener';
+          a.style.display = 'none';
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(() => { try { a.remove(); } catch {} }, 1500);
+        } catch {}
+      }
+
+      const toast = document.getElementById('explorer-toast');
+      if (toast) {
+        toast.innerHTML = `📸 تم حفظ اللقطة! <a href="${blobUrl}" download="${fname}" class="toast-dl-link">💾 تحميل يدوي</a>`;
+        toast.classList.add('show');
+        if (explorerToastTimer) clearTimeout(explorerToastTimer);
+        explorerToastTimer = setTimeout(() => toast.classList.remove('show'), 4500);
+      }
+      resolve({ ok: true, blobSize: blob.size, filename: fname, usedBlobUrl: blobUrl.startsWith('blob:') });
+    };
+
+    try {
+      canvas.toBlob((blob) => {
+        if (blob && blob.size >= 1000) finishWithBlob(blob);
+        else {
+          let fb = null;
+          try { fb = dataUrlToBlob(canvas.toDataURL('image/png')); } catch {}
+          finishWithBlob(fb);
+        }
+      }, 'image/png');
+    } catch {
+      let fb = null;
+      try { fb = dataUrlToBlob(canvas.toDataURL('image/png')); } catch {}
+      finishWithBlob(fb);
+    } finally {
+      if (!wasHudClass) document.body.classList.remove('capturing-shot');
+    }
+  });
 }
 
 function setPhotoMode(on) {
@@ -9874,9 +10019,8 @@ document.getElementById('photo-exit-btn')?.addEventListener('click', (e) => { e.
 document.getElementById('shot-fallback-close')?.addEventListener('click', () => document.getElementById('shot-fallback-modal')?.classList.remove('open'));
 document.getElementById('shot-fallback-share')?.addEventListener('click', async () => {
   try {
-    if (navigator.share && lastCapturedShotUrl) {
-      const blob = await (await fetch(lastCapturedShotUrl)).blob();
-      const file = new File([blob], 'nizamy-island.png', { type: 'image/png' });
+    if (navigator.share && lastCapturedShotBlob) {
+      const file = new File([lastCapturedShotBlob], 'nizamy-island.png', { type: 'image/png' });
       await navigator.share({ title: 'جزيرة نظامي - Nizamy Island', files: [file] });
     }
   } catch {}
@@ -9935,10 +10079,7 @@ window.__testLowEndDetection = () => ({
   ram2gb: detectLowEndHardware({ gpuRenderer: 'Unknown', isMobile: true, deviceMemory: 2, hardwareConcurrency: 8 }),
   desktopRtx: detectLowEndHardware({ gpuRenderer: 'NVIDIA GeForce RTX 3060', isMobile: false, deviceMemory: 16, hardwareConcurrency: 12 }),
 });
-window.__captureCleanShotTest = () => {
-  const url = captureCleanScreenshot();
-  return { ok: url.startsWith('data:image/png;base64,'), length: url.length };
-};
+window.__captureCleanShotTest = async () => await captureCleanScreenshot();
 window.__getHouseSpacingInfo = () => {
   let minDist = Infinity, pair = null;
   for (let i = 0; i < walkableHouseRecords.length; i++) {

@@ -1110,9 +1110,16 @@
       opacity: 0; pointer-events: none; white-space: nowrap;
       transition: transform 0.35s cubic-bezier(.22,.9,.32,1), opacity 0.3s ease;
     }
-    #explorer-toast.show { transform: translate(-50%, 0); opacity: 1; }
+    #explorer-toast.show { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+    .toast-dl-link {
+      display: inline-flex; align-items: center; gap: 4px;
+      margin-inline-start: 8px; padding: 3px 10px; border-radius: 999px;
+      background: rgba(11, 231, 138, 0.2); border: 1px solid rgba(11, 231, 138, 0.72);
+      color: #ECFEF6; text-decoration: none; font-size: 11.5px; font-weight: 900;
+    }
+    .toast-dl-link:hover { background: rgba(11, 231, 138, 0.34); }
     body.walk-mode #explorer-toast { top: auto; bottom: calc(24px + var(--sab)); transform: translate(-50%, 140%); }
-    body.walk-mode #explorer-toast.show { transform: translate(-50%, 0); opacity: 1; }
+    body.walk-mode #explorer-toast.show { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
 
     #ios-install-modal {
       position: fixed; inset: 0; z-index: 95;
@@ -1303,7 +1310,7 @@
       <div class="dr-label">📲 التطبيق والتنقّل السريع</div>
       <div class="dr-app-row">
         <button class="dr-app-btn gold" id="pwa-install-btn" type="button">📲 ثبّت كتطبيق</button>
-        <button class="dr-app-btn" id="fullscreen-btn" type="button">⛶ ملء الشاشة</button>
+        <button class="dr-app-btn" id="fullscreen-btn" type="button">⛶ ملء الشاشة <kbd class="kb-hint">Z</kbd></button>
         <button class="dr-app-btn full" id="fast-travel-home-btn" type="button" hidden>🏠 روح لبيتي فوراً</button>
       </div>
     </div>
@@ -1480,6 +1487,8 @@
               <li><span>تدوير وإمالة (Orbit)</span><span class="ctrl-keys"><kbd>Shift + سحب</kbd></span></li>
               <li><span>أو بالماوس مباشرة</span><span class="ctrl-keys"><kbd>كليك يمين/وسط</kbd></span></li>
               <li><span>تقريب وتبعيد (Zoom)</span><span class="ctrl-keys"><kbd>عجلة الفأرة</kbd></span></li>
+              <li><span>تكبير / ملء الشاشة</span><span class="ctrl-keys"><kbd>Z</kbd></span></li>
+              <li><span>لقطة شاشة نظيفة</span><span class="ctrl-keys"><kbd>P</kbd></span></li>
               <li><span>إغلاق أي بطاقة أو قائمة</span><span class="ctrl-keys"><kbd>Esc</kbd></span></li>
             </ul>
           </div>
@@ -1538,7 +1547,7 @@
   <!-- Walk Mode HUD -->
   <div id="walk-hud">
     <div class="walk-banner-desktop glass">
-      <span>WASD للمشي • 1-4 / E / Q للأدوار • F للتفاعل • P لقطة شاشة • M خريطة • H لبيتي • ESC للماوس</span>
+      <span>WASD للمشي • 1-4 / E / Q للأدوار • F للتفاعل • P لقطة شاشة • Z ملء الشاشة • M خريطة • H لبيتي • ESC للماوس</span>
       <button class="quality-top-btn" id="exit-walk-btn" type="button">ارجع للجزيرة من فوق</button>
     </div>
     <button class="walk-exit-pill" id="walk-exit-pill" type="button">✖ ارجع للجزيرة من فوق</button>
@@ -1553,7 +1562,7 @@
       <button class="walk-util-btn" id="photo-mode-btn" type="button" title="التقاط وحفظ لقطة شاشة نظيفة [P]">📸<kbd class="kb-hint util-k">P</kbd></button>
       <button class="walk-util-btn" id="hide-hud-btn" type="button" title="إخفاء الواجهة للتجول الحر">👁️</button>
       <button class="walk-util-btn" id="walk-home-btn" type="button" title="روح لبيتي فوراً [H]" hidden>🏠<kbd class="kb-hint util-k">H</kbd></button>
-      <button class="walk-util-btn" id="walk-fs-btn" type="button" title="ملء الشاشة">⛶</button>
+      <button class="walk-util-btn" id="walk-fs-btn" type="button" title="ملء الشاشة [Z]">⛶<kbd class="kb-hint util-k">Z</kbd></button>
     </div>
     <div id="minimap-wrap" aria-label="خريطة مصغّرة">
       <canvas id="minimap-canvas" width="200" height="200"></canvas>
