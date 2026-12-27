@@ -49,7 +49,21 @@ const BASE_FOV = 44;
 const SPRINT_FOV = 48;
 const AUTO_STEP_UP = 0.55;
 const PLAYER_RADIUS = 0.26;
-const MOSQUE_CORE_AABB = { minX: -4.45, maxX: 4.45, minZ: -4.45, maxZ: 4.45, minY: 4.5, maxY: 19.0 };
+// Mosque faces Pier (+Z) with Back/Mihrab toward Mountain (-Z). Island Sun & Compass rotate to align Qibla 136° SE to -Z!
+const MOSQUE_QIBLA_YAW = Math.PI;
+const MOSQUE_COS = Math.cos(MOSQUE_QIBLA_YAW);
+const MOSQUE_SIN = Math.sin(MOSQUE_QIBLA_YAW);
+function worldToMosqueLocal(wx, wz) {
+  return { lx: wx * MOSQUE_COS - wz * MOSQUE_SIN, lz: wx * MOSQUE_SIN + wz * MOSQUE_COS };
+}
+function mosqueLocalToWorld(lx, lz) {
+  return { x: lx * MOSQUE_COS + lz * MOSQUE_SIN, z: -lx * MOSQUE_SIN + lz * MOSQUE_COS };
+}
+let grandMosqueGroup = null, mosqueDoorLeftPivot = null, mosqueDoorRightPivot = null;
+let mosqueDoorOpen = 0, mosqueDoorTarget = 0, mosqueDoorWasOpen = false;
+let mosqueInteriorLight = null, mosqueFountainDrops = [], mosqueLampGlowMats = [];
+let playerInsideMosque = false, mosqueTexturesCache = null;
+let mosquePortalPlaqueCv = null, mosquePortalPlaqueTex = null;
 let storyTransparentCleared = false, storyBoundingSphereFit = false;
 let boatBoxCollider = null;
 let pierDeckWalkable = false;
@@ -2151,6 +2165,944 @@ function extractLanternHalosFromMesh(mesh) {
   }
 }
 
+function createMosqueTextures() {
+  if (mosqueTexturesCache) return mosqueTexturesCache;
+
+  // 1) Warm Limestone & Alternating Sandstone Ablaq Ashlar (512×512)
+  const limCv = document.createElement('canvas'); limCv.width = 512; limCv.height = 512;
+  const lc = limCv.getContext('2d');
+  lc.fillStyle = '#EFE6D5'; lc.fillRect(0, 0, 512, 512);
+  for (let row = 0; row < 8; row++) {
+    const y = row * 64;
+    const isBand = row % 3 === 1;
+    lc.fillStyle = isBand ? '#D9BA92' : '#EFE6D5';
+    lc.fillRect(0, y, 512, 64);
+    const off = (row % 2) * 64;
+    for (let col = -1; col < 5; col++) {
+      const x = col * 128 + off;
+      const shade = ((row * 7 + col * 13) & 7) - 3;
+      const base = isBand ? [216 + shade * 2, 184 + shade * 2, 144 + shade * 2] : [239 + shade * 2, 230 + shade * 2, 212 + shade * 2];
+      lc.fillStyle = `rgb(${base[0]},${base[1]},${base[2]})`;
+      lc.fillRect(x + 2, y + 2, 124, 60);
+    }
+    lc.fillStyle = 'rgba(130, 110, 84, 0.24)';
+    lc.fillRect(0, y, 512, 2);
+  }
+  const limestoneAblaqTex = new THREE.CanvasTexture(limCv);
+  limestoneAblaqTex.colorSpace = THREE.SRGBColorSpace;
+  limestoneAblaqTex.wrapS = limestoneAblaqTex.wrapT = THREE.RepeatWrapping;
+  limestoneAblaqTex.repeat.set(2, 1.5);
+
+  // 2) İznik / Andalusian Zellij Ceramic Tile Dado (512×512)
+  const izCv = document.createElement('canvas'); izCv.width = 512; izCv.height = 512;
+  const ic = izCv.getContext('2d');
+  ic.fillStyle = '#0D4A5E'; ic.fillRect(0, 0, 512, 512);
+  for (let gy = 0; gy < 4; gy++) {
+    for (let gx = 0; gx < 4; gx++) {
+      const cx = gx * 128 + 64, cy = gy * 128 + 64;
+      ic.fillStyle = '#F3EFE6'; ic.fillRect(gx * 128 + 4, gy * 128 + 4, 120, 120);
+      ic.strokeStyle = '#D5A93A'; ic.lineWidth = 3;
+      ic.strokeRect(gx * 128 + 8, gy * 128 + 8, 112, 112);
+      // 8-pointed Andalusian star
+      ic.save(); ic.translate(cx, cy);
+      for (let k = 0; k < 2; k++) {
+        ic.rotate(k * Math.PI / 4);
+        ic.fillStyle = k === 0 ? '#0E7886' : '#184A84';
+        ic.fillRect(-34, -34, 68, 68);
+        ic.strokeStyle = '#E6C25A'; ic.lineWidth = 2;
+        ic.strokeRect(-34, -34, 68, 68);
+      }
+      ic.fillStyle = '#0B8A5E';
+      ic.beginPath(); ic.arc(0, 0, 18, 0, Math.PI * 2); ic.fill();
+      ic.fillStyle = '#F5E7BC';
+      ic.beginPath(); ic.arc(0, 0, 8, 0, Math.PI * 2); ic.fill();
+      ic.restore();
+      // Tiny tulip dots on corners
+      for (const [ox, oy] of [[-42, -42], [42, -42], [-42, 42], [42, 42]]) {
+        ic.fillStyle = '#C23B32';
+        ic.beginPath(); ic.arc(cx + ox, cy + oy, 6, 0, Math.PI * 2); ic.fill();
+      }
+    }
+  }
+  ic.fillStyle = '#D8AE3B'; ic.fillRect(0, 0, 512, 12); ic.fillRect(0, 500, 512, 12);
+  const iznikTileTex = new THREE.CanvasTexture(izCv);
+  iznikTileTex.colorSpace = THREE.SRGBColorSpace;
+  iznikTileTex.wrapS = iznikTileTex.wrapT = THREE.RepeatWrapping;
+  iznikTileTex.repeat.set(3, 1);
+
+  // 3) Authentic Uthmani Shahada Frieze with 8-Pointed Gold Star Rosette Dividers (1024×128)
+  const frCv = document.createElement('canvas'); frCv.width = 1024; frCv.height = 128;
+  const fc = frCv.getContext('2d');
+  const fbg = fc.createLinearGradient(0, 0, 0, 128);
+  fbg.addColorStop(0, '#072E24'); fbg.addColorStop(0.5, '#0B4636'); fbg.addColorStop(1, '#072E24');
+  fc.fillStyle = fbg; fc.fillRect(0, 0, 1024, 128);
+  fc.fillStyle = '#E8BE4B'; fc.fillRect(0, 0, 1024, 9); fc.fillRect(0, 119, 1024, 9);
+  fc.strokeStyle = 'rgba(232,190,75,0.62)'; fc.lineWidth = 2.5;
+  fc.strokeRect(12, 18, 1000, 92);
+  const drawGoldRosette = (rx, ry, rad) => {
+    fc.save(); fc.translate(rx, ry);
+    fc.fillStyle = '#E8BE4B';
+    for (let k = 0; k < 2; k++) {
+      fc.rotate(k * Math.PI / 4);
+      fc.fillRect(-rad * 0.65, -rad * 0.65, rad * 1.3, rad * 1.3);
+    }
+    fc.fillStyle = '#072E24';
+    fc.beginPath(); fc.arc(0, 0, rad * 0.34, 0, Math.PI * 2); fc.fill();
+    fc.fillStyle = '#FFE89E';
+    fc.beginPath(); fc.arc(0, 0, rad * 0.16, 0, Math.PI * 2); fc.fill();
+    fc.restore();
+  };
+  drawGoldRosette(68, 64, 17);
+  drawGoldRosette(956, 64, 17);
+  fc.direction = 'rtl';
+  fc.fillStyle = '#FFE89E'; fc.textAlign = 'center'; fc.textBaseline = 'middle';
+  fc.font = "700 46px 'AmiriCalligraphy', serif";
+  fc.fillText('لَا إِلَٰهَ إِلَّا اللَّهُ مُحَمَّدٌ رَسُولُ اللَّهِ', 512, 66);
+  const calligraphyFriezeTex = new THREE.CanvasTexture(frCv);
+  calligraphyFriezeTex.colorSpace = THREE.SRGBColorSpace;
+  calligraphyFriezeTex.wrapS = THREE.RepeatWrapping; calligraphyFriezeTex.wrapT = THREE.ClampToEdgeWrapping;
+  calligraphyFriezeTex.repeat.set(1, 1);
+
+  // 3b) Dedicated Uthmani Quranic Verse Plaque above Mihrab (Surah Al-Baqarah 2:144, ClampToEdge — ZERO tiling!)
+  const vrCv = document.createElement('canvas'); vrCv.width = 1024; vrCv.height = 192;
+  const vc = vrCv.getContext('2d');
+  const vbg = vc.createLinearGradient(0, 0, 0, 192);
+  vbg.addColorStop(0, '#06261E'); vbg.addColorStop(0.5, '#0B4636'); vbg.addColorStop(1, '#06261E');
+  vc.fillStyle = vbg; vc.fillRect(0, 0, 1024, 192);
+  vc.strokeStyle = '#E8BE4B'; vc.lineWidth = 10; vc.strokeRect(8, 8, 1008, 176);
+  vc.strokeStyle = 'rgba(255,232,158,0.65)'; vc.lineWidth = 3; vc.strokeRect(22, 22, 980, 148);
+  vc.direction = 'rtl';
+  vc.fillStyle = '#FFEBA8'; vc.textAlign = 'center'; vc.textBaseline = 'middle';
+  vc.font = "700 38px 'AmiriCalligraphy', serif";
+  vc.fillText('﴿ فَلَنُوَلِّيَنَّكَ قِبۡلَةٗ تَرۡضَىٰهَاۚ فَوَلِّ وَجۡهَكَ شَطۡرَ ٱلۡمَسۡجِدِ ٱلۡحَرَامِ ﴾', 512, 96);
+  const mihrabVerseTex = new THREE.CanvasTexture(vrCv);
+  mihrabVerseTex.colorSpace = THREE.SRGBColorSpace;
+  mihrabVerseTex.wrapS = THREE.ClampToEdgeWrapping; mihrabVerseTex.wrapT = THREE.ClampToEdgeWrapping;
+
+  // 3c) Blank Ornate Emerald & Gold Portal Name Plaque (reserved for follower-chosen Mosque name!)
+  const plCv = document.createElement('canvas'); plCv.width = 512; plCv.height = 128;
+  mosquePortalPlaqueCv = plCv;
+  mosquePortalPlaqueTex = new THREE.CanvasTexture(plCv);
+  mosquePortalPlaqueTex.colorSpace = THREE.SRGBColorSpace;
+  mosquePortalPlaqueTex.wrapS = THREE.ClampToEdgeWrapping; mosquePortalPlaqueTex.wrapT = THREE.ClampToEdgeWrapping;
+  updateMosquePortalPlaque('');
+
+  // 4) Royal Emerald & Gold Prayer Carpet — Mihrab arches pointing DOWN (+Y canvas = +Z local Qibla!)
+  const cpCv = document.createElement('canvas'); cpCv.width = 512; cpCv.height = 512;
+  const cc = cpCv.getContext('2d');
+  cc.fillStyle = '#0D5E43'; cc.fillRect(0, 0, 512, 512);
+  // 2 prayer rows per tile, 4 prayer mats per row
+  for (let row = 0; row < 2; row++) {
+    const ry = row * 256;
+    // Golden safuf row alignment band
+    cc.fillStyle = '#DFB23B'; cc.fillRect(0, ry + 236, 512, 16);
+    cc.fillStyle = '#8E2628'; cc.fillRect(0, ry + 228, 512, 8);
+    cc.fillStyle = '#0A4B36'; cc.fillRect(0, ry + 8, 512, 218);
+    for (let col = 0; col < 4; col++) {
+      const mx = col * 128 + 64;
+      // Individual prayer arch pointing DOWN (+Z Qibla)
+      cc.fillStyle = '#117050';
+      cc.beginPath();
+      cc.moveTo(mx - 50, ry + 20);
+      cc.lineTo(mx + 50, ry + 20);
+      cc.lineTo(mx + 50, ry + 150);
+      cc.quadraticCurveTo(mx + 44, ry + 202, mx, ry + 216);
+      cc.quadraticCurveTo(mx - 44, ry + 202, mx - 50, ry + 150);
+      cc.closePath();
+      cc.fill();
+      cc.strokeStyle = '#E6BD4A'; cc.lineWidth = 4; cc.stroke();
+      // Inner crimson-gold medallion
+      cc.fillStyle = '#7E2024';
+      cc.beginPath();
+      cc.moveTo(mx, ry + 144); cc.lineTo(mx + 18, ry + 112); cc.lineTo(mx, ry + 80); cc.lineTo(mx - 18, ry + 112);
+      cc.closePath(); cc.fill();
+      cc.strokeStyle = '#F2CE68'; cc.lineWidth = 2; cc.stroke();
+      // Tiny hanging lamp motif near arch tip
+      cc.fillStyle = '#F2CE68';
+      cc.beginPath(); cc.arc(mx, ry + 182, 5, 0, Math.PI * 2); cc.fill();
+    }
+  }
+  const prayerCarpetTex = new THREE.CanvasTexture(cpCv);
+  prayerCarpetTex.colorSpace = THREE.SRGBColorSpace;
+  prayerCarpetTex.wrapS = prayerCarpetTex.wrapT = THREE.RepeatWrapping;
+  prayerCarpetTex.repeat.set(3, 3);
+
+  // 5) Carved Walnut Ottoman-Andalusian Kündekari Double Door Texture (512×512)
+  const drCv = document.createElement('canvas'); drCv.width = 512; drCv.height = 512;
+  const dc = drCv.getContext('2d');
+  dc.fillStyle = '#4B2B17'; dc.fillRect(0, 0, 512, 512);
+  // Subtle wood grain
+  for (let i = 0; i < 64; i++) {
+    dc.fillStyle = i % 2 ? 'rgba(92,52,26,0.28)' : 'rgba(42,22,12,0.28)';
+    dc.fillRect(i * 8, 0, 4, 512);
+  }
+  // Ornate brass border frame
+  dc.strokeStyle = '#D6A83A'; dc.lineWidth = 14; dc.strokeRect(20, 20, 472, 472);
+  dc.strokeStyle = '#8C5C2A'; dc.lineWidth = 6; dc.strokeRect(42, 42, 428, 428);
+  // Central geometric star rosette panel
+  dc.fillStyle = '#3A1F10'; dc.fillRect(68, 70, 376, 260);
+  dc.strokeStyle = '#DFB23C'; dc.lineWidth = 4; dc.strokeRect(68, 70, 376, 260);
+  dc.save(); dc.translate(256, 200);
+  for (let k = 0; k < 3; k++) {
+    dc.rotate(Math.PI / 6);
+    dc.strokeStyle = '#E6BD4A'; dc.lineWidth = 4;
+    dc.strokeRect(-72, -72, 144, 144);
+  }
+  dc.fillStyle = '#B88428';
+  dc.beginPath(); dc.arc(0, 0, 28, 0, Math.PI * 2); dc.fill();
+  dc.fillStyle = '#FFE499';
+  dc.beginPath(); dc.arc(0, 0, 12, 0, Math.PI * 2); dc.fill();
+  dc.restore();
+  // Lower geometric coffer panel + brass bosses
+  dc.fillStyle = '#3A1F10'; dc.fillRect(68, 356, 376, 98);
+  dc.strokeStyle = '#D6A83A'; dc.lineWidth = 4; dc.strokeRect(68, 356, 376, 98);
+  for (const bx of [118, 256, 394]) {
+    dc.fillStyle = '#E8BE4B';
+    dc.beginPath(); dc.arc(bx, 405, 11, 0, Math.PI * 2); dc.fill();
+  }
+  const carvedDoorTex = new THREE.CanvasTexture(drCv);
+  carvedDoorTex.colorSpace = THREE.SRGBColorSpace;
+
+  // 6) See-Through Mashrabiya + Jewel Stained-Glass Arch Window (256×512 RGBA — CLEAR lower panes!)
+  const wnCv = document.createElement('canvas'); wnCv.width = 256; wnCv.height = 512;
+  const wc = wnCv.getContext('2d');
+  wc.clearRect(0, 0, 256, 512);
+  // Very light clear tint on lower 68% so interior is unmistakably visible from outside!
+  wc.fillStyle = 'rgba(210, 240, 245, 0.16)';
+  wc.fillRect(0, 165, 256, 347);
+  // Upper stained-glass arch crown
+  const stg = wc.createLinearGradient(0, 0, 0, 175);
+  stg.addColorStop(0, 'rgba(11, 168, 112, 0.72)');
+  stg.addColorStop(0.5, 'rgba(24, 96, 178, 0.62)');
+  stg.addColorStop(1, 'rgba(245, 184, 52, 0.45)');
+  wc.fillStyle = stg; wc.fillRect(0, 0, 256, 170);
+  // Jewel circular rosettes in arch crown
+  for (const [rx, ry, rc] of [[128, 74, '#FABE23'], [64, 118, '#0BE78A'], [192, 118, '#4CA8FF']]) {
+    wc.fillStyle = rc; wc.globalAlpha = 0.78;
+    wc.beginPath(); wc.arc(rx, ry, 24, 0, Math.PI * 2); wc.fill();
+    wc.globalAlpha = 1.0;
+    wc.strokeStyle = '#1E2422'; wc.lineWidth = 5; wc.stroke();
+  }
+  // Slender dark-bronze outer frame & delicate lattice mullions
+  wc.strokeStyle = '#222826'; wc.lineWidth = 10; wc.strokeRect(5, 5, 246, 502);
+  wc.lineWidth = 5;
+  wc.beginPath(); wc.moveTo(128, 165); wc.lineTo(128, 508); wc.stroke();
+  for (const ly of [170, 285, 398]) {
+    wc.beginPath(); wc.moveTo(0, ly); wc.lineTo(256, ly); wc.stroke();
+  }
+  const stainedGlassTex = new THREE.CanvasTexture(wnCv);
+  stainedGlassTex.colorSpace = THREE.SRGBColorSpace;
+
+  // 7) Ottoman Starburst Dome Interior Rosette (512×512)
+  const dmCv = document.createElement('canvas'); dmCv.width = 512; dmCv.height = 512;
+  const dmc = dmCv.getContext('2d');
+  const dgr = dmc.createRadialGradient(256, 256, 10, 256, 256, 256);
+  dgr.addColorStop(0, '#F5D678'); dgr.addColorStop(0.28, '#0B5A42'); dgr.addColorStop(0.68, '#EFE6D2'); dgr.addColorStop(1, '#083E30');
+  dmc.fillStyle = dgr; dmc.fillRect(0, 0, 512, 512);
+  dmc.save(); dmc.translate(256, 256);
+  for (let i = 0; i < 16; i++) {
+    dmc.rotate((Math.PI * 2) / 16);
+    dmc.strokeStyle = 'rgba(222, 178, 58, 0.85)'; dmc.lineWidth = 4;
+    dmc.beginPath(); dmc.moveTo(32, 0); dmc.lineTo(250, 0); dmc.stroke();
+    dmc.fillStyle = i % 2 ? '#126E54' : '#B83430';
+    dmc.beginPath(); dmc.arc(165, 0, 14, 0, Math.PI * 2); dmc.fill();
+    dmc.strokeStyle = '#F2CE68'; dmc.lineWidth = 2; dmc.stroke();
+  }
+  dmc.restore();
+  dmc.strokeStyle = '#E6BD4A'; dmc.lineWidth = 10;
+  dmc.beginPath(); dmc.arc(256, 256, 236, 0, Math.PI * 2); dmc.stroke();
+  dmc.beginPath(); dmc.arc(256, 256, 76, 0, Math.PI * 2); dmc.stroke();
+  const domeInteriorTex = new THREE.CanvasTexture(dmCv);
+  domeInteriorTex.colorSpace = THREE.SRGBColorSpace;
+
+  mosqueTexturesCache = {
+    limestoneAblaqTex, iznikTileTex, calligraphyFriezeTex,
+    mihrabVerseTex, portalPlaqueTex: mosquePortalPlaqueTex,
+    prayerCarpetTex, carvedDoorTex, stainedGlassTex,
+    domeInteriorTex,
+  };
+  return mosqueTexturesCache;
+}
+
+function updateMosquePortalPlaque(customName = '') {
+  if (!mosquePortalPlaqueCv || !mosquePortalPlaqueTex) return;
+  const pc = mosquePortalPlaqueCv.getContext('2d');
+  const g = pc.createLinearGradient(0, 0, 0, 128);
+  g.addColorStop(0, '#072E24'); g.addColorStop(0.5, '#0C4A38'); g.addColorStop(1, '#072E24');
+  pc.fillStyle = g; pc.fillRect(0, 0, 512, 128);
+  pc.strokeStyle = '#E8BE4B'; pc.lineWidth = 8; pc.strokeRect(6, 6, 500, 116);
+  pc.strokeStyle = 'rgba(255,232,158,0.62)'; pc.lineWidth = 2.5; pc.strokeRect(18, 18, 476, 92);
+  // Subtle corner diamond accents
+  for (const [cx, cy] of [[34, 64], [478, 64]]) {
+    pc.fillStyle = '#E8BE4B';
+    pc.save(); pc.translate(cx, cy); pc.rotate(Math.PI / 4); pc.fillRect(-6, -6, 12, 12); pc.restore();
+  }
+  if (customName && String(customName).trim()) {
+    pc.direction = 'rtl';
+    pc.fillStyle = '#FFEBA8'; pc.textAlign = 'center'; pc.textBaseline = 'middle';
+    pc.font = "700 42px 'AmiriCalligraphy', serif";
+    pc.fillText(String(customName).trim(), 256, 66);
+  }
+  mosquePortalPlaqueTex.needsUpdate = true;
+}
+
+function makeHorseshoeArchGeometry(spanW, totalH, archW, springY, depth) {
+  const shape = new THREE.Shape();
+  const hw = spanW * 0.5;
+  shape.moveTo(-hw, 0);
+  shape.lineTo(hw, 0);
+  shape.lineTo(hw, totalH);
+  shape.lineTo(-hw, totalH);
+  shape.closePath();
+  // Smooth authentic Andalusian horseshoe arch opening (rounded circular vault!)
+  const ahw = archW * 0.5;
+  const r = ahw * 1.08;
+  const pinY = Math.sqrt(Math.max(0.01, r * r - ahw * ahw));
+  const hole = new THREE.Path();
+  hole.moveTo(-ahw, 0);
+  hole.lineTo(-ahw, springY - pinY);
+  const aLeft = Math.atan2(-pinY, -ahw);   // ~ -2.75 rad (3rd quadrant)
+  const aRight = Math.atan2(-pinY, ahw);   // ~ -0.39 rad (4th quadrant)
+  const aStart = aLeft + Math.PI * 2;      // ~ +3.53 rad
+  const segs = 28;
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs;
+    const a = aStart + (aRight - aStart) * t;
+    hole.lineTo(Math.cos(a) * r, springY + Math.sin(a) * r);
+  }
+  hole.lineTo(ahw, 0);
+  hole.closePath();
+  shape.holes.push(hole);
+  const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 24 });
+  geo.translate(0, 0, -depth * 0.5);
+  return geo;
+}
+
+function makeTurnedColumnGeometry(radius, height) {
+  const pts = [
+    new THREE.Vector2(0.01, 0),
+    new THREE.Vector2(radius * 1.48, 0),
+    new THREE.Vector2(radius * 1.48, 0.16),
+    new THREE.Vector2(radius * 1.18, 0.28),
+    new THREE.Vector2(radius * 1.0, 0.38),
+    new THREE.Vector2(radius * 0.88, height - 0.52),
+    new THREE.Vector2(radius * 1.12, height - 0.36),
+    new THREE.Vector2(radius * 1.38, height - 0.18),
+    new THREE.Vector2(radius * 1.42, height),
+    new THREE.Vector2(0.01, height),
+  ];
+  return new THREE.LatheGeometry(pts, 14);
+}
+
+function buildGrandMosque() {
+  if (grandMosqueGroup) return grandMosqueGroup;
+  const tex = createMosqueTextures();
+  const root = new THREE.Group();
+  root.name = 'Grand_Ottoman_Andalusian_Mosque';
+  root.position.set(0, 5.20, 0);
+  root.rotation.y = MOSQUE_QIBLA_YAW;
+
+  // Shared refined materials
+  const matCream = new THREE.MeshStandardMaterial({ color: '#F0E7D6', roughness: 0.72, metalness: 0.03 });
+  const matStoneAblaq = new THREE.MeshStandardMaterial({ map: tex.limestoneAblaqTex, roughness: 0.78, metalness: 0.02 });
+  const matMarble = new THREE.MeshStandardMaterial({ color: '#F4F1EA', roughness: 0.34, metalness: 0.06 });
+  const matIznik = new THREE.MeshStandardMaterial({ map: tex.iznikTileTex, roughness: 0.28, metalness: 0.12 });
+  const wallFriezeTex = tex.calligraphyFriezeTex.clone();
+  wallFriezeTex.wrapS = THREE.RepeatWrapping; wallFriezeTex.repeat.set(2, 1); wallFriezeTex.needsUpdate = true;
+  const matFrieze = new THREE.MeshStandardMaterial({ map: wallFriezeTex, roughness: 0.38, metalness: 0.28 });
+  const matMihrabVerse = new THREE.MeshStandardMaterial({ map: tex.mihrabVerseTex, roughness: 0.32, metalness: 0.28 });
+  const matPortalPlaque = new THREE.MeshStandardMaterial({ map: tex.portalPlaqueTex, roughness: 0.36, metalness: 0.26 });
+  const matCarpet = new THREE.MeshStandardMaterial({ map: tex.prayerCarpetTex, roughness: 0.94, metalness: 0.0 });
+  const matDoor = new THREE.MeshStandardMaterial({ map: tex.carvedDoorTex, roughness: 0.52, metalness: 0.12 });
+  const matWalnut = new THREE.MeshStandardMaterial({ color: '#4B2B17', roughness: 0.68, metalness: 0.06 });
+  const matBronze = new THREE.MeshStandardMaterial({ color: '#262C29', roughness: 0.38, metalness: 0.68 });
+  const matGold = new THREE.MeshStandardMaterial({ color: '#E8BC46', roughness: 0.24, metalness: 0.84 });
+  const matEmeraldDome = new THREE.MeshStandardMaterial({ color: '#0A7A4E', roughness: 0.22, metalness: 0.26 });
+  const matDomeIn = new THREE.MeshStandardMaterial({ map: tex.domeInteriorTex, roughness: 0.55, side: THREE.BackSide, emissive: '#3D2E14', emissiveIntensity: 0.22 });
+  const matWindow = new THREE.MeshStandardMaterial({
+    map: tex.stainedGlassTex, transparent: true, opacity: 0.96, depthWrite: false,
+    roughness: 0.12, metalness: 0.18, side: THREE.DoubleSide,
+  });
+  const matLamp = new THREE.MeshStandardMaterial({ color: '#FFF0C2', emissive: '#FFBE62', emissiveIntensity: 1.55, roughness: 0.15 });
+  mosqueLampGlowMats.push(matLamp);
+  const matWater = new THREE.MeshStandardMaterial({ color: '#23B4CA', roughness: 0.06, metalness: 0.22, transparent: true, opacity: 0.86 });
+
+  const tagMosque = (m, isWalkable = false, surfTag = 'stone') => {
+    m.castShadow = !isWalkable && m.material !== matWindow;
+    m.receiveShadow = true;
+    m.userData.landmarkKey = 'mosque';
+    if (isWalkable) { m.userData.surfaceTag = surfTag; walkableMeshes.push(m); }
+    landmarkMeshes.push(m);
+    return m;
+  };
+
+  // 1) Stepped Marble Plinth (2 climbable 0.18m steps up to y = 0.36) + Inlaid Qibla Compass Rose
+  const step1 = tagMosque(new THREE.Mesh(new THREE.BoxGeometry(13.0, 0.18, 14.8), matMarble), true, 'stone');
+  step1.position.set(0, 0.09, -1.2);
+  const step2 = tagMosque(new THREE.Mesh(new THREE.BoxGeometry(12.4, 0.18, 14.2), matMarble), true, 'stone');
+  step2.position.set(0, 0.27, -1.2);
+  root.add(step1, step2);
+
+  // 2) Outer Arched Courtyard (الصحن) & Shaded Riwaq Colonnades (z ∈ [-8.2, -3.2])
+  const riwaqH = 3.85, floorY = 0.36;
+  const colGeo = makeTurnedColumnGeometry(0.18, 2.55);
+  const addRiwaqBay = (bx, bz, rotY, width) => {
+    const grp = new THREE.Group();
+    grp.position.set(bx, floorY, bz);
+    grp.rotation.y = rotY;
+    const archGeo = makeHorseshoeArchGeometry(width, riwaqH, width * 0.72, 2.28, 0.34);
+    const arch = tagMosque(new THREE.Mesh(archGeo, matStoneAblaq));
+    grp.add(arch);
+    for (const sx of [-1, 1]) {
+      const col = tagMosque(new THREE.Mesh(colGeo, matMarble));
+      col.position.set(sx * (width * 0.44), 0, 0);
+      grp.add(col);
+    }
+    const cornice = tagMosque(new THREE.Mesh(new THREE.BoxGeometry(width + 0.08, 0.14, 0.50), matGold));
+    cornice.position.set(0, riwaqH + 0.06, 0);
+    grp.add(cornice);
+    root.add(grp);
+  };
+  // Front NW arcade (3 bays, wide open central bay facing the entrance path & compass!)
+  addRiwaqBay(-3.8, -8.0, 0, 3.6);
+  addRiwaqBay(0.0, -8.0, 0, 4.0);
+  addRiwaqBay(3.8, -8.0, 0, 3.6);
+  // Side riwaq arcades (SW & NE wings, 2 bays each)
+  addRiwaqBay(-5.55, -6.45, Math.PI / 2, 3.1);
+  addRiwaqBay(-5.55, -4.35, Math.PI / 2, 2.3);
+  addRiwaqBay(5.55, -6.45, -Math.PI / 2, 3.1);
+  addRiwaqBay(5.55, -4.35, -Math.PI / 2, 2.3);
+  // Timber-coffered flat walkway roof over front riwaq edge
+  const frontRoof = tagMosque(new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.22, 1.55), matWalnut));
+  frontRoof.position.set(0, floorY + riwaqH + 0.02, -7.42);
+  root.add(frontRoof);
+
+  // Courtyard Octagonal Marble Ablution Fountain (x = 0, z = -5.7)
+  const fBase = tagMosque(new THREE.Mesh(new THREE.CylinderGeometry(1.12, 1.18, 0.56, 8), matMarble));
+  fBase.position.set(0, floorY + 0.28, -5.7);
+  const fRim = tagMosque(new THREE.Mesh(new THREE.TorusGeometry(1.06, 0.09, 10, 8), matGold));
+  fRim.rotation.x = Math.PI / 2; fRim.rotation.z = Math.PI / 8; fRim.position.set(0, floorY + 0.56, -5.7);
+  const fWater = new THREE.Mesh(new THREE.CircleGeometry(0.98, 8), matWater);
+  fWater.rotation.x = -Math.PI / 2; fWater.position.set(0, floorY + 0.52, -5.7);
+  const fSpout = tagMosque(new THREE.Mesh(makeTurnedColumnGeometry(0.16, 1.12), matMarble));
+  fSpout.position.set(0, floorY + 0.28, -5.7);
+  const fBowl = tagMosque(new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.18, 0.20, 8), matGold));
+  fBowl.position.set(0, floorY + 1.04, -5.7);
+  root.add(fBase, fRim, fWater, fSpout, fBowl);
+  // 12 animated water droplet meshes for courtyard fountain
+  mosqueFountainDrops = [];
+  const dropGeoM = new THREE.SphereGeometry(0.055, 6, 5);
+  for (let i = 0; i < 12; i++) {
+    const dm = new THREE.Mesh(dropGeoM, matWater);
+    dm.position.set(0, floorY + 1.0, -5.7);
+    root.add(dm);
+    mosqueFountainDrops.push({ mesh: dm, ang: (i / 4) * Math.PI * 2, phase: (i % 3) / 3 });
+  }
+  // Courtyard entrance brass pedestal lanterns
+  for (const [lx, lz] of [[-2.05, -8.35], [2.05, -8.35], [-2.15, -3.65], [2.15, -3.65]]) {
+    const lp = tagMosque(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.10, 1.35, 8), matBronze));
+    lp.position.set(lx, floorY + 0.68, lz);
+    const lb = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), matLamp);
+    lb.position.set(lx, floorY + 1.48, lz);
+    const lc = tagMosque(new THREE.Mesh(new THREE.ConeGeometry(0.20, 0.16, 6), matGold));
+    lc.position.set(lx, floorY + 1.70, lz);
+    root.add(lp, lb, lc);
+  }
+
+  // 3) Hollow Prayer Hall Walls with TRUE Open Horseshoe-Arch Windows (x ∈ [-5.6, +5.6], z ∈ [-3.2, +5.6])
+  const wallH = 6.2, wallT = 0.48, yBase = 0.38;
+  const addHollowWall = (wx, wz, rotY, totalLen, openings) => {
+    // openings: sorted [{ center, w, sillH, topH, isDoor }]
+    const wg = new THREE.Group();
+    wg.position.set(wx, yBase, wz);
+    wg.rotation.y = rotY;
+    let cur = -totalLen * 0.5;
+    for (const op of openings) {
+      const oL = op.center - op.w * 0.5;
+      const oR = op.center + op.w * 0.5;
+      if (oL > cur + 0.02) {
+        const pw = oL - cur;
+        const pier = tagMosque(new THREE.Mesh(new THREE.BoxGeometry(pw, wallH, wallT), matStoneAblaq));
+        pier.position.set(cur + pw * 0.5, wallH * 0.5, 0);
+        wg.add(pier);
+        const dado = new THREE.Mesh(new THREE.BoxGeometry(pw, 1.75, 0.06), matIznik);
+        dado.position.set(cur + pw * 0.5, 0.88, -wallT * 0.5 - 0.01); // inner face
+        wg.add(dado);
+      }
+      if (!op.isDoor && op.sillH > 0.05) {
+        const sill = tagMosque(new THREE.Mesh(new THREE.BoxGeometry(op.w, op.sillH, wallT), matStoneAblaq));
+        sill.position.set(op.center, op.sillH * 0.5, 0);
+        wg.add(sill);
+        const sDado = new THREE.Mesh(new THREE.BoxGeometry(op.w, Math.min(op.sillH, 1.75), 0.06), matIznik);
+        sDado.position.set(op.center, Math.min(op.sillH, 1.75) * 0.5, -wallT * 0.5 - 0.01);
+        wg.add(sDado);
+      }
+      // Arch spandrel above opening
+      const spanH = wallH - op.topH;
+      if (spanH > 0.05) {
+        const hdr = tagMosque(new THREE.Mesh(new THREE.BoxGeometry(op.w, spanH, wallT), matStoneAblaq));
+        hdr.position.set(op.center, op.topH + spanH * 0.5, 0);
+        wg.add(hdr);
+      }
+      if (!op.isDoor) {
+        // Dark-bronze window frame + SEE-THROUGH stained glass pane!
+        const openH = op.topH - op.sillH;
+        const pane = new THREE.Mesh(new THREE.PlaneGeometry(op.w - 0.04, openH - 0.04), matWindow);
+        pane.position.set(op.center, op.sillH + openH * 0.5, 0);
+        wg.add(pane);
+        const botBar = new THREE.Mesh(new THREE.BoxGeometry(op.w + 0.14, 0.10, wallT + 0.10), matBronze);
+        botBar.position.set(op.center, op.sillH, 0);
+        const topBar = new THREE.Mesh(new THREE.BoxGeometry(op.w + 0.14, 0.12, wallT + 0.12), matGold);
+        topBar.position.set(op.center, op.topH, 0);
+        wg.add(botBar, topBar);
+      }
+      cur = oR;
+    }
+    if (cur < totalLen * 0.5 - 0.02) {
+      const pw = totalLen * 0.5 - cur;
+      const pier = tagMosque(new THREE.Mesh(new THREE.BoxGeometry(pw, wallH, wallT), matStoneAblaq));
+      pier.position.set(cur + pw * 0.5, wallH * 0.5, 0);
+      wg.add(pier);
+      const dado = new THREE.Mesh(new THREE.BoxGeometry(pw, 1.75, 0.06), matIznik);
+      dado.position.set(cur + pw * 0.5, 0.88, -wallT * 0.5 - 0.01);
+      wg.add(dado);
+    }
+    // Interior Calligraphy Frieze band near ceiling (y = 5.3)
+    const fr = new THREE.Mesh(new THREE.PlaneGeometry(totalLen - 0.4, 0.62), matFrieze);
+    fr.position.set(0, 5.25, -wallT * 0.5 - 0.03);
+    fr.rotation.y = Math.PI;
+    wg.add(fr);
+    // Exterior roof cornice + Andalusian stepped merlon crenellations
+    const corn = tagMosque(new THREE.Mesh(new THREE.BoxGeometry(totalLen + 0.5, 0.22, wallT + 0.26), matGold));
+    corn.position.set(0, wallH + 0.08, 0);
+    wg.add(corn);
+    const mCount = Math.floor(totalLen / 1.15);
+    for (let i = 0; i < mCount; i++) {
+      const mx = -totalLen * 0.5 + 0.58 + i * (totalLen / mCount);
+      const mer = tagMosque(new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.38, 0.22), matCream));
+      mer.position.set(mx, wallH + 0.36, wallT * 0.25);
+      wg.add(mer);
+    }
+    root.add(wg);
+  };
+
+  // Front Entrance Wall (z = -3.2, outward faces -Z so rotY = Math.PI makes -wallT/2 face inward +Z!)
+  addHollowWall(0, -3.2, Math.PI, 11.4, [
+    { center: -3.55, w: 1.55, sillH: 1.05, topH: 3.70, isDoor: false },
+    { center: 0.0,   w: 2.70, sillH: 0.0,  topH: 3.46, isDoor: true },
+    { center: 3.55,  w: 1.55, sillH: 1.05, topH: 3.70, isDoor: false },
+  ]);
+  // Qibla Wall (z = +5.6, outward faces +Z so -wallT/2 faces inward -Z! Real central cutout for recessed Mihrab!)
+  addHollowWall(0, 5.6, 0, 11.4, [
+    { center: -3.65, w: 1.55, sillH: 1.15, topH: 3.75, isDoor: false },
+    { center: 0.0,   w: 1.92, sillH: 0.0,  topH: 4.08, isDoor: true },
+    { center: 3.65,  w: 1.55, sillH: 1.15, topH: 3.75, isDoor: false },
+  ]);
+  // East Wall (x = +5.6, outward faces +X -> rotY = +Math.PI/2)
+  addHollowWall(5.6, 1.2, Math.PI / 2, 9.0, [
+    { center: -2.6, w: 1.55, sillH: 1.05, topH: 3.70, isDoor: false },
+    { center: 0.0,  w: 1.55, sillH: 1.05, topH: 3.70, isDoor: false },
+    { center: 2.6,  w: 1.55, sillH: 1.05, topH: 3.70, isDoor: false },
+  ]);
+  // West Wall (x = -5.6, outward faces -X -> rotY = -Math.PI/2)
+  addHollowWall(-5.6, 1.2, -Math.PI / 2, 9.0, [
+    { center: -2.6, w: 1.55, sillH: 1.05, topH: 3.70, isDoor: false },
+    { center: 0.0,  w: 1.55, sillH: 1.05, topH: 3.70, isDoor: false },
+    { center: 2.6,  w: 1.55, sillH: 1.05, topH: 3.70, isDoor: false },
+  ]);
+
+  // 4) Monumental Carved Pishtaq Portal & Push-to-Open Ottoman-Andalusian Double Doors
+  const pishtaqGeo = makeHorseshoeArchGeometry(4.2, 5.55, 2.74, 2.65, 0.72);
+  const pishtaq = tagMosque(new THREE.Mesh(pishtaqGeo, matMarble));
+  pishtaq.position.set(0, yBase, -3.45);
+  root.add(pishtaq);
+  const pTrim = tagMosque(new THREE.Mesh(new THREE.BoxGeometry(4.42, 0.16, 0.86), matGold));
+  pTrim.position.set(0, yBase + 5.56, -3.45);
+  const pPlaque = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 0.62), matPortalPlaque);
+  pPlaque.position.set(0, yBase + 4.72, -3.84);
+  pPlaque.rotation.y = Math.PI;
+  root.add(pTrim, pPlaque);
+
+  // Left Hinged Door Leaf (hinge at -1.35, swings INWARD into +Z via negative rotation.y)
+  mosqueDoorLeftPivot = new THREE.Group();
+  mosqueDoorLeftPivot.position.set(-1.35, yBase, -3.2);
+  const buildDoorLeaf = (dir) => {
+    const g = new THREE.Group();
+    const leaf = tagMosque(new THREE.Mesh(new THREE.BoxGeometry(1.33, 3.40, 0.14), matDoor));
+    leaf.position.set(dir * 0.67, 1.70, 0);
+    const frameTop = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.10, 0.17), matBronze);
+    frameTop.position.set(dir * 0.67, 3.38, 0);
+    const frameBot = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.14, 0.17), matBronze);
+    frameBot.position.set(dir * 0.67, 0.08, 0);
+    // Forged gold ring handles on BOTH outside (-Z) and inside (+Z)!
+    for (const sz of [-0.11, 0.11]) {
+      const knocker = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.022, 8, 16), matGold);
+      knocker.position.set(dir * 1.12, 1.38, sz);
+      g.add(knocker);
+    }
+    g.add(leaf, frameTop, frameBot);
+    return g;
+  };
+  mosqueDoorLeftPivot.add(buildDoorLeaf(1));
+  mosqueDoorRightPivot = new THREE.Group();
+  mosqueDoorRightPivot.position.set(1.35, yBase, -3.2);
+  mosqueDoorRightPivot.add(buildDoorLeaf(-1));
+  root.add(mosqueDoorLeftPivot, mosqueDoorRightPivot);
+
+  // 5) Flat Prayer Hall Roof, 4 Interior Grand Columns, Clerestory Drum, Fluted Emerald Dome & Twin Minarets
+  const roofY = yBase + wallH;
+  // Roof deck with big circular cutout under the main dome (RingGeometry + square corners!)
+  const roofShape = new THREE.Shape();
+  roofShape.moveTo(-5.85, -4.65); roofShape.lineTo(5.85, -4.65);
+  roofShape.lineTo(5.85, 4.65); roofShape.lineTo(-5.85, 4.65); roofShape.closePath();
+  const domeHole = new THREE.Path();
+  domeHole.absarc(0, 0, 3.85, 0, Math.PI * 2, true);
+  roofShape.holes.push(domeHole);
+  const roofGeo = new THREE.ExtrudeGeometry(roofShape, { depth: 0.34, bevelEnabled: false, curveSegments: 24 });
+  roofGeo.rotateX(Math.PI / 2);
+  const roofDeck = tagMosque(new THREE.Mesh(roofGeo, matCream));
+  roofDeck.position.set(0, roofY + 0.14, 1.2);
+  root.add(roofDeck);
+
+  // 4 Monumental Interior Fluted Marble Columns supporting dome arches
+  const bigColGeo = makeTurnedColumnGeometry(0.28, wallH - 0.1);
+  for (const [cx, cz] of [[-3.3, -1.2], [3.3, -1.2], [-3.3, 3.6], [3.3, 3.6]]) {
+    const col = tagMosque(new THREE.Mesh(bigColGeo, matMarble));
+    col.position.set(cx, yBase, cz);
+    root.add(col);
+  }
+
+  // Clerestory Circular Drum (16 arched light windows beneath the dome!)
+  const drum = tagMosque(new THREE.Mesh(new THREE.CylinderGeometry(4.02, 4.08, 1.25, 24, 1, true), matStoneAblaq));
+  drum.position.set(0, roofY + 0.68, 1.2);
+  root.add(drum);
+  const drumInTex = tex.calligraphyFriezeTex.clone();
+  drumInTex.wrapS = THREE.RepeatWrapping;
+  drumInTex.repeat.set(-4, 1); // un-mirror text for BackSide interior drum — 4 clean Shahada repeats with gold stars!
+  drumInTex.offset.set(1, 0);
+  drumInTex.needsUpdate = true;
+  const drumInMat = new THREE.MeshStandardMaterial({ map: drumInTex, roughness: 0.38, metalness: 0.28, side: THREE.BackSide });
+  const drumIn = new THREE.Mesh(new THREE.CylinderGeometry(3.86, 3.92, 1.25, 24, 1, true), drumInMat);
+  drumIn.position.set(0, roofY + 0.68, 1.2);
+  root.add(drumIn);
+  for (let i = 0; i < 16; i++) {
+    const ang = (i / 16) * Math.PI * 2;
+    const wMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.80), matWindow);
+    wMesh.position.set(Math.sin(ang) * 4.03, roofY + 0.72, 1.2 + Math.cos(ang) * 4.03);
+    wMesh.rotation.y = ang;
+    root.add(wMesh);
+  }
+  const drumRing = tagMosque(new THREE.Mesh(new THREE.TorusGeometry(4.05, 0.14, 10, 32), matGold));
+  drumRing.rotation.x = Math.PI / 2; drumRing.position.set(0, roofY + 1.32, 1.2);
+  root.add(drumRing);
+
+  // Fluted Emerald Ottoman Main Dome (LatheGeometry smooth curved profile + 16 golden ribs + Crescent Finial!)
+  const domePts = [];
+  for (let i = 0; i <= 14; i++) {
+    const t = i / 14;
+    const ang = t * Math.PI * 0.5;
+    const rx = Math.max(0.01, Math.cos(ang) * 4.06 * (1 - 0.08 * Math.pow(t, 2)));
+    const ry = Math.sin(ang) * 2.95 + Math.pow(t, 3) * 0.35;
+    domePts.push(new THREE.Vector2(rx, ry));
+  }
+  const domeGeo = new THREE.LatheGeometry(domePts, 28);
+  const mainDome = tagMosque(new THREE.Mesh(domeGeo, matEmeraldDome));
+  mainDome.position.set(0, roofY + 1.32, 1.2);
+  const innerDome = new THREE.Mesh(domeGeo, matDomeIn);
+  innerDome.scale.set(0.95, 0.95, 0.95);
+  innerDome.position.set(0, roofY + 1.32, 1.2);
+  root.add(mainDome, innerDome);
+  // Golden Crescent Finial atop Main Dome
+  const finBase = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.08, 1.25, 8), matGold);
+  finBase.position.set(0, roofY + 5.15, 1.2);
+  const cres = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.065, 8, 20, Math.PI * 1.45), matGold);
+  cres.position.set(0, roofY + 5.88, 1.2); cres.rotation.z = Math.PI * 0.78;
+  root.add(finBase, cres);
+
+  // 4 Corner Ribbed Cream-Stone Cupolas
+  const cupGeo = new THREE.SphereGeometry(1.22, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.5);
+  for (const [cx, cz] of [[-4.2, -1.8], [4.2, -1.8], [-4.2, 4.2], [4.2, 4.2]]) {
+    const cup = tagMosque(new THREE.Mesh(cupGeo, matCream));
+    cup.position.set(cx, roofY + 0.14, cz);
+    const cf = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.05, 0.65, 6), matGold);
+    cf.position.set(cx, roofY + 1.55, cz);
+    root.add(cup, cf);
+  }
+
+  // Twin Slender Ottoman Minarets (at Qibla corners: x = ±5.7, z = +5.4)
+  for (const sx of [-1, 1]) {
+    const mg = new THREE.Group();
+    mg.position.set(sx * 5.7, yBase, 5.4);
+    const mBase = tagMosque(new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.96, 2.8, 8), matStoneAblaq));
+    mBase.position.y = 1.4;
+    const mShaft = tagMosque(new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.68, 9.6, 14), matCream));
+    mShaft.position.y = 7.6;
+    mg.add(mBase, mShaft);
+    // 2 cantilevered balconies (شرفات)
+    for (const by of [6.9, 10.8]) {
+      const bSlab = tagMosque(new THREE.Mesh(new THREE.CylinderGeometry(0.96, 0.62, 0.44, 12), matCream));
+      bSlab.position.y = by;
+      const bRail = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.055, 6, 16), matGold);
+      bRail.rotation.x = Math.PI / 2; bRail.position.y = by + 0.42;
+      const bLamp = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.84, 0.10, 12, 1, true), matLamp);
+      bLamp.position.y = by + 0.25;
+      mg.add(bSlab, bRail, bLamp);
+    }
+    const mSpire = tagMosque(new THREE.Mesh(new THREE.ConeGeometry(0.58, 3.0, 14), matEmeraldDome));
+    mSpire.position.y = 13.9;
+    const mFin = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.045, 0.9, 6), matGold);
+    mFin.position.y = 15.75;
+    const mCres = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.036, 6, 14, Math.PI * 1.4), matGold);
+    mCres.position.y = 16.28; mCres.rotation.z = Math.PI * 0.78;
+    mg.add(mSpire, mFin, mCres);
+    root.add(mg);
+  }
+
+  // 6) Rich Interior Sanctuary (Facing Qibla +Z = 136° SE!)
+  // Wall-to-wall Royal Emerald & Gold Prayer Carpet (surfaceTag = 'carpet' -> quiet soft steps!)
+  const carpetGeo = new THREE.PlaneGeometry(10.75, 8.35);
+  carpetGeo.rotateX(-Math.PI / 2);
+  const carpet = tagMosque(new THREE.Mesh(carpetGeo, matCarpet), true, 'carpet');
+  carpet.position.set(0, yBase + 0.02, 1.2);
+  root.add(carpet);
+
+  // Deep Recessed Ottoman-Andalusian Mihrab (المحراب) centered on Qibla Wall (z = +5.55)
+  // Outer apse shell bulges OUTWARD behind Qibla wall (+Z), leaving recessed İznik niche OPEN to the hall!
+  const mApseOuter = tagMosque(new THREE.Mesh(new THREE.CylinderGeometry(1.42, 1.42, 4.5, 18, 1, false, -Math.PI * 0.5, Math.PI), matStoneAblaq));
+  mApseOuter.position.set(0, yBase + 2.25, 5.72);
+  mApseOuter.rotation.y = 0; // bulges toward +Z (outside behind Qibla wall!)
+  const mApseCap = tagMosque(new THREE.Mesh(new THREE.SphereGeometry(1.42, 16, 10, 0, Math.PI, 0, Math.PI * 0.5), matEmeraldDome));
+  mApseCap.position.set(0, yBase + 4.5, 5.72);
+  mApseCap.rotation.y = 0;
+  const mFrameGeo = makeHorseshoeArchGeometry(2.75, 4.45, 1.88, 2.38, 0.28);
+  const mFrame = tagMosque(new THREE.Mesh(mFrameGeo, matGold));
+  mFrame.position.set(0, yBase, 5.26);
+  // Concave İznik-tiled recessed inner Mihrab wall visible from inside prayer hall!
+  const mNicheMat = matIznik.clone(); mNicheMat.side = THREE.DoubleSide;
+  const mNiche = new THREE.Mesh(new THREE.CylinderGeometry(0.96, 0.96, 3.25, 18, 1, true, -Math.PI * 0.5, Math.PI), mNicheMat);
+  mNiche.position.set(0, yBase + 1.62, 5.34);
+  mNiche.rotation.y = 0;
+  // Dedicated Uthmani Quranic Verse Plaque directly above the Mihrab arch (Surah Al-Baqarah 2:144)
+  const mBackFrieze = new THREE.Mesh(new THREE.PlaneGeometry(2.70, 0.52), matMihrabVerse);
+  mBackFrieze.position.set(0, yBase + 4.14, 5.10);
+  mBackFrieze.rotation.y = Math.PI;
+  // 3-tier concave golden Muqarnas hood centered symmetrically over the back (+Z) half of the Mihrab!
+  for (let t = 0; t < 3; t++) {
+    const r = 0.96 - t * 0.22;
+    const hMat = matGold.clone(); hMat.side = THREE.DoubleSide;
+    const hood = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 8, 0, Math.PI, 0, Math.PI * 0.48), hMat);
+    hood.position.set(0, yBase + 2.86 + t * 0.24, 5.34);
+    hood.rotation.y = 0;
+    root.add(hood);
+  }
+  const mColGeo = makeTurnedColumnGeometry(0.11, 2.68);
+  for (const sx of [-1, 1]) {
+    const mc = new THREE.Mesh(mColGeo, matMarble);
+    mc.position.set(sx * 0.98, yBase, 5.18);
+    root.add(mc);
+  }
+  const mGlow = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), matLamp);
+  mGlow.position.set(0, yBase + 2.75, 5.56);
+  const mNicheLight = new THREE.PointLight('#FFCC7A', 12, 6.5, 1.8);
+  mNicheLight.position.set(0, yBase + 2.1, 4.95);
+  root.add(mApseOuter, mApseCap, mFrame, mNiche, mBackFrieze, mGlow, mNicheLight);
+
+  // Carved Walnut & Gold-Inlaid Minbar (المنبر) on RIGHT of Mihrab -> local x = -2.35, z = +3.95
+  const minbar = new THREE.Group();
+  minbar.position.set(-2.35, yBase, 3.95);
+  // Stepped carved side panels matching the rising staircase (NO blocky dark cube!)
+  for (let s = 0; s < 7; s++) {
+    const h = 0.28 + s * 0.24;
+    const zPos = -0.96 + s * 0.26;
+    const st = new THREE.Mesh(new THREE.BoxGeometry(0.96, h, 0.26), matWalnut);
+    st.position.set(0, h * 0.5, zPos);
+    const stTrim = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.04, 0.045), matGold);
+    stTrim.position.set(0, h, zPos - 0.12);
+    // Gold geometric inlay bars on both sides of the Minbar
+    for (const sx of [-0.49, 0.49]) {
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(0.03, Math.max(0.12, h - 0.16), 0.18), matGold);
+      panel.position.set(sx, h * 0.46, zPos);
+      minbar.add(panel);
+    }
+    minbar.add(st, stTrim);
+  }
+  const seatPlat = new THREE.Mesh(new THREE.BoxGeometry(1.04, 1.92, 0.72), matWalnut);
+  seatPlat.position.set(0, 0.96, 1.04);
+  for (const sx of [-0.53, 0.53]) {
+    const sp = new THREE.Mesh(new THREE.BoxGeometry(0.03, 1.50, 0.54), matIznik);
+    sp.position.set(sx, 0.96, 1.04);
+    const sf = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.58, 0.62), matGold);
+    sf.position.set(sx, 0.96, 1.04);
+    minbar.add(sf, sp);
+  }
+  // Carved front portal frame + gold rails along the stairs
+  for (const sx of [-0.45, 0.45]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 1.55, 8), matGold);
+    post.position.set(sx, 0.78, -1.08);
+    minbar.add(post);
+  }
+  const frontTop = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.10, 0.10), matGold);
+  frontTop.position.set(0, 1.55, -1.08);
+  minbar.add(frontTop);
+  // Carved Imam's canopy pavilion + gilded Ottoman conical spire
+  const pCol = new THREE.CylinderGeometry(0.045, 0.055, 1.65, 8);
+  for (const [ox, oz] of [[-0.44, 0.72], [0.44, 0.72], [-0.44, 1.32], [0.44, 1.32]]) {
+    const c = new THREE.Mesh(pCol, matGold);
+    c.position.set(ox, 2.74, oz);
+    minbar.add(c);
+  }
+  const mbRoof = new THREE.Mesh(new THREE.ConeGeometry(0.76, 1.35, 8), matEmeraldDome);
+  mbRoof.position.set(0, 4.18, 1.02);
+  const mbFin = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), matGold);
+  mbFin.position.set(0, 4.92, 1.02);
+  minbar.add(seatPlat, mbRoof, mbFin);
+  root.add(minbar);
+
+  // 3 Wooden Quran Stands (رحل المصحف) along front row
+  for (const [qx, qz] of [[-3.85, 4.05], [2.25, 4.05], [3.85, 4.05]]) {
+    const qg = new THREE.Group();
+    qg.position.set(qx, yBase, qz);
+    for (const sAng of [-0.58, 0.58]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.05, 0.68), matWalnut);
+      leg.position.y = 0.26; leg.rotation.x = sAng;
+      qg.add(leg);
+    }
+    const book = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.04, 0.30), matCream);
+    book.position.set(0, 0.48, 0);
+    const bGold = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.02, 0.32), matGold);
+    bGold.position.set(0, 0.46, 0);
+    qg.add(book, bGold);
+    root.add(qg);
+  }
+
+  // Monumental 2-Tier Ottoman Brass Wheel Chandelier suspended from Dome Apex (world y ≈ 8.75m)
+  const chan = new THREE.Group();
+  chan.position.set(0, 0, 1.2);
+  const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 6.2, 6), matBronze);
+  chain.position.y = 7.15;
+  chan.add(chain);
+  for (const [rad, yC, count] of [[2.35, 3.65, 16], [1.22, 4.25, 8]]) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(rad, 0.065, 8, 32), matGold);
+    ring.rotation.x = Math.PI / 2; ring.position.y = yC;
+    chan.add(ring);
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2;
+      const gx = Math.cos(a) * rad, gz = Math.sin(a) * rad;
+      const globe = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), matLamp);
+      globe.position.set(gx, yC + 0.14, gz);
+      chan.add(globe);
+      if (i % 4 === 0) {
+        const len = Math.hypot(rad, 6.2 - yC);
+        const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, len, 4), matBronze);
+        spoke.position.set(gx * 0.5, (yC + 6.2) * 0.5, gz * 0.5);
+        spoke.lookAt(0, 6.2, 0); spoke.rotateX(Math.PI / 2);
+        chan.add(spoke);
+      }
+    }
+  }
+  root.add(chan);
+
+  // Warm Interior Sanctuary Light (toggled OFF in 'low' quality)
+  mosqueInteriorLight = new THREE.PointLight('#FFD394', qualityMode === 'low' ? 0 : 28, 18, 1.5);
+  mosqueInteriorLight.position.set(0, 4.4, 1.2);
+  root.add(mosqueInteriorLight);
+
+  scene.add(root);
+  grandMosqueGroup = root;
+  mosqueRoot = root;
+  return root;
+}
+
+function playMosqueDoorSound(opening) {
+  if (!audioCtx || !soundEnabled || audioCtx.state !== 'running' || !masterGain) return;
+  const nb = ensureWarmNoiseBuffer();
+  if (!nb) return;
+  const now = audioCtx.currentTime;
+  const src = audioCtx.createBufferSource();
+  src.buffer = nb;
+  const bp = audioCtx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(opening ? 195 : 155, now);
+  bp.frequency.exponentialRampToValueAtTime(opening ? 320 : 115, now + 0.42);
+  bp.Q.value = 3.2;
+  const g = audioCtx.createGain();
+  g.gain.setValueAtTime(0.001, now);
+  g.gain.linearRampToValueAtTime(0.14, now + 0.06);
+  g.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+  src.connect(bp).connect(g).connect(masterGain);
+  src.start(now); src.stop(now + 0.52);
+}
+
+function updateMosqueDoors(dt, elapsed) {
+  if (!grandMosqueGroup) return;
+  // Animate courtyard ablution fountain droplets gently
+  for (let i = 0; i < mosqueFountainDrops.length; i++) {
+    const d = mosqueFountainDrops[i];
+    const u = (elapsed * 1.15 + d.phase) % 1.0;
+    const rad = 0.22 + u * 0.62;
+    const y = 1.46 - u * u * 0.66 + Math.sin(u * Math.PI) * 0.14;
+    d.mesh.position.set(Math.cos(d.ang) * rad, y, -5.7 + Math.sin(d.ang) * rad);
+  }
+  const hintEl = document.getElementById('mosque-hud-hint');
+  if (walkMode && liveState.mosqueBuilt) {
+    const { lx, lz } = worldToMosqueLocal(camera.position.x, camera.position.z);
+    const distDoor = Math.hypot(lx, lz + 3.2);
+    playerInsideMosque = (lx > -5.3 && lx < 5.3 && lz > -3.15 && lz < 5.35 && walkFootY > 5.0 && walkFootY < 11.2);
+    if (distDoor < 2.45) mosqueDoorTarget = 1.0;
+    else if (distDoor > 3.95) mosqueDoorTarget = 0.0;
+    if (hintEl) {
+      if (playerInsideMosque) {
+        hintEl.textContent = '🕌 داخل المسجد  •  🧭 اتجاه القبلة نحو مكة المكرمة';
+        hintEl.style.display = 'block';
+      } else if (distDoor < 3.6) {
+        hintEl.textContent = '🚪 ادفع الباب للدخول إلى المسجد';
+        hintEl.style.display = 'block';
+      } else {
+        hintEl.style.display = 'none';
+      }
+    }
+  } else {
+    mosqueDoorTarget = 0.0;
+    playerInsideMosque = false;
+    if (hintEl) hintEl.style.display = 'none';
+  }
+  const wantOpen = mosqueDoorTarget > 0.5;
+  if (wantOpen !== mosqueDoorWasOpen && Math.abs(mosqueDoorOpen - mosqueDoorTarget) > 0.25) {
+    playMosqueDoorSound(wantOpen);
+    mosqueDoorWasOpen = wantOpen;
+  }
+  mosqueDoorOpen += (mosqueDoorTarget - mosqueDoorOpen) * Math.min(1, dt * 4.8);
+  if (mosqueDoorLeftPivot) mosqueDoorLeftPivot.rotation.y = -mosqueDoorOpen * 1.62;
+  if (mosqueDoorRightPivot) mosqueDoorRightPivot.rotation.y = mosqueDoorOpen * 1.62;
+}
+
+function testMosqueLocalCollision(nx, nz, footY) {
+  if (!liveState.mosqueBuilt || footY > 16.5 || footY < 4.5) return false;
+  if (Math.hypot(nx, nz) > 10.6) return false;
+  const { lx, lz } = worldToMosqueLocal(nx, nz);
+  const p = PLAYER_RADIUS;
+  // Auto-push door open immediately when player walks up to doorway!
+  if (Math.abs(lx) < 1.45 && Math.abs(lz + 3.2) < 1.35) mosqueDoorTarget = 1.0;
+
+  // Front Prayer Wall (z = -3.2): OPEN doorway when |lx| < 1.18 && door swung open!
+  if (lz > -3.52 - p && lz < -2.88 + p && lx > -5.85 - p && lx < 5.85 + p) {
+    if (!(Math.abs(lx) < 1.18 && mosqueDoorOpen > 0.42)) return true;
+  }
+  // Qibla Wall (z = +5.6)
+  if (lz > 5.28 - p && lz < 5.95 + p && lx > -5.85 - p && lx < 5.85 + p) return true;
+  // West & East Side Walls (x = ±5.6)
+  if ((Math.abs(lx + 5.6) < 0.34 + p || Math.abs(lx - 5.6) < 0.34 + p) && lz > -3.52 - p && lz < 5.92 + p) return true;
+  // 4 Interior Marble Columns
+  for (const [cx, cz] of [[-3.3, -1.2], [3.3, -1.2], [-3.3, 3.6], [3.3, 3.6]]) {
+    if (Math.hypot(lx - cx, lz - cz) < 0.36 + p) return true;
+  }
+  // Minbar solid footprint (right of Mihrab)
+  if (lx > -2.92 - p && lx < -1.78 + p && lz > 2.85 - p && lz < 5.28 + p) return true;
+  // Courtyard Octagonal Fountain
+  if (Math.hypot(lx, lz + 5.7) < 1.15 + p) return true;
+  return false;
+}
+
 async function loadWorld() {
   setProgress(20, 'جاري تحميل الجزيرة والبيوت بالتوازي...');
   const [plotsJson, terrainGltf, archGltf] = await Promise.all([
@@ -2164,25 +3116,28 @@ async function loadWorld() {
   basePlotsById = new Map(plotsData.map((p) => [p.id, p]));
   setProgress(62, 'جاري تجهيز التضاريس والطبيعة...');
   terrainGltf.scene.traverse((obj) => {
-    if (obj.name && obj.name.includes('Nizamy_Central_Mosque') && !mosqueRoot) mosqueRoot = obj;
+    if (obj.name && obj.name.includes('Nizamy_Central_Mosque')) {
+      obj.visible = false;
+      return;
+    }
     if (!obj.isMesh) return;
     const g = obj.geometry;
     totalTriangles += g.index ? g.index.count / 3 : g.attributes.position.count / 3;
     const fullName = `${obj.parent?.name || ''} ${obj.name || ''}`;
 
     // Real shadows: terrain & roads receive, vertical structures cast
-    if (/Island_Land|Central_Plaza|Roads_And_Rings|Wooden_Pier|Mountain_Realistic|Nizamy_Central_Mosque/.test(fullName)) {
+    if (/Island_Land|Central_Plaza|Roads_And_Rings|Wooden_Pier|Mountain_Realistic/.test(fullName)) {
       obj.receiveShadow = true;
     }
-    if (/Mountain_Realistic|Nizamy_Central_Mosque|Coastal_Palm|Organic_Tree|Plaza_Shrub|Hill_Shrub|Boulder|Wooden_Pier|Street_Lanterns/.test(fullName)) {
+    if (/Mountain_Realistic|Coastal_Palm|Organic_Tree|Plaza_Shrub|Hill_Shrub|Boulder|Wooden_Pier|Street_Lanterns/.test(fullName)) {
       obj.castShadow = true;
     }
     if (/Plaza_Shrub|Hill_Shrub|Street_Lanterns/.test(fullName)) {
       smallShadowMeshes.push(obj);
     }
     if (/Nizamy_Central_Mosque/.test(fullName)) {
-      obj.userData.landmarkKey = 'mosque';
-      landmarkMeshes.push(obj);
+      obj.visible = false;
+      return;
     } else if (/Mountain_Realistic/.test(fullName)) {
       obj.userData.landmarkKey = 'mountain';
       landmarkMeshes.push(obj);
@@ -2327,6 +3282,13 @@ float mzNoise(vec2 p) {
   buildMountainWaterfallLights(terrainGltf.scene);
   buildContinuousRiver(terrainGltf.scene);
   buildMountainSpiralTrail(terrainGltf.scene);
+  try {
+    await Promise.race([
+      document.fonts.load("700 46px 'AmiriCalligraphy'"),
+      new Promise((r) => setTimeout(r, 900)),
+    ]);
+  } catch {}
+  buildGrandMosque();
   buildLivingGrassMeadow(terrainGltf.scene);
   buildVoteStructures();
   applyWorldState(worldState, false);
@@ -2842,6 +3804,7 @@ function applyQualityMode(mode, isManual = true) {
   // Extra PointLights: OFF only in 'low' (all emissive windows/lanterns/halos stay brightly lit!)
   const ptMult = qualityMode === 'low' ? 0.0 : 1.0;
   mosqueLight.intensity = (activeSkyMood === 'storm' ? 155 : 240 * currentCityOn) * ptMult;
+  if (mosqueInteriorLight) mosqueInteriorLight.intensity = (24 + 28 * currentCityOn) * ptMult;
   pierLight.intensity = (activeSkyMood === 'storm' ? 85 : 120 * currentCityOn) * ptMult;
   for (const pt of wfRockLights) pt.intensity = 75 * currentCityOn * ptMult;
 
@@ -4391,6 +5354,7 @@ function applyWeatherModifier() {
   const ptMult = qualityMode === 'low' ? 0.0 : 1.0;
   for (const pt of wfRockLights) pt.intensity = 75 * currentCityOn * ptMult;
   mosqueLight.intensity = (activeSkyMood === 'storm' ? 155 : 240 * currentCityOn) * ptMult;
+  if (mosqueInteriorLight) mosqueInteriorLight.intensity = (24 + 28 * currentCityOn) * ptMult;
   pierLight.intensity = (activeSkyMood === 'storm' ? 85 : 120 * currentCityOn) * ptMult;
 }
 
@@ -4769,7 +5733,15 @@ function applyTimeOfDay(hour) {
   const u = smoothstep(k0.h, k1.h, currentHour);
   const elev = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(k0.elev, k1.elev, u));
   const az = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(k0.az, k1.az, u));
-  const sunDir = _v1.set(Math.cos(elev) * Math.sin(az), Math.max(-0.2, Math.sin(elev)), Math.cos(elev) * Math.cos(az));
+  // Rotate horizontal sun path by +136° so True Qibla (136° SE) aligns strictly with World -Z (Mihrab/Mountain)!
+  const rotQ = (136 * Math.PI) / 180;
+  const sx0 = Math.cos(elev) * Math.sin(az);
+  const sz0 = Math.cos(elev) * Math.cos(az);
+  const sunDir = _v1.set(
+    sx0 * Math.cos(rotQ) + sz0 * Math.sin(rotQ),
+    Math.max(-0.2, Math.sin(elev)),
+    -sx0 * Math.sin(rotQ) + sz0 * Math.cos(rotQ)
+  );
   sunLight.position.copy(sunDir).multiplyScalar(280);
   sunLight.color.copy(lerpColorInto(_c1, k0.sunCol, k1.sunCol, u));
   sunLight.intensity = THREE.MathUtils.lerp(k0.sunI, k1.sunI, u);
@@ -4828,6 +5800,8 @@ function applyTimeOfDay(hour) {
   gullGroup.visible = cityOn < 0.72;
   const ptMult = qualityMode === 'low' ? 0.0 : 1.0;
   mosqueLight.intensity = 240 * cityOn * ptMult;
+  if (mosqueInteriorLight) mosqueInteriorLight.intensity = (24 + 28 * cityOn) * ptMult;
+  for (const lm of mosqueLampGlowMats) lm.emissiveIntensity = 1.45 + 0.95 * cityOn;
   pierLight.intensity = 120 * cityOn * ptMult;
   for (const pt of wfRockLights) pt.intensity = 75 * cityOn * ptMult;
   if (qualityMode !== 'low') markShadowsDirty();
@@ -5505,31 +6479,8 @@ function hitsSolidObstacle(nx, nz, footY) {
   const r = Math.hypot(nx, nz);
   if (r > shoreRAt(th) + 20.0) return true;
 
-  // 2) Tight Mosque collision: walk freely onto outer step & courtyard, block walls > 0.55m!
-  if (liveState.mosqueBuilt) {
-    const pad = PLAYER_RADIUS;
-    if (nx > MOSQUE_CORE_AABB.minX - pad && nx < MOSQUE_CORE_AABB.maxX + pad &&
-        nz > MOSQUE_CORE_AABB.minZ - pad && nz < MOSQUE_CORE_AABB.maxZ + pad &&
-        footY < MOSQUE_CORE_AABB.maxY && footY + 1.5 > MOSQUE_CORE_AABB.minY) {
-      return true;
-    }
-    if (mosqueWallMeshes.length && Math.abs(nx) < 8.6 && Math.abs(nz) < 8.6 && footY < 16.0) {
-      raycaster.near = 0;
-      raycaster.far = PLAYER_RADIUS + 0.04;
-      for (const hOff of [0.68, 1.15]) {
-        _v1.set(nx, footY + hOff, nz);
-        for (let d = 0; d < WALL_DIRS.length; d++) {
-          raycaster.set(_v1, WALL_DIRS[d]);
-          const hits = raycaster.intersectObjects(mosqueWallMeshes, false);
-          if (hits.length) {
-            const n = hits[0].face ? _v2.copy(hits[0].face.normal).transformDirection(hits[0].object.matrixWorld).normalize() : _vUp;
-            if (Math.abs(n.y) < 0.65) { raycaster.far = Infinity; return true; }
-          }
-        }
-      }
-      raycaster.far = Infinity;
-    }
-  }
+  // 2) Hollow Walk-Inside Mosque collision (true walls, columns, minbar, fountain + push-to-open doorway!)
+  if (testMosqueLocalCollision(nx, nz, footY)) return true;
 
   // 2b) Solid Arabian Sailboat AABB beside the pier
   if (boatBoxCollider) {
@@ -5582,17 +6533,15 @@ function isPositionBlocked(nx, nz, refFootY, checkSlope = true) {
 
 function pushOutSolid(posObj, footY) {
   for (let pass = 0; pass < 3; pass++) {
-    if (liveState.mosqueBuilt) {
-      const pad = PLAYER_RADIUS;
-      const minX = MOSQUE_CORE_AABB.minX - pad, maxX = MOSQUE_CORE_AABB.maxX + pad;
-      const minZ = MOSQUE_CORE_AABB.minZ - pad, maxZ = MOSQUE_CORE_AABB.maxZ + pad;
-      if (posObj.x > minX && posObj.x < maxX && posObj.z > minZ && posObj.z < maxZ && footY < MOSQUE_CORE_AABB.maxY) {
-        const dL = posObj.x - minX, dR = maxX - posObj.x, dB = posObj.z - minZ, dF = maxZ - posObj.z;
-        const m = Math.min(dL, dR, dB, dF);
-        if (m === dL) posObj.x = minX - 0.015;
-        else if (m === dR) posObj.x = maxX + 0.015;
-        else if (m === dB) posObj.z = minZ - 0.015;
-        else posObj.z = maxZ + 0.015;
+    // Only push out gently if overlapping courtyard fountain (NEVER push player out of hollow Mosque interior!)
+    if (liveState.mosqueBuilt && footY < 10.0) {
+      const { lx, lz } = worldToMosqueLocal(posObj.x, posObj.z);
+      const dx = lx, dz = lz + 5.7;
+      const d = Math.hypot(dx, dz);
+      const minD = 1.15 + PLAYER_RADIUS;
+      if (d < minD && d > 1e-4) {
+        const w = mosqueLocalToWorld((dx / d) * minD, -5.7 + (dz / d) * minD);
+        posObj.x = w.x; posObj.z = w.z;
       }
     }
     if (boatBoxCollider) {
@@ -5678,6 +6627,7 @@ function exitWalkMode() {
   if (document.pointerLockElement === canvas) { try { document.exitPointerLock?.(); } catch {} }
   controls.enabled = true;
   document.getElementById('walk-hud').classList.remove('open');
+  const mh = document.getElementById('mosque-hud-hint'); if (mh) mh.style.display = 'none';
   document.getElementById('walk-toggle').classList.remove('active');
   camera.position.set(0, 108, 295); controls.target.set(0, 8, 0); controls.update();
 }
@@ -5957,20 +6907,26 @@ function playFootstep(surface, sprintBoost = false) {
   totalStepsPlayed++;
   if (!audioCtx || !soundEnabled || audioCtx.state !== 'running' || !masterGain) return;
 
-  // GRASS, WOOD, WATER: 100% EXACT ORIGINAL f795c83 audio path (ZERO filtering, ZERO volume reduction!)
-  if (surface === 'grass' || surface === 'wood' || surface === 'water') {
-    const arr = (stepBuffers[surface]?.length ? stepBuffers[surface] : stepBuffers.stone);
+  // GRASS, WOOD, WATER, CARPET: clean un-filtered audio path (carpet is serene & soft!)
+  if (surface === 'grass' || surface === 'wood' || surface === 'water' || surface === 'carpet') {
+    const arr = (stepBuffers[surface === 'carpet' ? 'grass' : surface]?.length ? stepBuffers[surface === 'carpet' ? 'grass' : surface] : stepBuffers.stone);
     if (!arr || !arr.length) return;
+    const k = surface === 'carpet' ? 'grass' : surface;
     let idx = Math.floor(Math.random() * arr.length);
-    if (arr.length > 1 && idx === lastStepIdx[surface]) idx = (idx + 1 + Math.floor(Math.random() * (arr.length - 1))) % arr.length;
-    lastStepIdx[surface] = idx;
+    if (arr.length > 1 && idx === lastStepIdx[k]) idx = (idx + 1 + Math.floor(Math.random() * (arr.length - 1))) % arr.length;
+    lastStepIdx[k] = idx;
     const src = audioCtx.createBufferSource();
     src.buffer = arr[idx];
-    src.playbackRate.value = 0.96 + Math.random() * 0.08;
+    src.playbackRate.value = surface === 'carpet' ? 0.88 + Math.random() * 0.06 : 0.96 + Math.random() * 0.08;
     const g = audioCtx.createGain();
-    const baseVol = surface === 'water' ? 0.30 : (surface === 'grass' ? 0.23 : 0.26);
+    const baseVol = surface === 'carpet' ? 0.08 : (surface === 'water' ? 0.30 : (surface === 'grass' ? 0.23 : 0.26));
     g.gain.value = baseVol * (0.92 + Math.random() * 0.16) * (sprintBoost ? 1.15 : 1.0);
-    src.connect(g).connect(masterGain);
+    if (surface === 'carpet') {
+      const lp = audioCtx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 500;
+      src.connect(lp).connect(g).connect(masterGain);
+    } else {
+      src.connect(g).connect(masterGain);
+    }
     src.start();
     return;
   }
@@ -6195,6 +7151,7 @@ function animate() {
   if (lighthouseBeamGroup && voteStructs.lighthouse.visible) {
     lighthouseBeamGroup.rotation.y = elapsed * 0.55;
   }
+  updateMosqueDoors(dt, elapsed);
   // Subtle distant storm lightning flash when skyMood or weather === 'storm'
   if (activeSkyMood === 'storm' || activeWeather === 'storm') {
     if (elapsed >= nextLightningAt) {
@@ -6925,7 +7882,42 @@ window.__getUpgradeState = () => {
     grassVisible: grassBladesIM ? grassBladesIM.visible : false,
     lastStoryHasUpgrade,
     lastStoryPreset,
+    mosqueDoorOpen: Number(mosqueDoorOpen.toFixed(3)),
+    playerInsideMosque,
+    mosqueQiblaDeg: 136,
+    canWalkInsideMosque: !hitsSolidObstacle(0, 0, 5.6),
   };
+};
+window.__setWalkMosqueLocal = (lx, lz, lookAtLx = 0, lookAtLz = 5.5, lookPitch = 0.0, forceDoorOpen = null) => {
+  if (!walkMode) enterWalkMode();
+  if (forceDoorOpen !== null) {
+    mosqueDoorTarget = forceDoorOpen;
+    mosqueDoorOpen = forceDoorOpen;
+    if (mosqueDoorLeftPivot) mosqueDoorLeftPivot.rotation.y = -mosqueDoorOpen * 1.62;
+    if (mosqueDoorRightPivot) mosqueDoorRightPivot.rotation.y = mosqueDoorOpen * 1.62;
+  }
+  const p = mosqueLocalToWorld(lx, lz);
+  const t = mosqueLocalToWorld(lookAtLx, lookAtLz);
+  const g = sampleGround(p.x, p.z, 9.0);
+  walkFootY = g.y; jumpVelocity = 0; isGrounded = true;
+  currentSurface = g.surface; playerInWater = false;
+  camera.position.set(p.x, walkFootY + WALK_EYE_HEIGHT, p.z);
+  walkYaw = Math.atan2(-(t.x - p.x), -(t.z - p.z));
+  walkPitch = lookPitch;
+  camera.rotation.set(walkPitch, walkYaw, 0);
+  updateMosqueDoors(0.016, performance.now() / 1000);
+  renderer.render(scene, camera);
+  return { x: p.x, y: walkFootY, z: p.z, surface: g.surface, playerInsideMosque, mosqueDoorOpen: Number(mosqueDoorOpen.toFixed(3)) };
+};
+window.__setMosqueCamLocal = (lx, ly, lz, tx, ty, tz) => {
+  if (walkMode) exitWalkMode();
+  camAnim = null;
+  const p = mosqueLocalToWorld(lx, lz);
+  const t = mosqueLocalToWorld(tx, tz);
+  camera.position.set(p.x, 5.20 + ly, p.z);
+  controls.target.set(t.x, 5.20 + ty, t.z);
+  controls.update();
+  renderer.render(scene, camera);
 };
 window.__openStoryByPlotId = async (id) => {
   const pl = basePlotsById.get(Number(id));
