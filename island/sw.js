@@ -1,7 +1,8 @@
-const CACHE_NAME = 'nizamy-island-static-v59';
+const CACHE_NAME = 'nizamy-island-static-v60';
 const PRECACHE_URLS = [
   './assets/nizamy_island_logo.png',
   './assets/icons/favicon.png',
+  './assets/icons/favicon-admin.png',
   './assets/icons/icon-192.png',
   './assets/icons/icon-512.png',
   './assets/fonts/cairo.css',

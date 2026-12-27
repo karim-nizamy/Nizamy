@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
-  <title>جزيرة نظامي — 1,000 بيت تفاعلي 3D</title>
+  <title>جزيرة نظامي - Nizamy Island</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <meta name="theme-color" content="#061410" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -16,14 +16,14 @@
   <meta property="og:type" content="website" />
   <meta property="og:locale" content="ar_EG" />
   <meta property="og:site_name" content="جزيرة نظامي" />
-  <meta property="og:title" content="جزيرة نظامي 3D — 1,000 بيت تفاعلي" />
+  <meta property="og:title" content="جزيرة نظامي - Nizamy Island" />
   <meta property="og:description" content="ادخل جزيرة نظامي ثلاثية الأبعاد، تمشّى داخل المسجد الكبير وبيوت المتابعين، أبحر بمركبك، واكتشف المخبأ السري خلف الجبل!" />
   <meta property="og:url" content="https://karim-nizamy.github.io/Nizamy/island/" />
   <meta property="og:image" content="https://karim-nizamy.github.io/Nizamy/island/assets/og_cover.jpg" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="جزيرة نظامي 3D — 1,000 بيت تفاعلي" />
+  <meta name="twitter:title" content="جزيرة نظامي - Nizamy Island" />
   <meta name="twitter:description" content="ادخل جزيرة نظامي ثلاثية الأبعاد، تمشّى داخل المسجد الكبير وبيوت المتابعين، أبحر بمركبك، واكتشف المخبأ السري خلف الجبل!" />
   <meta name="twitter:image" content="https://karim-nizamy.github.io/Nizamy/island/assets/og_cover.jpg" />
   <link rel="stylesheet" href="./assets/fonts/cairo.css" />
@@ -1096,6 +1096,8 @@
       transition: transform 0.35s cubic-bezier(.22,.9,.32,1), opacity 0.3s ease;
     }
     #explorer-toast.show { transform: translate(-50%, 0); opacity: 1; }
+    body.walk-mode #explorer-toast { top: auto; bottom: calc(24px + var(--sab)); transform: translate(-50%, 140%); }
+    body.walk-mode #explorer-toast.show { transform: translate(-50%, 0); opacity: 1; }
 
     #ios-install-modal {
       position: fixed; inset: 0; z-index: 95;
@@ -1112,6 +1114,74 @@
     .ios-install-card h3 { font-size: 17px; font-weight: 900; color: #FFE8A3; }
     .ios-install-card ol { text-align: right; padding-right: 18px; font-size: 13.5px; line-height: 1.85; color: var(--text); }
     .ios-install-card p { font-size: 12px; color: var(--muted); }
+
+    /* === v6.0: Desktop Keycap Badges, Shutter Flash & Clean Screenshot === */
+    .kb-hint {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 18px; height: 17px; padding: 0 4px; margin-inline-start: 4px;
+      border-radius: 5px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10px; font-weight: 800; line-height: 1;
+      color: #FFE8A3; background: rgba(6, 20, 16, 0.88);
+      border: 1px solid rgba(250, 190, 35, 0.55);
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
+      vertical-align: middle; direction: ltr;
+    }
+    .walk-util-btn { position: relative; }
+    .kb-hint.util-k {
+      position: absolute; left: -6px; bottom: -5px; margin: 0;
+      min-width: 15px; height: 14px; font-size: 9px; padding: 0 3px;
+    }
+    @media (pointer: coarse), (max-width: 768px) {
+      .kb-hint { display: none !important; }
+    }
+
+    #shutter-flash {
+      position: fixed; inset: 0; z-index: 120;
+      background: #FFFFFF; opacity: 0; pointer-events: none;
+      transition: opacity 0.24s ease-out;
+    }
+    body.capturing-shot #top-bar,
+    body.capturing-shot #search-bar-wrap,
+    body.capturing-shot #landmarks-menu,
+    body.capturing-shot #tsunami-badge,
+    body.capturing-shot #help-btn,
+    body.capturing-shot #desktop-cta,
+    body.capturing-shot #desktop-time-dock,
+    body.capturing-shot #touch-joystick,
+    body.capturing-shot #nameplates-layer,
+    body.capturing-shot #plot-card,
+    body.capturing-shot #landmark-card,
+    body.capturing-shot #boat-card,
+    body.capturing-shot #board-prompt-btn,
+    body.capturing-shot #walk-hud,
+    body.capturing-shot #sail-hud,
+    body.capturing-shot #explorer-toast,
+    body.capturing-shot #quality-toast,
+    body.capturing-shot #minimap-wrap,
+    body.capturing-shot #photo-exit-btn {
+      visibility: hidden !important;
+      opacity: 0 !important;
+    }
+
+    #shot-fallback-modal {
+      position: fixed; inset: 0; z-index: 98;
+      display: none; align-items: center; justify-content: center; padding: 18px;
+      background: rgba(3, 10, 8, 0.78); backdrop-filter: blur(8px);
+    }
+    #shot-fallback-modal.open { display: flex; }
+    .shot-fb-card {
+      width: min(440px, 94vw); padding: 16px; border-radius: 18px;
+      background: var(--bg-glass-strong); border: 1px solid var(--border-gold);
+      display: flex; flex-direction: column; gap: 10px; text-align: center;
+      box-shadow: 0 20px 54px rgba(0, 0, 0, 0.6);
+    }
+    .shot-fb-card img {
+      width: 100%; max-height: 55vh; object-fit: contain;
+      border-radius: 12px; border: 1px solid rgba(11, 231, 138, 0.35);
+      background: #040D0A;
+    }
+    .shot-fb-row { display: flex; gap: 8px; }
+    .shot-fb-row > * { flex: 1; text-decoration: none; text-align: center; }
   </style>
 </head>
 <body>
@@ -1305,7 +1375,7 @@
   </section>
 
   <!-- Walk Mode Floating Board Prompt -->
-  <button class="board-prompt-btn" id="board-prompt-btn" type="button">⛵ اضغط للركوب (E)</button>
+  <button class="board-prompt-btn" id="board-prompt-btn" type="button">⛵ اضغط للركوب <kbd class="kb-hint">F</kbd></button>
 
   <!-- Selected Plot Card (Track Badge + Smart Progress Bar + Expandable Details) -->
   <section class="plot-card glass" id="plot-card">
@@ -1453,20 +1523,21 @@
   <!-- Walk Mode HUD -->
   <div id="walk-hud">
     <div class="walk-banner-desktop glass">
-      <span>اضغط على الشاشة للالتفات • WASD للمشي • ضغطتين W أو Shift للجري • Space للقفز • ESC لتحرير الماوس</span>
+      <span>WASD للمشي • 1-4 / E / Q للأدوار • F للتفاعل • P لقطة شاشة • M خريطة • H لبيتي • ESC للماوس</span>
       <button class="quality-top-btn" id="exit-walk-btn" type="button">ارجع للجزيرة من فوق</button>
     </div>
     <button class="walk-exit-pill" id="walk-exit-pill" type="button">✖ ارجع للجزيرة من فوق</button>
     <div id="mosque-hud-hint" class="glass"></div>
     <div id="house-floor-bar" class="glass" aria-label="التنقل بين الأدوار">
-      <button class="floor-step-btn" id="floor-down-btn" type="button">⬇️ الدور السابق</button>
+      <button class="floor-step-btn" id="floor-down-btn" type="button">⬇️ الدور السابق <kbd class="kb-hint">Q</kbd></button>
       <span class="floor-bar-label" id="floor-bar-label">الأول</span>
-      <button class="floor-step-btn" id="floor-up-btn" type="button">⬆️ الدور التالي</button>
+      <button class="floor-step-btn" id="floor-up-btn" type="button">⬆️ الدور التالي <kbd class="kb-hint">E</kbd></button>
     </div>
     <div id="walk-util-bar" aria-label="أدوات المشي">
-      <button class="walk-util-btn" id="minimap-toggle-btn" type="button" title="خريطة الجزيرة المصغّرة">🗺️</button>
-      <button class="walk-util-btn" id="photo-mode-btn" type="button" title="وضع التصوير الحر (إخفاء الأزرار)">📸</button>
-      <button class="walk-util-btn" id="walk-home-btn" type="button" title="روح لبيتي فوراً" hidden>🏠</button>
+      <button class="walk-util-btn" id="minimap-toggle-btn" type="button" title="خريطة الجزيرة المصغّرة [M]">🗺️<kbd class="kb-hint util-k">M</kbd></button>
+      <button class="walk-util-btn" id="photo-mode-btn" type="button" title="التقاط وحفظ لقطة شاشة نظيفة [P]">📸<kbd class="kb-hint util-k">P</kbd></button>
+      <button class="walk-util-btn" id="hide-hud-btn" type="button" title="إخفاء الواجهة للتجول الحر">👁️</button>
+      <button class="walk-util-btn" id="walk-home-btn" type="button" title="روح لبيتي فوراً [H]" hidden>🏠<kbd class="kb-hint util-k">H</kbd></button>
       <button class="walk-util-btn" id="walk-fs-btn" type="button" title="ملء الشاشة">⛶</button>
     </div>
     <div id="minimap-wrap" aria-label="خريطة مصغّرة">
@@ -1517,6 +1588,21 @@
     </div>
   </div>
 
-  <script type="module" src="./island_app.js?v=59"></script>
+  <!-- Shutter Flash & One-Click Clean Screenshot Fallback Modal -->
+  <div id="shutter-flash" aria-hidden="true"></div>
+  <div id="shot-fallback-modal" role="dialog" aria-modal="true" aria-label="لقطة شاشة الجزيرة">
+    <div class="shot-fb-card">
+      <div style="font-size:15px;font-weight:900;color:#FFE8A3;">📸 تم التقاط المشهد بنجاح!</div>
+      <img id="shot-fallback-img" alt="لقطة شاشة جزيرة نظامي" />
+      <div style="font-size:11.5px;color:var(--muted);">داخل متصفح إنستجرام اضغط مطوّلاً على الصورة لحفظها، أو استخدم الأزرار بالأسفل:</div>
+      <div class="shot-fb-row">
+        <a class="dr-app-btn gold" id="shot-fallback-dl" download="nizamy-island.png" href="#">💾 حفظ الصورة</a>
+        <button class="dr-app-btn" id="shot-fallback-share" type="button">📤 مشاركة</button>
+        <button class="dr-app-btn" id="shot-fallback-close" type="button">إغلاق</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./island_app.js?v=60"></script>
 </body>
 </html>
