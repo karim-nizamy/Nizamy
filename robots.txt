@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /Nizamy/island/island_admin.html
+Disallow: /Nizamy/restore-menna-9x7k.html
+
+Sitemap: https://karim-nizamy.github.io/Nizamy/sitemap.xml
