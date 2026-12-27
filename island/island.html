@@ -4,7 +4,28 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
   <title>جزيرة نظامي — 1,000 بيت تفاعلي 3D</title>
-  <link rel="icon" type="image/png" href="./assets/app_icon.png" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <meta name="theme-color" content="#061410" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="جزيرة نظامي" />
+  <link rel="apple-touch-icon" href="./assets/icons/icon-192.png" />
+  <link rel="icon" type="image/png" href="./assets/icons/favicon.png" />
+  <meta name="description" content="ادخل جزيرة نظامي ثلاثية الأبعاد، تمشّى داخل المسجد الكبير وبيوت المتابعين، أبحر بمركبك، واكتشف المخبأ السري خلف الجبل!" />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="ar_EG" />
+  <meta property="og:site_name" content="جزيرة نظامي" />
+  <meta property="og:title" content="جزيرة نظامي 3D — 1,000 بيت تفاعلي" />
+  <meta property="og:description" content="ادخل جزيرة نظامي ثلاثية الأبعاد، تمشّى داخل المسجد الكبير وبيوت المتابعين، أبحر بمركبك، واكتشف المخبأ السري خلف الجبل!" />
+  <meta property="og:url" content="https://karim-nizamy.github.io/Nizamy/island/" />
+  <meta property="og:image" content="https://karim-nizamy.github.io/Nizamy/island/assets/og_cover.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="جزيرة نظامي 3D — 1,000 بيت تفاعلي" />
+  <meta name="twitter:description" content="ادخل جزيرة نظامي ثلاثية الأبعاد، تمشّى داخل المسجد الكبير وبيوت المتابعين، أبحر بمركبك، واكتشف المخبأ السري خلف الجبل!" />
+  <meta name="twitter:image" content="https://karim-nizamy.github.io/Nizamy/island/assets/og_cover.jpg" />
   <link rel="stylesheet" href="./assets/fonts/cairo.css" />
   <script type="importmap">
   {
@@ -400,6 +421,17 @@
       background: rgba(255,255,255,0.1); color: #ECFEF6;
     }
     .pc-handle { font-size: 12px; color: var(--primary); direction: ltr; text-align: right; font-weight: 800; }
+    .pc-walk-home {
+      width: 100%; height: 38px; border-radius: 11px; cursor: pointer;
+      border: 1px solid rgba(11, 231, 138, 0.52);
+      background: rgba(11, 231, 138, 0.14); color: #ECFEF6;
+      font-family: inherit; font-size: 13px; font-weight: 800;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      margin-bottom: 6px; transition: background 0.15s ease, transform 0.12s ease;
+    }
+    .pc-walk-home:hover { background: rgba(11, 231, 138, 0.24); }
+    .pc-walk-home:active { transform: scale(0.98); }
+
     .pc-compact-row { display: flex; align-items: center; gap: 6px; }
     .pc-compact-row .pc-story { flex: 1; height: 40px; font-size: 12.5px; padding: 0 10px; white-space: nowrap; }
     .pc-details-toggle {
@@ -950,6 +982,136 @@
         left: 16px; right: auto; bottom: 68px; width: 320px; margin-inline: 0;
       }
     }
+
+    /* === v5.9: App Install / Floor Bar / Walk Utilities / Mini-Map / Photo Mode / Discovery Toast === */
+    .dr-app-row {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px;
+    }
+    .dr-app-btn {
+      padding: 9px 10px; border-radius: 12px; cursor: pointer;
+      border: 1px solid rgba(11, 231, 138, 0.36);
+      background: rgba(11, 231, 138, 0.12);
+      color: #ECFEF6; font-family: inherit; font-size: 12.5px; font-weight: 800;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      transition: transform 0.12s ease, background 0.15s ease;
+    }
+    .dr-app-btn:hover { background: rgba(11, 231, 138, 0.22); }
+    .dr-app-btn:active { transform: scale(0.97); }
+    .dr-app-btn.gold {
+      border-color: rgba(250, 190, 35, 0.52);
+      background: rgba(250, 190, 35, 0.14);
+      color: #FFE8A3;
+    }
+    .dr-app-btn.full { grid-column: 1 / -1; }
+    .dr-app-btn[hidden] { display: none !important; }
+
+    #house-floor-bar {
+      position: fixed; left: 50%; top: calc(114px + var(--sat)); transform: translateX(-50%);
+      z-index: 44; display: none; align-items: center; gap: 6px;
+      padding: 5px 8px; border-radius: 999px;
+      border-color: rgba(250, 190, 35, 0.45);
+      pointer-events: auto;
+    }
+    #house-floor-bar.open { display: flex; }
+    .floor-step-btn {
+      padding: 5px 11px; border-radius: 999px; cursor: pointer;
+      border: 1px solid rgba(11, 231, 138, 0.42);
+      background: rgba(11, 231, 138, 0.16); color: #ECFEF6;
+      font-family: inherit; font-size: 12px; font-weight: 800; white-space: nowrap;
+    }
+    .floor-step-btn:disabled { opacity: 0.35; cursor: default; }
+    .floor-bar-label {
+      font-size: 12px; font-weight: 900; color: #FFE8A3; padding-inline: 4px; white-space: nowrap;
+    }
+
+    #walk-util-bar {
+      position: fixed; top: calc(58px + var(--sat)); right: calc(12px + var(--sar));
+      z-index: 44; display: none; flex-direction: column; gap: 8px;
+      pointer-events: auto;
+    }
+    body.walk-mode #walk-util-bar { display: flex; }
+    .walk-util-btn {
+      width: 40px; height: 40px; border-radius: 12px; cursor: pointer;
+      border: 1px solid rgba(11, 231, 138, 0.38);
+      background: rgba(6, 20, 16, 0.78);
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      color: #ECFEF6; font-size: 17px; display: grid; place-items: center;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
+    }
+    .walk-util-btn.active {
+      border-color: rgba(250, 190, 35, 0.75);
+      background: rgba(250, 190, 35, 0.22);
+    }
+
+    #minimap-wrap {
+      position: fixed; top: calc(58px + var(--sat)); left: calc(12px + var(--sal));
+      z-index: 44; width: 138px; height: 138px; padding: 3px;
+      border-radius: 50%; display: none; pointer-events: none;
+      border: 2px solid rgba(11, 231, 138, 0.55);
+      background: rgba(6, 20, 16, 0.84);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    }
+    #minimap-wrap.open { display: block; }
+    #minimap-canvas { width: 100%; height: 100%; border-radius: 50%; display: block; }
+    .minimap-n {
+      position: absolute; top: 4px; left: 50%; transform: translateX(-50%);
+      font-size: 9px; font-weight: 900; color: #FFE8A3; text-shadow: 0 1px 4px #000;
+    }
+
+    #photo-exit-btn {
+      position: fixed; top: calc(14px + var(--sat)); left: 50%; transform: translateX(-50%);
+      z-index: 65; display: none; padding: 8px 18px; border-radius: 999px; cursor: pointer;
+      border: 1px solid rgba(250, 190, 35, 0.75);
+      background: rgba(6, 20, 16, 0.72); color: #FFE8A3;
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      font-family: inherit; font-size: 13px; font-weight: 900;
+    }
+    body.photo-mode #top-bar,
+    body.photo-mode #search-bar-wrap,
+    body.photo-mode #landmarks-menu,
+    body.photo-mode #tsunami-badge,
+    body.photo-mode #help-btn,
+    body.photo-mode #desktop-cta,
+    body.photo-mode #desktop-time-dock,
+    body.photo-mode #touch-joystick,
+    body.photo-mode #nameplates-layer,
+    body.photo-mode #plot-card,
+    body.photo-mode #landmark-card,
+    body.photo-mode #boat-card,
+    body.photo-mode #board-prompt-btn,
+    body.photo-mode #walk-hud > *:not(#photo-exit-btn) {
+      display: none !important;
+    }
+    body.photo-mode #photo-exit-btn { display: inline-flex; align-items: center; gap: 6px; }
+
+    #explorer-toast {
+      position: fixed; top: calc(16px + var(--sat)); left: 50%;
+      transform: translate(-50%, -140%); z-index: 75;
+      padding: 10px 18px; border-radius: 999px;
+      background: linear-gradient(135deg, rgba(16, 52, 38, 0.96), rgba(38, 30, 8, 0.96));
+      border: 1.5px solid rgba(250, 190, 35, 0.85);
+      color: #FFF2C2; font-size: 13px; font-weight: 900;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
+      opacity: 0; pointer-events: none; white-space: nowrap;
+      transition: transform 0.35s cubic-bezier(.22,.9,.32,1), opacity 0.3s ease;
+    }
+    #explorer-toast.show { transform: translate(-50%, 0); opacity: 1; }
+
+    #ios-install-modal {
+      position: fixed; inset: 0; z-index: 95;
+      display: none; align-items: center; justify-content: center; padding: 20px;
+      background: rgba(3, 10, 8, 0.72); backdrop-filter: blur(8px);
+    }
+    #ios-install-modal.open { display: flex; }
+    .ios-install-card {
+      width: min(360px, 92vw); padding: 20px; border-radius: 20px;
+      background: var(--bg-glass-strong); border: 1px solid var(--border-gold);
+      display: flex; flex-direction: column; gap: 12px; text-align: center;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+    }
+    .ios-install-card h3 { font-size: 17px; font-weight: 900; color: #FFE8A3; }
+    .ios-install-card ol { text-align: right; padding-right: 18px; font-size: 13.5px; line-height: 1.85; color: var(--text); }
+    .ios-install-card p { font-size: 12px; color: var(--muted); }
   </style>
 </head>
 <body>
@@ -966,7 +1128,7 @@
 
   <!-- Loader -->
   <div id="loader">
-    <img src="./assets/app_icon.png" alt="نظامي" />
+    <img src="./assets/nizamy_island_logo.png" alt="جزيرة نظامي" style="box-shadow:none;border-radius:0;width:96px;height:96px;object-fit:contain;" />
     <div class="title">جزيرة نظامي 3D</div>
     <div class="bar-wrap" id="load-bar-wrap"><div class="bar" id="load-bar"></div></div>
     <div class="status" id="load-status">جاري تجهيز الجزيرة...</div>
@@ -988,7 +1150,7 @@
   <!-- ELEMENT 1: Clean Transparent Top Bar -->
   <header class="top-bar" id="top-bar">
     <div class="brand-inline">
-      <img src="./assets/app_icon.png" alt="Nizamy" />
+      <img src="./assets/nizamy_island_logo.png" alt="جزيرة نظامي" style="border-radius:0;object-fit:contain;" />
       <div>
         <div class="b-title">جزيرة نظامي</div>
         <div class="b-sub" id="built-counter">اتبنَى 12 من 1,000 بيت</div>
@@ -1025,6 +1187,7 @@
     <button class="lm-opt" type="button" data-landmark="mountain">⛰️ الجبل</button>
     <button class="lm-opt" type="button" data-landmark="waterfall">💧 الشلال</button>
     <button class="lm-opt" type="button" data-landmark="pier">⚓ الرصيف</button>
+    <button class="lm-opt" type="button" data-landmark="secret_vault">🔒 المخبأ السري</button>
   </div>
 
   <!-- Live Horizon Tsunami Countdown Badge -->
@@ -1049,6 +1212,15 @@
         <div class="chip glass moon" id="dr-moon-chip">🌕 --</div>
       </div>
       <div class="live-ticker-box" id="live-ticker">🟢 جاري التحديث...</div>
+    </div>
+
+    <div class="dr-section">
+      <div class="dr-label">📲 التطبيق والتنقّل السريع</div>
+      <div class="dr-app-row">
+        <button class="dr-app-btn gold" id="pwa-install-btn" type="button">📲 ثبّت كتطبيق</button>
+        <button class="dr-app-btn" id="fullscreen-btn" type="button">⛶ ملء الشاشة</button>
+        <button class="dr-app-btn full" id="fast-travel-home-btn" type="button" hidden>🏠 روح لبيتي فوراً</button>
+      </div>
     </div>
 
     <div class="dr-section">
@@ -1161,6 +1333,7 @@
       <button class="pc-boat-fly" id="pc-boat-fly" type="button">⛵ يخت @ahmed_dev</button>
       <button class="pc-boat-ride" id="pc-boat-ride" type="button">⛵ اركب المركب</button>
     </div>
+    <button class="pc-walk-home" id="pc-walk-home" type="button">🚶 انزل قدام بيتك</button>
     <div class="pc-compact-row">
       <button class="pc-story" id="pc-story" type="button">صوّر بيتك للستوري 📸</button>
       <button class="pc-details-toggle" id="pc-details-toggle" type="button">تفاصيل ▾</button>
@@ -1285,6 +1458,22 @@
     </div>
     <button class="walk-exit-pill" id="walk-exit-pill" type="button">✖ ارجع للجزيرة من فوق</button>
     <div id="mosque-hud-hint" class="glass"></div>
+    <div id="house-floor-bar" class="glass" aria-label="التنقل بين الأدوار">
+      <button class="floor-step-btn" id="floor-down-btn" type="button">⬇️ الدور السابق</button>
+      <span class="floor-bar-label" id="floor-bar-label">الأول</span>
+      <button class="floor-step-btn" id="floor-up-btn" type="button">⬆️ الدور التالي</button>
+    </div>
+    <div id="walk-util-bar" aria-label="أدوات المشي">
+      <button class="walk-util-btn" id="minimap-toggle-btn" type="button" title="خريطة الجزيرة المصغّرة">🗺️</button>
+      <button class="walk-util-btn" id="photo-mode-btn" type="button" title="وضع التصوير الحر (إخفاء الأزرار)">📸</button>
+      <button class="walk-util-btn" id="walk-home-btn" type="button" title="روح لبيتي فوراً" hidden>🏠</button>
+      <button class="walk-util-btn" id="walk-fs-btn" type="button" title="ملء الشاشة">⛶</button>
+    </div>
+    <div id="minimap-wrap" aria-label="خريطة مصغّرة">
+      <canvas id="minimap-canvas" width="200" height="200"></canvas>
+      <span class="minimap-n">ش</span>
+    </div>
+    <button id="photo-exit-btn" type="button">📷 إنهاء وضع التصوير</button>
     <div class="walk-mobile-btns">
       <button class="walk-act-btn" id="walk-jump-btn" type="button">قفز ↑</button>
       <button class="walk-act-btn sprint" id="walk-sprint-btn" type="button">🏃 جري</button>
@@ -1311,6 +1500,23 @@
     </div>
   </div>
 
-  <script type="module" src="./island_app.js?v=58"></script>
+  <!-- Explorer Discovery Achievement Toast -->
+  <div id="explorer-toast" role="status" aria-live="polite"></div>
+
+  <!-- iOS Safari / In-App Browser Install Guide -->
+  <div id="ios-install-modal" role="dialog" aria-modal="true" aria-label="تثبيت جزيرة نظامي">
+    <div class="ios-install-card">
+      <h3 id="ios-install-title">📲 ثبّت جزيرة نظامي على جهازك</h3>
+      <ol id="ios-install-steps">
+        <li>اضغط على زر المشاركة <b>(Share ⬆️)</b> في شريط Safari.</li>
+        <li>اختر <b>«إضافة إلى الشاشة الرئيسية»</b> (Add to Home Screen).</li>
+        <li>افتحها من الأيقونة الجديدة بملء الشاشة تماماً بدون أشرطة المتصفح!</li>
+      </ol>
+      <p>يعمل على آيفون وأندرويد وهواوي بدون متجر تطبيقات.</p>
+      <button class="dr-app-btn gold full" id="ios-install-close" type="button">فهمت 👍</button>
+    </div>
+  </div>
+
+  <script type="module" src="./island_app.js?v=59"></script>
 </body>
 </html>

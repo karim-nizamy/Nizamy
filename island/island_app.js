@@ -715,7 +715,23 @@ let secretVaultOpen = 0.0;
 let secretVaultUnlocked = false;
 let secretVaultRuneMat = null;
 let secretVaultFlameMats = [];
+let secretVaultEmbers = [];
 let secretVaultHintVisible = false;
+let vaultCrackleTimer = 0;
+
+// v5.9 UX & Feature State (PWA, Floor Bar, Mini-Map, Photo Mode, Fast Travel Home, Explorer Toasts)
+let deferredInstallPrompt = null;
+let photoMode = false;
+let minimapOpen = false;
+let minimapLastDraw = 0;
+let myPlotId = Number(localStorage.getItem('nizamy_my_plot_id') || '0') || null;
+let discoveredKeys = new Set();
+try {
+  const rawDisc = JSON.parse(localStorage.getItem('nizamy_discoveries') || '[]');
+  if (Array.isArray(rawDisc)) rawDisc.forEach((k) => discoveredKeys.add(k));
+} catch {}
+let explorerToastTimer = null;
+let activeWalkHouseRec = null;
 
 // Future season expansion module registry (loaded dynamically later when enabled in unlockedModules)
 const MODULE_REGISTRY = {
@@ -3125,6 +3141,7 @@ function updateMosqueDoors(dt, elapsed) {
         hintEl.textContent = '🕌 داخل المسجد  •  🧭 اتجاه القبلة نحو مكة المكرمة';
         hintEl.style.display = 'block';
         showMosqueHint = true;
+        triggerDiscovery('grand_mosque', '🕌 دخلت المسجد العثماني الكبير!');
       } else if (distDoor < 3.4) {
         hintEl.textContent = '🚪 ادفع الباب للدخول إلى المسجد';
         hintEl.style.display = 'block';
@@ -3338,6 +3355,60 @@ function ensureWalkableHouseMaterials() {
   return sharedWalkHouseMats;
 }
 
+// Inline pure-Three.js static mesh merger grouped by material (~90% fewer Draw Calls per house!)
+function mergeMeshesByMaterial(meshList, castShadowFn = null, baseUserData = null) {
+  const byMat = new Map();
+  for (let i = 0; i < meshList.length; i++) {
+    const src = meshList[i];
+    if (!src || !src.geometry || !src.material) continue;
+    src.updateMatrix();
+    let arr = byMat.get(src.material);
+    if (!arr) { arr = []; byMat.set(src.material, arr); }
+    arr.push(src);
+  }
+  const out = [];
+  for (const [mat, list] of byMat.entries()) {
+    const geos = [];
+    let totalVerts = 0;
+    for (let i = 0; i < list.length; i++) {
+      const m = list[i];
+      const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+      g.applyMatrix4(m.matrix);
+      if (!g.attributes.normal) g.computeVertexNormals();
+      const count = g.attributes.position.count;
+      if (!g.attributes.uv) {
+        g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+      }
+      geos.push(g);
+      totalVerts += count;
+    }
+    if (!totalVerts) continue;
+    const pos = new Float32Array(totalVerts * 3);
+    const norm = new Float32Array(totalVerts * 3);
+    const uv = new Float32Array(totalVerts * 2);
+    let off3 = 0, off2 = 0;
+    for (let i = 0; i < geos.length; i++) {
+      const g = geos[i];
+      pos.set(g.attributes.position.array, off3);
+      norm.set(g.attributes.normal.array, off3);
+      uv.set(g.attributes.uv.array, off2);
+      off3 += g.attributes.position.array.length;
+      off2 += g.attributes.uv.array.length;
+      g.dispose();
+    }
+    const mergedGeo = new THREE.BufferGeometry();
+    mergedGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    mergedGeo.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+    mergedGeo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    const mesh = new THREE.Mesh(mergedGeo, mat);
+    mesh.castShadow = castShadowFn ? castShadowFn(mat) : true;
+    mesh.receiveShadow = true;
+    if (baseUserData) Object.assign(mesh.userData, baseUserData);
+    out.push(mesh);
+  }
+  return out;
+}
+
 function buildWalkableHouse(pl, lvInfo, isStory = false, customMats = null) {
   const m = customMats || ensureWalkableHouseMaterials();
   const preset = lvInfo.cur.archPreset || 'founder_l1';
@@ -3352,70 +3423,75 @@ function buildWalkableHouse(pl, lvInfo, isStory = false, customMats = null) {
 
   const detailGrp = new THREE.Group();
   root.add(detailGrp);
-  const walkMeshes = [];
+  const structCollect = [];
+  const detailCollect = [];
+  const glassCollect = [];
   const clickMeshes = [];
   let doorPivot = null;
 
-  const tag = (mesh, walkable = false, surf = 'wood', toDetail = false) => {
-    mesh.castShadow = !walkable && mesh.material !== m.windowGlass && mesh.material !== m.poolWater;
-    mesh.receiveShadow = true;
-    mesh.userData.plotId = pl.id;
-    mesh.userData.isWalkableHouseMesh = true;
-    if (!isStory) {
-      clickMeshes.push(mesh);
-      if (walkable) { mesh.userData.surfaceTag = surf; walkMeshes.push(mesh); }
-    }
-    if (toDetail) detailGrp.add(mesh);
-    else root.add(mesh);
+  const pushPart = (mesh, toDetail = false, isGlass = false) => {
+    if (isGlass) glassCollect.push(mesh);
+    else if (toDetail) detailCollect.push(mesh);
+    else structCollect.push(mesh);
     return mesh;
   };
 
-  const addBox = (w, h, d, mat, x, y, z, walkable = false, surf = 'wood', toDetail = false) => {
+  const addBox = (w, h, d, mat, x, y, z, _w = false, _s = 'wood', toDetail = false) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
     mesh.position.set(x, y, z);
-    return tag(mesh, walkable, surf, toDetail);
+    return pushPart(mesh, toDetail, mat === m.windowGlass || mat === m.poolWater);
   };
 
-  const addStaircase = (xCenter, zStart, zEnd, yFrom, yTo, steps = 8) => {
+  const addCyl = (rt, rb, h, seg, mat, x, y, z, toDetail = false) => {
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat);
+    mesh.position.set(x, y, z);
+    return pushPart(mesh, toDetail, false);
+  };
+
+  // Wide comfortable exterior back staircase flight (parallel stacked -> constant 2.30m headroom!)
+  const addExteriorFlight = (xStart, xEnd, zCenter, widthZ, yFrom, yTo, steps = 10) => {
+    const dx = (xEnd - xStart) / steps;
     const dy = (yTo - yFrom) / steps;
-    const dz = (zEnd - zStart) / steps;
-    const td = Math.abs(dz) + 0.06;
+    const tw = Math.abs(dx) + 0.04;
     for (let i = 0; i < steps; i++) {
+      const sx = xStart + (i + 0.5) * dx;
       const sy = yFrom + (i + 1) * dy;
-      const sz = zStart + (i + 0.5) * dz;
-      const tread = new THREE.Mesh(new THREE.BoxGeometry(0.84, Math.max(0.08, dy * 0.48), td), m.cedarWood);
-      tread.position.set(xCenter, sy - Math.max(0.04, dy * 0.24), sz);
-      tag(tread, true, 'wood', false);
+      addBox(tw, Math.max(0.08, dy * 0.42), widthZ, m.cedarWood, sx, sy - Math.max(0.04, dy * 0.21), zCenter);
     }
-    // Slim gold handrail on inner side
-    const railX = xCenter > 0 ? xCenter - 0.40 : xCenter + 0.40;
-    const len = Math.hypot(zEnd - zStart, yTo - yFrom);
-    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, len, 6), m.goldTrim);
-    rail.position.set(railX, (yFrom + yTo) * 0.5 + 0.62, (zStart + zEnd) * 0.5);
-    rail.rotation.x = Math.atan2(zEnd - zStart, yTo - yFrom);
-    tag(rail, false, 'wood', true);
+    const len = Math.hypot(xEnd - xStart, yTo - yFrom);
+    const ang = Math.atan2(yTo - yFrom, xEnd - xStart);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(len, 0.06, 0.06), m.goldTrim);
+    rail.position.set((xStart + xEnd) * 0.5, (yFrom + yTo) * 0.5 + 0.78, zCenter - widthZ * 0.5 + 0.04);
+    rail.rotation.z = ang;
+    pushPart(rail, false, false);
+    // Vertical handrail posts at bottom, middle & top for solid structural grounding!
+    for (const ft of [0.02, 0.5, 0.98]) {
+      const px = THREE.MathUtils.lerp(xStart, xEnd, ft);
+      const py = THREE.MathUtils.lerp(yFrom, yTo, ft);
+      addBox(0.055, 0.80, 0.055, m.darkBronze, px, py + 0.39, zCenter - widthZ * 0.5 + 0.04);
+    }
+    const stringer = new THREE.Mesh(new THREE.BoxGeometry(len, 0.14, 0.09), m.darkBronze);
+    stringer.position.set((xStart + xEnd) * 0.5, (yFrom + yTo) * 0.5 - 0.06, zCenter - widthZ * 0.5 + 0.05);
+    stringer.rotation.z = ang;
+    pushPart(stringer, false, false);
   };
 
   const addGlassWall = (x, yBase, z, len, h, rotY, hasOpening = false, openW = 1.24, openCenter = 0) => {
-    const g = new THREE.Group();
-    g.position.set(x, yBase, z);
-    g.rotation.y = rotY;
+    const q = new THREE.Quaternion().setFromAxisAngle(_vUp, rotY);
+    const addLocal = (mesh, lx, ly, lz, isGlass = false) => {
+      const v = new THREE.Vector3(lx, ly, lz).applyQuaternion(q);
+      mesh.position.set(x + v.x, yBase + v.y, z + v.z);
+      mesh.quaternion.copy(q);
+      pushPart(mesh, false, isGlass);
+    };
     const addSeg = (cx, segW) => {
       if (segW < 0.08) return;
-      const pane = new THREE.Mesh(new THREE.BoxGeometry(segW, h - 0.14, 0.06), m.windowGlass);
-      pane.position.set(cx, h * 0.5, 0);
-      tag(pane, false);
-      g.add(pane);
-      const topB = new THREE.Mesh(new THREE.BoxGeometry(segW + 0.04, 0.08, 0.11), m.darkBronze);
-      topB.position.set(cx, h - 0.04, 0);
-      const botB = new THREE.Mesh(new THREE.BoxGeometry(segW + 0.04, 0.08, 0.11), m.darkBronze);
-      botB.position.set(cx, 0.04, 0);
-      g.add(topB, botB);
+      addLocal(new THREE.Mesh(new THREE.BoxGeometry(segW, h - 0.14, 0.06), m.windowGlass), cx, h * 0.5, 0, true);
+      addLocal(new THREE.Mesh(new THREE.BoxGeometry(segW + 0.04, 0.08, 0.11), m.darkBronze), cx, h - 0.04, 0, false);
+      addLocal(new THREE.Mesh(new THREE.BoxGeometry(segW + 0.04, 0.08, 0.11), m.darkBronze), cx, 0.04, 0, false);
       const nM = Math.max(1, Math.floor(segW / 0.95));
       for (let i = 0; i <= nM; i++) {
-        const ml = new THREE.Mesh(new THREE.BoxGeometry(0.055, h, 0.10), m.darkBronze);
-        ml.position.set(cx - segW * 0.5 + (segW * i) / nM, h * 0.5, 0);
-        g.add(ml);
+        addLocal(new THREE.Mesh(new THREE.BoxGeometry(0.055, h, 0.10), m.darkBronze), cx - segW * 0.5 + (segW * i) / nM, h * 0.5, 0, false);
       }
     };
     if (hasOpening) {
@@ -3423,93 +3499,80 @@ function buildWalkableHouse(pl, lvInfo, isStory = false, customMats = null) {
       const rW = (len * 0.5) - (openCenter + openW * 0.5);
       addSeg(-len * 0.5 + lW * 0.5, lW);
       addSeg(openCenter + openW * 0.5 + rW * 0.5, rW);
-      // Top frame lintel above sliding door opening
-      const lint = new THREE.Mesh(new THREE.BoxGeometry(openW + 0.08, 0.22, 0.14), m.darkBronze);
-      lint.position.set(openCenter, h - 0.11, 0);
-      g.add(lint);
+      addLocal(new THREE.Mesh(new THREE.BoxGeometry(openW + 0.08, 0.22, 0.14), m.darkBronze), openCenter, h - 0.11, 0, false);
     } else {
       addSeg(0, len);
     }
-    root.add(g);
   };
 
   const addSofaSet = (cx, yBase, cz, rotY = 0) => {
-    const sg = new THREE.Group();
-    sg.position.set(cx, yBase, cz);
-    sg.rotation.y = rotY;
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.26, 0.56), m.sofa);
-    seat.position.set(0, 0.16, 0);
-    const back = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.42, 0.14), m.sofa);
-    back.position.set(0, 0.36, -0.22);
-    const armL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.34, 0.56), m.sofa);
-    armL.position.set(-0.62, 0.26, 0);
-    const armR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.34, 0.56), m.sofa);
-    armR.position.set(0.62, 0.26, 0);
-    const tbl = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.18, 0.42), m.darkWood);
-    tbl.position.set(0, 0.12, 0.58);
-    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.14, 0.10), m.lanternGlass);
-    lamp.position.set(0, 0.28, 0.58);
-    sg.add(seat, back, armL, armR, tbl, lamp);
-    detailGrp.add(sg);
+    const q = new THREE.Quaternion().setFromAxisAngle(_vUp, rotY);
+    const put = (geo, mat, lx, ly, lz) => {
+      const mesh = new THREE.Mesh(geo, mat);
+      const v = new THREE.Vector3(lx, ly, lz).applyQuaternion(q);
+      mesh.position.set(cx + v.x, yBase + v.y, cz + v.z);
+      mesh.quaternion.copy(q);
+      pushPart(mesh, true, false);
+    };
+    put(new THREE.BoxGeometry(1.32, 0.26, 0.56), m.sofa, 0, 0.16, 0);
+    put(new THREE.BoxGeometry(1.32, 0.42, 0.14), m.sofa, 0, 0.36, -0.22);
+    put(new THREE.BoxGeometry(0.14, 0.34, 0.56), m.sofa, -0.62, 0.26, 0);
+    put(new THREE.BoxGeometry(0.14, 0.34, 0.56), m.sofa, 0.62, 0.26, 0);
+    put(new THREE.BoxGeometry(0.76, 0.18, 0.42), m.darkWood, 0, 0.12, 0.58);
+    put(new THREE.BoxGeometry(0.10, 0.14, 0.10), m.lanternGlass, 0, 0.28, 0.58);
   };
 
   let maxFloorLabel = 'الأول';
   let hasBalcony2 = false, hasFloor3 = false, hasFloor4 = false, hasPergola = false;
+  const floors = [];
 
   if (isVilla) {
-    // 1) Ground Slab, LEFT Entry Porch (clear of pool!), RIGHT Sunken Ceramic-Tile Pool
-    addBox(4.30, 0.22, 2.74, m.floorWood, 0, 0.11, -0.60, true, 'wood'); // main house y = 0.22
-    addBox(1.88, 0.22, 1.24, m.porchStone, -1.19, 0.11, 1.35, true, 'stone'); // entry porch LEFT!
-    // Pool coping & sunken water RIGHT (x ∈ [-0.20, +2.00], z ∈ [0.78, 1.92])
+    // 1) Ground Slab, LEFT Entry Porch (clear of pool!), RIGHT Sunken Mosaic Pool
+    addBox(4.30, 0.22, 2.74, m.floorWood, 0, 0.11, -0.60);
+    addBox(1.88, 0.22, 1.24, m.porchStone, -1.19, 0.11, 1.35);
     const pMinX = -0.20, pMaxX = 2.00, pMinZ = 0.78, pMaxZ = 1.92;
     const pw = pMaxX - pMinX, pd = pMaxZ - pMinZ, pcx = (pMinX + pMaxX) * 0.5, pcz = (pMinZ + pMaxZ) * 0.5;
-    addBox(pw, 0.08, pd, m.poolWater, pcx, 0.16, pcz, true, 'water');
-    addBox(pw + 0.22, 0.30, 0.12, m.porchStone, pcx, 0.15, pMaxZ + 0.06, false);
-    addBox(pw + 0.22, 0.30, 0.12, m.porchStone, pcx, 0.15, pMinZ - 0.06, false);
-    addBox(0.12, 0.30, pd, m.porchStone, pMinX - 0.06, 0.15, pcz, false);
-    addBox(0.12, 0.30, pd, m.porchStone, pMaxX + 0.06, 0.15, pcz, false);
-    // Pool details (inner liner, submerged steps, chrome ladder, parasol, loungers)
+    addBox(pw, 0.08, pd, m.poolWater, pcx, 0.16, pcz);
+    addBox(pw + 0.22, 0.30, 0.12, m.porchStone, pcx, 0.15, pMaxZ + 0.06);
+    addBox(pw + 0.22, 0.30, 0.12, m.porchStone, pcx, 0.15, pMinZ - 0.06);
+    addBox(0.12, 0.30, pd, m.porchStone, pMinX - 0.06, 0.15, pcz);
+    addBox(0.12, 0.30, pd, m.porchStone, pMaxX + 0.06, 0.15, pcz);
     addBox(pw - 0.04, 0.10, 0.04, m.liner, pcx, 0.22, pMaxZ - 0.02, false, 'stone', true);
     addBox(0.46, 0.05, 0.20, m.stepAqua, pMinX + 0.28, 0.18, pMinZ + 0.16, false, 'stone', true);
-    for (const ox of [-0.14, 0.14]) {
-      const rl = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.44, 6), m.chrome);
-      rl.position.set(pMaxX - 0.32 + ox, 0.30, pMaxZ + 0.02); detailGrp.add(rl);
-    }
-    const umbPole = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 1.52, 6), m.darkWood);
-    umbPole.position.set(1.72, 0.98, 1.66);
+    for (const ox of [-0.14, 0.14]) addCyl(0.022, 0.022, 0.44, 6, m.chrome, pMaxX - 0.32 + ox, 0.30, pMaxZ + 0.02, true);
+    addCyl(0.028, 0.032, 1.52, 6, m.darkWood, 1.72, 0.98, 1.66, true);
     const umbTop = new THREE.Mesh(new THREE.ConeGeometry(0.60, 0.26, 8), m.parasol);
     umbTop.position.set(1.72, 1.76, 1.66);
-    detailGrp.add(umbPole, umbTop);
+    pushPart(umbTop, true, false);
 
-    // 2) Floor 1 Hollow Walls (y = 0.22..2.52) with FLUSH Door Opening LEFT (x ∈ [-1.72, -0.64], z = +0.75)
+    // 2) Floor 1 Hollow Walls (y = 0.22..2.52) with FLUSH Door Opening LEFT (x in [-1.72, -0.64], z = +0.72)
     const fh = 2.30, y1 = 0.22;
-    addBox(0.42, fh, 0.14, m.extStucco, -1.94, y1 + fh * 0.5, 0.72); // left of door
-    addBox(1.08, 0.26, 0.14, m.extStucco, -1.18, y1 + fh - 0.13, 0.72); // lintel above door
-    addBox(0.62, fh, 0.14, m.extStucco, -0.33, y1 + fh * 0.5, 0.72); // between door & pool window
-    addBox(1.75, 0.46, 0.14, m.extStucco, 0.85, y1 + 0.23, 0.72); // sill under pool window
-    addBox(1.75, 0.26, 0.14, m.extStucco, 0.85, y1 + fh - 0.13, 0.72); // header above pool window
-    addBox(0.42, fh, 0.14, m.extStucco, 1.94, y1 + fh * 0.5, 0.72); // far right corner pier
-    addGlassWall(0.85, y1 + 0.46, 0.72, 1.74, fh - 0.72, 0, false); // pool-view window
-    // Left, Right & Back exterior walls
+    floors.push({ y: y1, label: 'الدور الأول', spawnLx: -1.18, spawnLz: 0.05 });
+    addBox(0.42, fh, 0.14, m.extStucco, -1.94, y1 + fh * 0.5, 0.72);
+    addBox(1.08, 0.26, 0.14, m.extStucco, -1.18, y1 + fh - 0.13, 0.72);
+    addBox(0.62, fh, 0.14, m.extStucco, -0.33, y1 + fh * 0.5, 0.72);
+    addBox(1.75, 0.46, 0.14, m.extStucco, 0.85, y1 + 0.23, 0.72);
+    addBox(1.75, 0.26, 0.14, m.extStucco, 0.85, y1 + fh - 0.13, 0.72);
+    addBox(0.42, fh, 0.14, m.extStucco, 1.94, y1 + fh * 0.5, 0.72);
+    addGlassWall(0.85, y1 + 0.46, 0.72, 1.74, fh - 0.72, 0, false);
     addBox(0.14, fh, 2.74, m.extStucco, -2.08, y1 + fh * 0.5, -0.60);
     addBox(0.14, fh, 2.74, m.extStucco, 2.08, y1 + fh * 0.5, -0.60);
     addBox(4.30, fh, 0.14, m.extStucco, 0, y1 + fh * 0.5, -1.92);
-    // Warm flush awning above front door + twin ground lanterns
     addBox(1.42, 0.10, 0.62, m.darkBronze, -1.18, y1 + 2.18, 1.00);
     for (const lx of [-1.92, -0.44]) {
-      const lp = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.68, 6), m.darkBronze);
-      lp.position.set(lx, y1 + 0.34, 1.82);
-      const lb = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.18, 0.14), m.lanternGlass);
-      lb.position.set(lx, y1 + 0.76, 1.82);
-      root.add(lp, lb);
+      addCyl(0.04, 0.05, 0.68, 6, m.darkBronze, lx, y1 + 0.34, 1.82, false);
+      addBox(0.14, 0.18, 0.14, m.lanternGlass, lx, y1 + 0.76, 1.82);
     }
 
-    // Flush Bidirectional Push-to-Open Front Door (hinged LEFT at x = -1.72, z = +0.72!)
+    // Flush Bidirectional Push-to-Open Front Door (kept separate from merge!)
     doorPivot = new THREE.Group();
     doorPivot.position.set(-1.72, y1, 0.72);
     const dLeaf = new THREE.Mesh(new THREE.BoxGeometry(1.06, 2.02, 0.08), m.door);
     dLeaf.position.set(0.53, 1.01, 0);
-    tag(dLeaf, false); doorPivot.add(dLeaf);
+    dLeaf.castShadow = true; dLeaf.receiveShadow = true;
+    dLeaf.userData.plotId = pl.id; dLeaf.userData.isWalkableHouseMesh = true;
+    if (!isStory) clickMeshes.push(dLeaf);
+    doorPivot.add(dLeaf);
     for (const sz of [-0.075, 0.075]) {
       const hdl = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.32, 0.045), m.goldTrim);
       hdl.position.set(0.92, 1.02, sz);
@@ -3517,53 +3580,67 @@ function buildWalkableHouse(pl, lvInfo, isStory = false, customMats = null) {
     }
     root.add(doorPivot);
 
-    // Floor 1 Interior Living Room + Staircase #1 (right wall rising to Floor 2!)
-    addBox(2.2, 0.02, 1.5, m.rug, -0.52, y1 + 0.012, -0.52, false, 'wood', true);
-    addSofaSet(-0.55, y1, -1.25, 0);
-    const art1 = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.75), m.wallArt);
-    art1.position.set(-0.55, y1 + 1.42, -1.83); detailGrp.add(art1);
+    // Spacious Floor 1 Interior Living Room (ZERO cramped stair cutout!)
+    addBox(2.8, 0.02, 1.6, m.rug, 0.12, y1 + 0.012, -0.52, false, 'wood', true);
+    addSofaSet(0.15, y1, -1.22, 0);
+    const art1 = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 0.85), m.wallArt);
+    art1.position.set(0.15, y1 + 1.44, -1.83); pushPart(art1, true, false);
     const ceilLamp1 = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), m.lanternGlass);
-    ceilLamp1.position.set(-0.45, y1 + fh - 0.18, -0.55); detailGrp.add(ceilLamp1);
-    addStaircase(1.44, -0.22, -1.64, y1, y1 + fh, 8);
+    ceilLamp1.position.set(0.0, y1 + fh - 0.18, -0.55); pushPart(ceilLamp1, true, false);
 
-    // 3) Floor 2 (y = 2.52..4.82) with Open Stairwell #1 Cutout + Open Walkable Front Balcony!
+    // Wide Exterior Back Staircase Flight 1 (ground -> Floor 2, z = -2.47, 1.04m wide!)
+    const stairZ = -2.47, stairW = 1.04;
+    addBox(0.82, 0.22, stairW + 0.06, m.porchStone, -1.78, 0.11, stairZ);
+    addExteriorFlight(-1.38, 1.15, stairZ, stairW, y1, y1 + fh, 10);
     const y2 = y1 + fh;
+    addBox(1.02, 0.16, stairW + 0.14, m.porchStone, 1.64, y2 - 0.08, stairZ);
+    addBox(1.04, 0.07, 0.07, m.goldTrim, 1.64, y2 + 0.80, stairZ - stairW * 0.5 + 0.02);
+    addBox(0.07, 0.84, 0.07, m.darkBronze, 2.12, y2 + 0.40, stairZ - stairW * 0.5 + 0.02);
+
+    // 3) Floor 2 (FULL spacious slab + Front Walkable Balcony!)
     hasBalcony2 = true;
-    addBox(3.04, 0.14, 2.74, m.floorWood, -0.60, y2 - 0.07, -0.60, true, 'wood'); // left main slab
-    addBox(1.16, 0.14, 1.04, m.floorWood, 1.50, y2 - 0.07, 0.28, true, 'wood');   // right front landing (stair hole behind!)
-    addBox(4.30, 0.14, 0.72, m.porchStone, 0, y2 - 0.07, 1.12, true, 'stone');   // front walkable balcony
-    // Balcony safety railings
+    floors.push({ y: y2, label: 'الدور الثاني', spawnLx: 0.0, spawnLz: -0.35 });
+    addBox(4.30, 0.14, 2.74, m.floorWood, 0, y2 - 0.07, -0.60);
+    addBox(4.30, 0.14, 0.72, m.porchStone, 0, y2 - 0.07, 1.12);
     addBox(4.28, 0.07, 0.07, m.goldTrim, 0, y2 + 0.80, 1.44);
     for (const sx of [-2.08, 2.08]) addBox(0.07, 0.07, 0.72, m.goldTrim, sx, y2 + 0.80, 1.12);
     for (let bi = -4; bi <= 4; bi++) addBox(0.045, 0.76, 0.045, m.darkBronze, bi * 0.50, y2 + 0.40, 1.44);
-    // Floor 2 walls + panoramic see-through glass front with open sliding balcony doorway!
     addGlassWall(0, y2, 0.72, 4.16, fh, 0, true, 1.24, 0);
     addBox(0.14, fh, 2.74, m.extStucco, -2.08, y2 + fh * 0.5, -0.60);
     addBox(0.14, fh, 2.74, m.extStucco, 2.08, y2 + fh * 0.5, -0.60);
-    addBox(4.30, fh, 0.14, m.extStucco, 0, y2 + fh * 0.5, -1.92);
-    addSofaSet(0.05, y2, -1.18, 0);
+    const hasUpper2 = (preset === 'founder_l2' || preset === 'founder_l3' || preset === 'resident_l5' || preset === 'founder_l4');
+    if (hasUpper2) {
+      addBox(2.24, fh, 0.14, m.extStucco, 0.0, y2 + fh * 0.5, -1.92);
+      addBox(0.92, 0.24, 0.14, m.extStucco, 1.58, y2 + fh - 0.12, -1.92);
+      addBox(0.92, 0.24, 0.14, m.extStucco, -1.58, y2 + fh - 0.12, -1.92);
+    } else {
+      addBox(3.26, fh, 0.14, m.extStucco, -0.51, y2 + fh * 0.5, -1.92);
+      addBox(0.92, 0.24, 0.14, m.extStucco, 1.58, y2 + fh - 0.12, -1.92);
+    }
+    addSofaSet(0.0, y2, -1.16, 0);
+    addBox(2.4, 0.02, 1.4, m.rug, 0.0, y2 + 0.012, -0.52, false, 'wood', true);
     const ceilLamp2 = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), m.lanternGlass);
-    ceilLamp2.position.set(-0.2, y2 + fh - 0.18, -0.35); detailGrp.add(ceilLamp2);
+    ceilLamp2.position.set(0.0, y2 + fh - 0.18, -0.35); pushPart(ceilLamp2, true, false);
     maxFloorLabel = 'الثاني';
 
     const y3 = y2 + fh;
     if (preset === 'founder_l1' || preset === 'resident_l4') {
-      // Closed roof slab with clean parapet
-      addBox(4.48, 0.18, 2.94, m.extStucco, 0, y3 + 0.05, -0.60, true, 'stone');
+      addBox(4.48, 0.18, 2.94, m.extStucco, 0, y3 + 0.05, -0.60);
       addBox(4.48, 0.24, 0.14, m.goldTrim, 0, y3 + 0.24, 0.80);
     } else if (preset === 'founder_l2') {
-      // Walkable Rooftop Pergola Lounge reached via Staircase #2!
       hasPergola = true; maxFloorLabel = 'السطح والبرجولة';
-      addStaircase(-1.42, -0.22, -1.64, y2, y3, 8);
-      addBox(3.04, 0.14, 2.74, m.porchStone, 0.60, y3 - 0.07, -0.60, true, 'stone');
-      addBox(1.16, 0.14, 1.04, m.porchStone, -1.50, y3 - 0.07, 0.28, true, 'stone');
-      // Safety parapet around rooftop terrace
+      floors.push({ y: y3, label: 'السطح والبرجولة', spawnLx: 0.2, spawnLz: -0.45 });
+      addBox(1.02, 0.16, stairW + 0.14, m.porchStone, -1.64, y2 - 0.08, stairZ);
+      addBox(1.04, 0.07, 0.07, m.goldTrim, -1.64, y2 + 0.80, stairZ - stairW * 0.5 + 0.02);
+      addExteriorFlight(-1.15, 1.15, stairZ, stairW, y2, y3, 10);
+      addBox(1.02, 0.16, stairW + 0.14, m.porchStone, 1.64, y3 - 0.08, stairZ);
+      addBox(1.04, 0.07, 0.07, m.goldTrim, 1.64, y3 + 0.80, stairZ - stairW * 0.5 + 0.02);
+      addBox(4.30, 0.14, 2.74, m.porchStone, 0, y3 - 0.07, -0.60);
       addBox(4.36, 0.58, 0.12, m.extStucco, 0, y3 + 0.29, 0.72);
-      addBox(4.36, 0.58, 0.12, m.extStucco, 0, y3 + 0.29, -1.92);
+      addBox(3.26, 0.58, 0.12, m.extStucco, -0.51, y3 + 0.29, -1.92);
       addBox(0.12, 0.58, 2.76, m.extStucco, 2.12, y3 + 0.29, -0.60);
       addBox(0.12, 0.58, 2.76, m.extStucco, -2.12, y3 + 0.29, -0.60);
-      // Exact-corner cedar wooden pergola + Edison bulbs + lounge armchairs + plants
-      const px0 = -0.78, px1 = 1.94, pz0 = -1.72, pz1 = 0.52, pH = 1.65;
+      const px0 = -1.18, px1 = 1.94, pz0 = -1.72, pz1 = 0.52, pH = 1.65;
       for (const px of [px0, px1]) {
         for (const pz of [pz0, pz1]) addBox(0.12, pH, 0.12, m.darkWood, px, y3 + pH * 0.5, pz);
         addBox(0.12, 0.11, pz1 - pz0 + 0.12, m.darkWood, px, y3 + pH + 0.04, (pz0 + pz1) * 0.5);
@@ -3572,65 +3649,68 @@ function buildWalkableHouse(pl, lvInfo, isStory = false, customMats = null) {
         const sz = pz0 + ((pz1 - pz0) * i) / 5;
         addBox(px1 - px0 + 0.12, 0.065, 0.085, m.cedarWood, (px0 + px1) * 0.5, y3 + pH + 0.12, sz);
       }
-      addBox(px1 - px0 - 0.1, 0.05, pz1 - pz0 - 0.1, m.cedarWood, (px0 + px1) * 0.5, y3 + 0.025, (pz0 + pz1) * 0.5, true, 'wood', true);
+      addBox(px1 - px0 - 0.1, 0.05, pz1 - pz0 - 0.1, m.cedarWood, (px0 + px1) * 0.5, y3 + 0.025, (pz0 + pz1) * 0.5, false, 'wood', true);
       addSofaSet((px0 + px1) * 0.5, y3 + 0.04, (pz0 + pz1) * 0.5 - 0.2, 0);
       for (const [bx, bz] of [[px0 + 0.55, pz0 + 0.55], [px1 - 0.55, pz0 + 0.55], [px0 + 0.55, pz1 - 0.55], [px1 - 0.55, pz1 - 0.55]]) {
-        const b = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.10, 0.08), m.lanternGlass);
-        b.position.set(bx, y3 + pH - 0.08, bz); detailGrp.add(b);
+        addBox(0.08, 0.10, 0.08, m.lanternGlass, bx, y3 + pH - 0.08, bz, false, 'wood', true);
       }
     } else if (preset === 'founder_l3' || preset === 'resident_l5' || preset === 'founder_l4') {
-      // 3rd-Story Panoramic Palace Hall reached via Staircase #2!
       hasFloor3 = true; maxFloorLabel = 'الثالث';
+      floors.push({ y: y3, label: 'الدور الثالث', spawnLx: 0.0, spawnLz: -0.35 });
       const trimM = preset === 'resident_l5' ? m.emeraldTrim : m.goldTrim;
-      addStaircase(-1.42, -0.22, -1.64, y2, y3, 8);
-      addBox(3.04, 0.14, 2.74, m.floorWood, 0.60, y3 - 0.07, -0.60, true, 'wood');
-      addBox(1.16, 0.14, 1.04, m.floorWood, -1.50, y3 - 0.07, 0.28, true, 'wood');
-      addBox(4.30, 0.14, 0.72, m.porchStone, 0, y3 - 0.07, 1.12, true, 'stone');
+      addBox(1.02, 0.16, stairW + 0.14, m.porchStone, -1.64, y2 - 0.08, stairZ);
+      addBox(1.04, 0.07, 0.07, m.goldTrim, -1.64, y2 + 0.80, stairZ - stairW * 0.5 + 0.02);
+      addExteriorFlight(-1.15, 1.15, stairZ, stairW, y2, y3, 10);
+      addBox(1.02, 0.16, stairW + 0.14, m.porchStone, 1.64, y3 - 0.08, stairZ);
+      addBox(1.04, 0.07, 0.07, trimM, 1.64, y3 + 0.80, stairZ - stairW * 0.5 + 0.02);
+      addBox(4.30, 0.14, 2.74, m.floorWood, 0, y3 - 0.07, -0.60);
+      addBox(4.30, 0.14, 0.72, m.porchStone, 0, y3 - 0.07, 1.12);
       addBox(4.28, 0.07, 0.07, trimM, 0, y3 + 0.80, 1.44);
       for (const sx of [-2.08, 2.08]) addBox(0.07, 0.07, 0.72, trimM, sx, y3 + 0.80, 1.12);
       for (let bi = -4; bi <= 4; bi++) addBox(0.045, 0.76, 0.045, trimM, bi * 0.50, y3 + 0.40, 1.44);
       addGlassWall(0, y3, 0.72, 4.16, fh, 0, true, 1.24, 0);
       addGlassWall(-2.08, y3, -0.60, 2.66, fh, Math.PI / 2, false);
       addGlassWall(2.08, y3, -0.60, 2.66, fh, -Math.PI / 2, false);
-      addGlassWall(0, y3, -1.92, 4.16, fh, 0, false);
+      addGlassWall(0, y3, -1.92, 4.16, fh, 0, true, 1.00, 1.56);
       for (const [cx, cz] of [[-2.08, 0.72], [2.08, 0.72], [-2.08, -1.92], [2.08, -1.92]]) {
         addBox(0.18, fh, 0.18, trimM, cx, y3 + fh * 0.5, cz);
       }
-      addSofaSet(0.25, y3, -1.05, 0);
+      addSofaSet(0.0, y3, -1.05, 0);
       const y4 = y3 + fh;
       if (preset === 'founder_l4') {
-        // 4th-Story Royal Glass Penthouse Sky-Tower reached via Staircase #3!
         hasFloor4 = true; maxFloorLabel = 'الرابع (البنتهاوس)';
-        addStaircase(1.18, -0.22, -1.56, y3, y4, 8);
-        addBox(2.90, 0.14, 2.74, m.floorWood, -0.60, y4 - 0.07, -0.60, true, 'wood');
-        addBox(1.30, 0.14, 1.12, m.floorWood, 1.38, y4 - 0.07, 0.24, true, 'wood');
+        floors.push({ y: y4, label: 'البنتهاوس (4)', spawnLx: 0.0, spawnLz: -0.55 });
+        addBox(1.02, 0.16, stairW + 0.14, m.porchStone, -1.64, y3 - 0.08, stairZ);
+        addBox(1.04, 0.07, 0.07, m.goldTrim, -1.64, y3 + 0.80, stairZ - stairW * 0.5 + 0.02);
+        addExteriorFlight(-1.15, 1.15, stairZ, stairW, y3, y4, 10);
+        addBox(1.36, 0.16, stairW + 0.24, m.porchStone, 1.44, y4 - 0.08, stairZ);
+        addBox(1.36, 0.07, 0.07, m.emeraldTrim, 1.44, y4 + 0.80, stairZ - stairW * 0.5 + 0.02);
+        addBox(4.30, 0.14, 2.74, m.floorWood, 0, y4 - 0.07, -0.60);
         addBox(4.36, 0.10, 0.10, m.emeraldTrim, 0, y4 + 0.08, 0.78);
         const tw = 2.84, td = 2.18, tcz = -0.64, th4 = 2.22;
         addGlassWall(0, y4, tcz + td * 0.5, tw, th4, 0, false);
-        addGlassWall(0, y4, tcz - td * 0.5, tw, th4, 0, false);
+        addGlassWall(0, y4, tcz - td * 0.5, tw, th4, 0, true, 1.00, 0.86);
         addGlassWall(-tw * 0.5, y4, tcz, td, th4, Math.PI / 2, false);
         addGlassWall(tw * 0.5, y4, tcz, td, th4, -Math.PI / 2, false);
         for (const sx of [-1, 1]) {
           for (const sz of [-1, 1]) {
             addBox(0.16, th4, 0.16, m.goldTrim, sx * (tw * 0.5), y4 + th4 * 0.5, tcz + sz * (td * 0.5));
             addBox(0.08, th4, 0.08, m.ledStrip, sx * (tw * 0.5 + 0.04), y4 + th4 * 0.5, tcz + sz * (td * 0.5 + 0.04));
-            const rl = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.16), m.lanternGlass);
-            rl.position.set(sx * (tw * 0.5 + 0.08), y4 + th4 + 0.30, tcz + sz * (td * 0.5 + 0.08));
-            root.add(rl);
+            addBox(0.16, 0.22, 0.16, m.lanternGlass, sx * (tw * 0.5 + 0.08), y4 + th4 + 0.30, tcz + sz * (td * 0.5 + 0.08));
           }
         }
         addBox(tw + 0.44, 0.18, td + 0.42, m.emeraldTrim, 0, y4 + th4 + 0.09, tcz);
         addBox(tw + 0.50, 0.07, td + 0.48, m.goldTrim, 0, y4 + th4 + 0.20, tcz);
         addSofaSet(-0.2, y4, -0.78, 0);
       } else {
-        addBox(4.48, 0.18, 2.94, m.extStucco, 0, y4 + 0.05, -0.60, true, 'stone');
+        addBox(4.48, 0.18, 2.94, m.extStucco, 0, y4 + 0.05, -0.60);
         addBox(4.52, 0.10, 2.98, trimM, 0, y4 + 0.18, -0.60);
       }
     }
   } else {
-    // B) Hollow Walkable Resident Cottages (resident_l1, resident_l2, resident_l3)
     const cw = 2.70, cd = 2.30, ch = 2.20, y1 = 0.20;
-    addBox(cw, 0.20, cd, m.floorWood, 0, 0.10, -0.10, true, 'wood');
+    floors.push({ y: y1, label: 'الدور الأول', spawnLx: 0.0, spawnLz: 0.15 });
+    addBox(cw, 0.20, cd, m.floorWood, 0, 0.10, -0.10);
     addBox(0.84, ch, 0.14, m.extStucco, -0.93, y1 + ch * 0.5, 1.00);
     addBox(0.84, ch, 0.14, m.extStucco, 0.93, y1 + ch * 0.5, 1.00);
     addBox(1.02, 0.24, 0.14, m.extStucco, 0, y1 + ch - 0.12, 1.00);
@@ -3645,27 +3725,40 @@ function buildWalkableHouse(pl, lvInfo, isStory = false, customMats = null) {
     doorPivot.position.set(-0.50, y1, 1.00);
     const dl = new THREE.Mesh(new THREE.BoxGeometry(0.98, 1.94, 0.08), m.door);
     dl.position.set(0.49, 0.97, 0);
-    tag(dl, false); doorPivot.add(dl);
+    dl.castShadow = true; dl.receiveShadow = true;
+    dl.userData.plotId = pl.id; dl.userData.isWalkableHouseMesh = true;
+    if (!isStory) clickMeshes.push(dl);
+    doorPivot.add(dl);
     root.add(doorPivot);
     addBox(1.2, 0.02, 1.0, m.rug, 0, y1 + 0.012, -0.2, false, 'wood', true);
     if (preset === 'resident_l3') {
       hasBalcony2 = true; maxFloorLabel = 'الثاني';
-      addStaircase(0.84, 0.05, -0.98, y1, y1 + ch, 7);
       const y2 = y1 + ch;
-      addBox(1.75, 0.14, cd, m.floorWood, -0.45, y2 - 0.07, -0.10, true, 'wood');
-      addBox(cw, 0.14, 0.56, m.cedarWood, 0, y2 - 0.07, 1.24, true, 'wood');
+      floors.push({ y: y2, label: 'الدور الثاني', spawnLx: 0.0, spawnLz: 0.10 });
+      addBox(0.62, 0.20, 0.96, m.cedarWood, -1.16, 0.10, -1.72);
+      addExteriorFlight(-0.86, 0.72, -1.72, 0.94, y1, y2, 9);
+      addBox(0.66, 0.14, 0.96, m.cedarWood, 1.02, y2 - 0.07, -1.72);
+      addBox(cw, 0.14, cd, m.floorWood, 0, y2 - 0.07, -0.10);
+      addBox(cw, 0.14, 0.56, m.cedarWood, 0, y2 - 0.07, 1.24);
       addGlassWall(0, y2, 1.00, 2.50, ch, 0, true, 1.04, 0);
       addBox(0.14, ch, cd, m.extStucco, -1.28, y2 + ch * 0.5, -0.10);
       addBox(0.14, ch, cd, m.extStucco, 1.28, y2 + ch * 0.5, -0.10);
-      addBox(cw, ch, 0.14, m.extStucco, 0, y2 + ch * 0.5, -1.20);
-      addBox(cw + 0.34, 0.18, cd + 0.34, m.darkWood, 0, y2 + ch + 0.06, -0.10, true, 'wood');
+      addBox(1.86, ch, 0.14, m.extStucco, -0.42, y2 + ch * 0.5, -1.20);
+      addBox(0.84, 0.24, 0.14, m.extStucco, 0.88, y2 + ch - 0.12, -1.20);
+      addBox(cw + 0.34, 0.18, cd + 0.34, m.darkWood, 0, y2 + ch + 0.06, -0.10);
     } else {
       addBox(cw + 0.36, 0.20, cd + 0.36, m.cedarWood, 0, y1 + ch + 0.08, -0.10);
-      if (preset === 'resident_l2') {
-        addBox(0.42, 1.15, 0.42, m.stone, 0.65, y1 + ch + 0.55, -0.35);
-      }
+      if (preset === 'resident_l2') addBox(0.42, 1.15, 0.42, m.stone, 0.65, y1 + ch + 0.55, -0.35);
     }
   }
+
+  const ud = { plotId: pl.id, isWalkableHouseMesh: true };
+  const mergedStruct = mergeMeshesByMaterial(structCollect, () => true, ud);
+  for (const mm of mergedStruct) { root.add(mm); if (!isStory) clickMeshes.push(mm); }
+  const mergedGlass = mergeMeshesByMaterial(glassCollect, () => false, ud);
+  for (const gm of mergedGlass) { root.add(gm); if (!isStory) clickMeshes.push(gm); }
+  const mergedDetail = mergeMeshesByMaterial(detailCollect, () => false, ud);
+  for (const dm of mergedDetail) detailGrp.add(dm);
 
   return {
     id: pl.id,
@@ -3678,13 +3771,70 @@ function buildWalkableHouse(pl, lvInfo, isStory = false, customMats = null) {
     cos: Math.cos(radYaw), sin: Math.sin(radYaw), sc,
     root, detailGrp,
     doorPivot,
-    doorAngle: 0, doorVel: 0, doorTarget: 0,
+    doorAngle: 0, doorVel: 0, doorTarget: 0, doorWasOpen: false,
     doorCx: isVilla ? -1.18 : 0.0,
     doorZ: isVilla ? 0.72 : 1.00,
     doorHalfW: isVilla ? 0.54 : 0.50,
     hasBalcony2, hasFloor3, hasFloor4, hasPergola, maxFloorLabel,
-    walkMeshes, clickMeshes,
+    floors,
+    walkMeshes: [],
+    clickMeshes,
   };
+}
+
+function sampleWalkableHouseHeight(x, z, refFootY) {
+  let best = null;
+  for (let i = 0; i < walkableHouseRecords.length; i++) {
+    const h = walkableHouseRecords[i];
+    const dx = x - h.x, dz = z - h.z;
+    const maxR = 4.6 * h.sc;
+    if (dx * dx + dz * dz > maxR * maxR) continue;
+    const lx = (dx * h.cos - dz * h.sin) / h.sc;
+    const lz = (dx * h.sin + dz * h.cos) / h.sc;
+    const cands = [];
+    const addCand = (ly, surf) => {
+      const wy = h.baseY + ly * h.sc;
+      if (wy <= refFootY + AUTO_STEP_UP + 0.10) cands.push({ y: wy, surface: surf });
+    };
+    if (h.isVilla) {
+      if (lx >= -2.14 && lx <= 2.14 && lz >= -1.96 && lz <= 0.76) addCand(0.22, 'wood');
+      if (lx >= -2.14 && lx <= -0.24 && lz >= 0.72 && lz <= 1.97) addCand(0.22, 'stone');
+      if (lx >= -0.20 && lx <= 2.00 && lz >= 0.78 && lz <= 1.92) addCand(0.16, 'water');
+      if (lx >= -2.14 && lx <= 2.14 && lz >= -1.96 && lz <= 1.48) addCand(2.52, lz > 0.74 ? 'stone' : 'wood');
+      if (h.hasFloor3 && lx >= -2.14 && lx <= 2.14 && lz >= -1.96 && lz <= 1.48) addCand(4.82, lz > 0.74 ? 'stone' : 'wood');
+      if (h.hasPergola && lx >= -2.14 && lx <= 2.14 && lz >= -1.96 && lz <= 0.76) addCand(4.82, 'stone');
+      if (h.hasFloor4 && lx >= -2.14 && lx <= 2.14 && lz >= -1.96 && lz <= 0.78) addCand(7.12, 'wood');
+      if (lz >= -3.06 && lz <= -1.92) {
+        if (lx >= -2.22 && lx <= -1.36) addCand(0.22, 'stone');
+        if (lx >= -1.40 && lx <= 1.18) addCand(THREE.MathUtils.lerp(0.22, 2.52, THREE.MathUtils.clamp((lx + 1.38) / 2.53, 0, 1)), 'wood');
+        if (lx >= 1.12 && lx <= 2.18) addCand(2.52, 'stone');
+        if (h.hasFloor3 || h.hasPergola) {
+          if (lx >= -2.18 && lx <= -1.12) addCand(2.52, 'stone');
+          if (lx >= -1.18 && lx <= 1.18) addCand(THREE.MathUtils.lerp(2.52, 4.82, THREE.MathUtils.clamp((lx + 1.15) / 2.30, 0, 1)), 'wood');
+          if (lx >= 1.12 && lx <= 2.18) addCand(4.82, 'stone');
+        }
+        if (h.hasFloor4) {
+          if (lx >= -2.18 && lx <= -1.12) addCand(4.82, 'stone');
+          if (lx >= -1.18 && lx <= 1.18) addCand(THREE.MathUtils.lerp(4.82, 7.12, THREE.MathUtils.clamp((lx + 1.15) / 2.30, 0, 1)), 'wood');
+          if (lx >= 0.72 && lx <= 2.18) addCand(7.12, 'stone');
+        }
+      }
+    } else {
+      if (lx >= -1.35 && lx <= 1.35 && lz >= -1.25 && lz <= 1.05) addCand(0.20, 'wood');
+      if (h.hasBalcony2) {
+        if (lx >= -1.35 && lx <= 1.35 && lz >= -1.25 && lz <= 1.52) addCand(2.40, lz > 1.00 ? 'stone' : 'wood');
+        if (lz >= -2.22 && lz <= -1.20) {
+          if (lx >= -1.50 && lx <= -0.84) addCand(0.20, 'wood');
+          if (lx >= -0.88 && lx <= 0.74) addCand(THREE.MathUtils.lerp(0.20, 2.40, THREE.MathUtils.clamp((lx + 0.86) / 1.58, 0, 1)), 'wood');
+          if (lx >= 0.68 && lx <= 1.38) addCand(2.40, 'wood');
+        }
+      }
+    }
+    for (let ci = 0; ci < cands.length; ci++) {
+      if (!best || cands[ci].y > best.y) best = cands[ci];
+    }
+  }
+  return best;
 }
 
 function testWalkableHouseCollision(nx, nz, footY) {
@@ -3692,20 +3842,17 @@ function testWalkableHouseCollision(nx, nz, footY) {
   for (let i = 0; i < walkableHouseRecords.length; i++) {
     const h = walkableHouseRecords[i];
     const dx = nx - h.x, dz = nz - h.z;
-    if (dx * dx + dz * dz > (4.8 * h.sc) * (4.8 * h.sc)) continue;
+    if (dx * dx + dz * dz > (5.0 * h.sc) * (5.0 * h.sc)) continue;
     const lx = (dx * h.cos - dz * h.sin) / h.sc;
     const lz = (dx * h.sin + dz * h.cos) / h.sc;
     const ly = (footY - h.baseY) / h.sc;
     if (ly < -0.5 || ly > 10.5) continue;
-
-    // Trigger bidirectional door swing smoothly when pressing doorway on Floor 1!
     if (ly < 2.2 && Math.abs(lx - h.doorCx) < h.doorHalfW + 0.25 && Math.abs(lz - h.doorZ) < 1.15) {
       if (Math.abs(h.doorAngle) < 0.20) h.doorTarget = lz > h.doorZ ? 1.48 : -1.48;
     }
-
     if (h.isVilla) {
-      if (Math.abs(lx) > 2.45 || lz > 2.15 || lz < -2.25) continue;
-      // Floor 1 walls (0.0..2.38)
+      if (Math.abs(lx) > 2.45 || lz > 2.15 || lz < -3.22) continue;
+      if (ly > 0.75 && lz < -2.96 && Math.abs(lx) < 2.20) return true;
       if (ly < 2.38) {
         if (Math.abs(lx + 2.08) < 0.12 + p / h.sc && lz > -1.96 && lz < 0.78) return true;
         if (Math.abs(lx - 2.08) < 0.12 + p / h.sc && lz > -1.96 && lz < 0.78) return true;
@@ -3714,32 +3861,35 @@ function testWalkableHouseCollision(nx, nz, footY) {
           if (!(Math.abs(lx - h.doorCx) < h.doorHalfW && Math.abs(h.doorAngle) > 0.42)) return true;
         }
       } else if (ly < 4.68) {
-        // Floor 2 walls + balcony railings + open sliding door (x ∈ [-0.60, +0.60])
+        const hasUpper2 = h.hasFloor3 || h.hasPergola;
         if (Math.abs(lx + 2.08) < 0.12 + p / h.sc && lz > -1.96 && lz < 1.48) return true;
         if (Math.abs(lx - 2.08) < 0.12 + p / h.sc && lz > -1.96 && lz < 1.48) return true;
-        if (Math.abs(lz + 1.92) < 0.12 + p / h.sc && Math.abs(lx) < 2.12) return true;
-        if (Math.abs(lz - 1.44) < 0.10 + p / h.sc && Math.abs(lx) < 2.12) return true; // balcony outer rail!
+        if (Math.abs(lz + 1.92) < 0.12 + p / h.sc && Math.abs(lx) < 2.12) {
+          if (!(lx > 1.12 && lx < 2.02) && !(hasUpper2 && lx > -2.02 && lx < -1.12)) return true;
+        }
+        if (Math.abs(lz - 1.44) < 0.10 + p / h.sc && Math.abs(lx) < 2.12) return true;
         if (Math.abs(lz - 0.72) < 0.10 + p / h.sc && Math.abs(lx) < 2.12 && Math.abs(lx) > 0.56) return true;
       } else if (h.hasFloor3 && ly < 6.98) {
         if (Math.abs(lx + 2.08) < 0.12 + p / h.sc && lz > -1.96 && lz < 1.48) return true;
         if (Math.abs(lx - 2.08) < 0.12 + p / h.sc && lz > -1.96 && lz < 1.48) return true;
-        if (Math.abs(lz + 1.92) < 0.12 + p / h.sc && Math.abs(lx) < 2.12) return true;
+        if (Math.abs(lz + 1.92) < 0.12 + p / h.sc && Math.abs(lx) < 2.12) {
+          if (!(lx > 1.06 && lx < 2.02) && !(h.hasFloor4 && lx > -2.02 && lx < -1.12)) return true;
+        }
         if (Math.abs(lz - 1.44) < 0.10 + p / h.sc && Math.abs(lx) < 2.12) return true;
         if (Math.abs(lz - 0.72) < 0.10 + p / h.sc && Math.abs(lx) < 2.12 && Math.abs(lx) > 0.56) return true;
       } else if (h.hasPergola && ly < 6.4) {
         if (Math.abs(lx + 2.12) < 0.14 + p / h.sc && lz > -1.96 && lz < 0.76) return true;
         if (Math.abs(lx - 2.12) < 0.14 + p / h.sc && lz > -1.96 && lz < 0.76) return true;
-        if (Math.abs(lz + 1.92) < 0.14 + p / h.sc && Math.abs(lx) < 2.18) return true;
+        if (Math.abs(lz + 1.92) < 0.14 + p / h.sc && Math.abs(lx) < 2.18 && !(lx > 1.12 && lx < 2.02)) return true;
         if (Math.abs(lz - 0.72) < 0.14 + p / h.sc && Math.abs(lx) < 2.18) return true;
       } else if (h.hasFloor4 && ly < 9.35) {
         if (Math.abs(lx + 1.42) < 0.12 + p / h.sc && lz > -1.78 && lz < 0.50) return true;
         if (Math.abs(lx - 1.42) < 0.12 + p / h.sc && lz > -1.78 && lz < 0.50) return true;
-        if (Math.abs(lz + 1.73) < 0.12 + p / h.sc && Math.abs(lx) < 1.46) return true;
+        if (Math.abs(lz + 1.73) < 0.12 + p / h.sc && Math.abs(lx) < 1.46 && !(lx > 0.36 && lx < 1.36)) return true;
         if (Math.abs(lz - 0.45) < 0.12 + p / h.sc && Math.abs(lx) < 1.46) return true;
       }
     } else {
-      // Hollow Cottage collision
-      if (Math.abs(lx) > 1.65 || lz > 1.45 || lz < -1.55) continue;
+      if (Math.abs(lx) > 1.65 || lz > 1.45 || lz < -2.28) continue;
       if (ly < 2.25) {
         if (Math.abs(lx + 1.28) < 0.12 + p / h.sc && lz > -1.25 && lz < 1.05) return true;
         if (Math.abs(lx - 1.28) < 0.12 + p / h.sc && lz > -1.25 && lz < 1.05) return true;
@@ -3747,6 +3897,11 @@ function testWalkableHouseCollision(nx, nz, footY) {
         if (Math.abs(lz - 1.00) < 0.12 + p / h.sc && Math.abs(lx) < 1.32) {
           if (!(Math.abs(lx) < h.doorHalfW && Math.abs(h.doorAngle) > 0.42)) return true;
         }
+      } else if (h.hasBalcony2 && ly < 4.5) {
+        if (Math.abs(lx + 1.28) < 0.12 + p / h.sc && lz > -1.25 && lz < 1.48) return true;
+        if (Math.abs(lx - 1.28) < 0.12 + p / h.sc && lz > -1.25 && lz < 1.48) return true;
+        if (Math.abs(lz + 1.20) < 0.12 + p / h.sc && Math.abs(lx) < 1.32 && !(lx > 0.44 && lx < 1.26)) return true;
+        if (Math.abs(lz - 1.50) < 0.12 + p / h.sc && Math.abs(lx) < 1.32) return true;
       }
     }
   }
@@ -3754,13 +3909,13 @@ function testWalkableHouseCollision(nx, nz, footY) {
 }
 
 function updateWalkableHouses(dt) {
-  let foundId = null, foundFloor = '', foundName = '';
+  let foundId = null, foundFloor = '', foundName = '', foundRec = null;
   const stepDt = Math.min(dt, 0.05);
   for (let i = 0; i < walkableHouseRecords.length; i++) {
     const h = walkableHouseRecords[i];
     if (walkMode) {
       const dx = camera.position.x - h.x, dz = camera.position.z - h.z;
-      if (dx * dx + dz * dz < (6.0 * h.sc) * (6.0 * h.sc)) {
+      if (dx * dx + dz * dz < (6.2 * h.sc) * (6.2 * h.sc)) {
         const lx = (dx * h.cos - dz * h.sin) / h.sc;
         const lz = (dx * h.sin + dz * h.cos) / h.sc;
         const ly = (walkFootY - h.baseY) / h.sc;
@@ -3770,10 +3925,9 @@ function updateWalkableHouses(dt) {
         } else if (distD > 2.35) {
           h.doorTarget = 0.0;
         }
-        const insideXZ = h.isVilla ? (Math.abs(lx) < 2.02 && lz > -1.85 && lz < 1.38) : (Math.abs(lx) < 1.22 && lz > -1.15 && lz < 0.96);
+        const insideXZ = h.isVilla ? (Math.abs(lx) < 2.30 && lz > -3.12 && lz < 1.50) : (Math.abs(lx) < 1.42 && lz > -2.18 && lz < 1.15);
         if (insideXZ && ly > -0.2 && ly < 10.2) {
-          foundId = h.id;
-          foundName = h.name;
+          foundId = h.id; foundRec = h; foundName = h.name;
           foundFloor = ly < 2.1 ? 'الدور الأول'
             : (ly < 4.4 ? 'الدور الثاني'
             : (h.hasPergola ? 'السطح والبرجولة'
@@ -3792,14 +3946,38 @@ function updateWalkableHouses(dt) {
     h.doorVel = THREE.MathUtils.clamp(h.doorVel + accel * stepDt, -maxSpd, maxSpd);
     h.doorAngle = THREE.MathUtils.clamp(h.doorAngle + h.doorVel * stepDt, -1.52, 1.52);
     if (Math.abs(err) < 0.008 && Math.abs(h.doorVel) < 0.02) { h.doorAngle = h.doorTarget; h.doorVel = 0; }
+    const wantHOpen = Math.abs(h.doorTarget) > 0.5;
+    if (wantHOpen !== h.doorWasOpen && Math.abs(h.doorAngle - h.doorTarget) > 0.22) {
+      playMosqueDoorSound(wantHOpen);
+      h.doorWasOpen = wantHOpen;
+    }
     if (h.doorPivot) h.doorPivot.rotation.y = h.doorAngle;
   }
   activeWalkHouseId = foundId;
   activeWalkHouseFloor = foundFloor;
+  activeWalkHouseRec = foundRec;
   const hintEl = document.getElementById('mosque-hud-hint');
   if (hintEl && walkMode && !playerInsideMosque && foundId) {
     hintEl.textContent = `🏠 بيت ${foundName} (#${foundId})  •  ${foundFloor}`;
     hintEl.style.display = 'block';
+  }
+  const fb = document.getElementById('house-floor-bar');
+  if (fb) {
+    const showBar = Boolean(walkMode && !playerInsideMosque && foundRec && foundRec.floors.length > 1);
+    fb.classList.toggle('open', showBar);
+    if (showBar) {
+      const lyNow = (walkFootY - foundRec.baseY) / foundRec.sc;
+      let curIdx = 0;
+      for (let k = 0; k < foundRec.floors.length; k++) {
+        if (lyNow >= foundRec.floors[k].y - 0.85) curIdx = k;
+      }
+      const lbl = document.getElementById('floor-bar-label');
+      const downB = document.getElementById('floor-down-btn');
+      const upB = document.getElementById('floor-up-btn');
+      if (lbl) lbl.textContent = foundRec.floors[curIdx].label;
+      if (downB) downB.disabled = curIdx <= 0;
+      if (upB) upB.disabled = curIdx >= foundRec.floors.length - 1;
+    }
   }
 }
 
@@ -4453,11 +4631,12 @@ function applyLiveData(live) {
   rebuildMooredBoats();
   if (mBuilt) {
     const mInfo = (liveState.landmarks && liveState.landmarks.mosque) || {};
+    const mCustom = mInfo.name && mInfo.name !== 'مسجد النور' && mInfo.namedBy && mInfo.namedBy !== 'متاح للتسمية';
     nameplateTargets.push({
       type: 'mosque',
       plot: null,
       x: 0, y: 19.6, z: 0,
-      label: `🕌 ${mInfo.name || 'مسجد النور'}`,
+      label: `🕌 ${mCustom ? mInfo.name : 'المسجد الكبير'}`,
       isFounder: false,
       isMosque: true,
     });
@@ -5467,6 +5646,8 @@ function buildMountainSpiralTrail(terrainScene) {
 
   let prevSy = null;
   stairStepRiseMin = Infinity;
+  // Merge all mountain spiral treads into ONE invisible Raycast proxy mesh (saves ~100 Raycast checks per frame!)
+  const trailTreadCollect = [];
   stairStepRiseMax = 0;
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
@@ -5489,9 +5670,8 @@ function buildMountainSpiralTrail(terrainScene) {
     tread.rotation.y = ang;
     tread.receiveShadow = true;
     tread.castShadow = (i % 5 === 0);
-    tread.userData.surfaceTag = 'stone';
     mountainTrailGroup.add(tread);
-    walkableMeshes.push(tread);
+    trailTreadCollect.push(tread);
 
     // Solid retaining-wall foundation descending into the mountain (ZERO floating steps!)
     const found = new THREE.Mesh(foundGeo, darkStone);
@@ -5529,6 +5709,38 @@ function buildMountainSpiralTrail(terrainScene) {
   plat.userData.surfaceTag = 'stone';
   mountainTrailGroup.add(plat);
   walkableMeshes.push(plat);
+
+  // Build single merged invisible raycast proxy for ALL spiral stair treads!
+  if (trailTreadCollect.length) {
+    const proxyGeos = [];
+    let totalV = 0;
+    for (let ti = 0; ti < trailTreadCollect.length; ti++) {
+      const tm = trailTreadCollect[ti];
+      tm.updateMatrix();
+      const g = tm.geometry.index ? tm.geometry.toNonIndexed() : tm.geometry.clone();
+      g.applyMatrix4(tm.matrix);
+      if (!g.attributes.normal) g.computeVertexNormals();
+      proxyGeos.push(g);
+      totalV += g.attributes.position.count;
+    }
+    const pArr = new Float32Array(totalV * 3);
+    const nArr = new Float32Array(totalV * 3);
+    let off = 0;
+    for (let ti = 0; ti < proxyGeos.length; ti++) {
+      pArr.set(proxyGeos[ti].attributes.position.array, off);
+      nArr.set(proxyGeos[ti].attributes.normal.array, off);
+      off += proxyGeos[ti].attributes.position.array.length;
+      proxyGeos[ti].dispose();
+    }
+    const proxyGeo = new THREE.BufferGeometry();
+    proxyGeo.setAttribute('position', new THREE.BufferAttribute(pArr, 3));
+    proxyGeo.setAttribute('normal', new THREE.BufferAttribute(nArr, 3));
+    const proxyMesh = new THREE.Mesh(proxyGeo, stoneMat);
+    proxyMesh.visible = false;
+    proxyMesh.userData.surfaceTag = 'stone';
+    mountainTrailGroup.add(proxyMesh);
+    walkableMeshes.push(proxyMesh);
+  }
 
   const rim = new THREE.Mesh(new THREE.TorusGeometry(4.1, 0.18, 8, 24), darkStone);
   rim.rotation.x = Math.PI / 2;
@@ -5939,7 +6151,9 @@ function buildSecretMountainVault() {
     }
   }
   if (!chosen) chosen = { x: px - 18, y: 2.2, z: pz - 38, ang: Math.PI + 0.44, stairClearance: 0 };
-  secretVaultPos = { x: Number(chosen.x.toFixed(2)), y: Number(chosen.y.toFixed(2)), z: Number(chosen.z.toFixed(2)) };
+  // Sit vault base FLUSH with the ground/shore (slightly recessed so zero floating gap ever appears!)
+  const groundAtChosen = Math.max(0.75, chosen.y - 0.14);
+  secretVaultPos = { x: Number(chosen.x.toFixed(2)), y: Number(groundAtChosen.toFixed(2)), z: Number(chosen.z.toFixed(2)) };
   secretVaultFacingAng = chosen.ang;
 
   const grp = new THREE.Group();
@@ -5962,15 +6176,25 @@ function buildSecretMountainVault() {
     metalness: 0.2,
   });
 
-  // Grounded stone plaza & foundation slab anchored deep into cliff terrain
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(7.2, 3.2, 6.2), darkRockMat);
-  plinth.position.set(0, -1.55, 0.2);
+  // Grounded stone foundation anchored deep into sand/cliff terrain (zero floating!)
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(7.2, 3.0, 6.8), darkRockMat);
+  plinth.position.set(0, -1.48, -0.2);
   plinth.receiveShadow = true;
   grp.add(plinth);
-  const apron = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.28, 3.2), stepMat);
-  apron.position.set(0, 0.02, 2.35);
+  // Flush stone apron right in front of the monolith doors (z = +0.55 .. +2.55, y = +0.18)
+  const apron = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.36, 2.0), stepMat);
+  apron.position.set(0, 0.0, 1.55);
   apron.receiveShadow = true;
   grp.add(apron);
+  // 4 wide carved stone steps descending cleanly from apron (y=+0.18, z=2.55) into sand (y=-0.62, z=4.55)
+  for (let si = 0; si < 4; si++) {
+    const sy = 0.0 - si * 0.20;
+    const sz = 2.80 + si * 0.50;
+    const st = new THREE.Mesh(new THREE.BoxGeometry(5.2 + si * 0.18, 0.38, 0.54), si % 2 === 0 ? stepMat : basaltMat);
+    st.position.set(0, sy - 0.02, sz);
+    st.receiveShadow = true;
+    grp.add(st);
+  }
 
   // Sculpted volcanic cliff hood wrapping seamlessly behind the rear archway (clear of doors!)
   const cliffHood = new THREE.Mesh(new THREE.DodecahedronGeometry(4.6, 1), darkRockMat);
@@ -6081,32 +6305,158 @@ function buildSecretMountainVault() {
   secretVaultRightDoor = makeDoorHalf(1);
   grp.add(secretVaultLeftDoor, secretVaultRightDoor);
 
-  // Twin flanking stone braziers with flickering amber ember cores
+  // Twin flanking stone braziers with LIVING MULTI-LAYER FLAMES + rising ember sparks!
   secretVaultFlameMats = [];
+  secretVaultEmbers = [];
+  const coreFlameGeo = new THREE.ConeGeometry(0.14, 0.42, 6);
+  const outerFlameGeo = new THREE.ConeGeometry(0.24, 0.62, 6);
+  const emberGeo = new THREE.BoxGeometry(0.055, 0.055, 0.055);
+  const emberSparkMat = new THREE.MeshBasicMaterial({ color: '#FFCC66', transparent: true, opacity: 0.92 });
   for (const s of [-1, 1]) {
     const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.40, 1.15, 7), basaltMat);
-    pedestal.position.set(s * 2.38, 0.58, 2.02);
+    pedestal.position.set(s * 2.38, 0.58 + 0.18, 2.02);
     pedestal.castShadow = true;
-    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.24, 0.28, 7), goldTrimMat);
-    bowl.position.set(s * 2.38, 1.24, 2.02);
-    const emberMat = new THREE.MeshStandardMaterial({
-      color: '#FFB85A', emissive: '#FF7E1D', emissiveIntensity: 1.9, roughness: 0.2,
-    });
-    const flame = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), emberMat);
-    flame.scale.set(0.85, 1.45, 0.85);
-    flame.position.set(s * 2.38, 1.52, 2.02);
-    grp.add(pedestal, bowl, flame);
-    secretVaultFlameMats.push({ mat: emberMat, phase: s > 0 ? 1.7 : 0.0, mesh: flame });
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.24, 0.28, 7), goldTrimMat);
+    bowl.position.set(s * 2.38, 1.24 + 0.18, 2.02);
+    const coalBed = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.30, 0.10, 7), new THREE.MeshStandardMaterial({ color: '#4B1D0A', emissive: '#FF4E08', emissiveIntensity: 1.4, roughness: 0.9 }));
+    coalBed.position.set(s * 2.38, 1.38 + 0.18, 2.02);
+    grp.add(pedestal, bowl, coalBed);
+
+    // 3 swaying layered flame tongues per brazier
+    for (let ti = 0; ti < 3; ti++) {
+      const isCore = ti === 0;
+      const fMat = new THREE.MeshBasicMaterial({
+        color: isCore ? '#FFF0A8' : (ti === 1 ? '#FF9D2E' : '#FF5A16'),
+        transparent: true,
+        opacity: isCore ? 0.96 : 0.78,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const flame = new THREE.Mesh(isCore ? coreFlameGeo : outerFlameGeo, fMat);
+      flame.position.set(s * 2.38 + (ti - 1) * 0.06, (isCore ? 1.66 : 1.72) + 0.18, 2.02 + (ti === 2 ? 0.05 : -0.02));
+      grp.add(flame);
+      secretVaultFlameMats.push({
+        mat: fMat,
+        mesh: flame,
+        baseX: flame.position.x,
+        baseY: flame.position.y,
+        phase: (s > 0 ? 1.7 : 0.0) + ti * 2.1,
+        isCore,
+      });
+    }
+
+    // 8 rising glowing ember sparks per brazier
+    for (let ei = 0; ei < 8; ei++) {
+      const sp = new THREE.Mesh(emberGeo, emberSparkMat);
+      sp.position.set(s * 2.38, 1.65, 2.02);
+      grp.add(sp);
+      secretVaultEmbers.push({
+        mesh: sp,
+        cx: s * 2.38,
+        baseY: 1.68,
+        cz: 2.02,
+        ph: ei * 0.37 + (s > 0 ? 1.3 : 0.0),
+        spd: 0.45 + (ei % 4) * 0.16,
+        sway: 0.12 + (ei % 3) * 0.06,
+      });
+    }
 
     if (qualityMode !== 'low') {
-      const bLight = new THREE.PointLight('#FF9844', 1.8, 9.5, 2.0);
-      bLight.position.set(s * 2.38, 1.85, 2.05);
+      const bLight = new THREE.PointLight('#FF9640', 3.2, 11.5, 1.8);
+      bLight.position.set(s * 2.38, 2.05, 2.08);
       grp.add(bLight);
+      secretVaultFlameMats.push({ light: bLight, phase: s > 0 ? 1.7 : 0.0 });
     }
+  }
+
+  // Register clickable archway/doors with landmarkMeshes so Drone-mode clicks open teaser card!
+  for (const clickable of [leftPillar, rightPillar, lintel, secretVaultLeftDoor.children[0], secretVaultRightDoor.children[0]]) {
+    clickable.userData.landmarkKey = 'secret_vault';
+    landmarkMeshes.push(clickable);
   }
 
   secretVaultGroup = grp;
   scene.add(grp);
+}
+
+// Local helper for Secret Vault coords
+function worldToVaultLocal(x, z) {
+  const dx = x - secretVaultPos.x, dz = z - secretVaultPos.z;
+  const c = Math.cos(secretVaultFacingAng), s = Math.sin(secretVaultFacingAng);
+  return { lx: dx * c - dz * s, lz: dx * s + dz * c };
+}
+function vaultLocalToWorld(lx, lz) {
+  const c = Math.cos(secretVaultFacingAng), s = Math.sin(secretVaultFacingAng);
+  return { x: secretVaultPos.x + lx * c + lz * s, z: secretVaultPos.z - lx * s + lz * c };
+}
+
+// Smooth ground-level stone footing on the 4 wide steps & apron of the Secret Vault
+function sampleSecretVaultHeight(x, z, refFootY) {
+  if (!secretVaultGroup) return null;
+  if (Math.hypot(x - secretVaultPos.x, z - secretVaultPos.z) > 7.5) return null;
+  const { lx, lz } = worldToVaultLocal(x, z);
+  if (Math.abs(lx) > 3.1 || lz > 4.9 || lz < -5.5) return null;
+  let ly = null;
+  if (lz >= 0.45 && lz <= 2.58 && Math.abs(lx) <= 2.82) ly = 0.18;
+  else if (lz > 2.58 && lz <= 4.78 && Math.abs(lx) <= 3.00) {
+    const t = THREE.MathUtils.clamp((lz - 2.58) / 2.20, 0, 1);
+    ly = THREE.MathUtils.lerp(0.18, -0.62, t);
+  } else if (secretVaultOpen > 0.65 && lz >= -5.0 && lz < 0.45 && Math.abs(lx) <= 1.65) {
+    ly = 0.18 - Math.max(0, -0.8 - lz) * 0.30;
+  }
+  if (ly === null) return null;
+  const wy = secretVaultPos.y + ly;
+  return wy <= refFootY + AUTO_STEP_UP + 0.25 ? { y: wy, surface: 'stone' } : null;
+}
+
+// Pixel-tight solid collision matching visual rock/doors/pillars/braziers ONLY (ZERO invisible walls!)
+function testSecretVaultCollision(nx, nz, footY) {
+  if (!secretVaultGroup) return false;
+  if (Math.hypot(nx - secretVaultPos.x, nz - secretVaultPos.z) > 8.6) return false;
+  if (footY > secretVaultPos.y + 6.4 || footY < secretVaultPos.y - 2.5) return false;
+  const { lx, lz } = worldToVaultLocal(nx, nz);
+  const p = PLAYER_RADIUS;
+
+  for (const s of [-1, 1]) {
+    if (Math.hypot(lx - s * 2.38, lz - 2.02) < 0.46 + p) return true;
+  }
+  if (lx > -2.85 - p && lx < -1.62 + p && lz > -1.25 - p && lz < 1.50 + p) return true;
+  if (lx > 1.62 - p && lx < 2.85 + p && lz > -1.25 - p && lz < 1.50 + p) return true;
+  if (secretVaultOpen < 0.65 && Math.abs(lx) < 1.72 + p && lz > -0.10 - p && lz < 0.72 + p) return true;
+  if (lx > -4.95 - p && lx < -1.95 + p && lz > -2.45 - p && lz < 0.65 + p) return true;
+  if (lx > 1.95 - p && lx < 4.95 + p && lz > -2.45 - p && lz < 0.65 + p) return true;
+  if (Math.abs(lx) < 5.15 + p && lz > -7.25 - p && lz < -1.05 + p) {
+    if (!(secretVaultOpen >= 0.65 && Math.abs(lx) < 1.55 && lz > -5.15)) return true;
+  }
+  return false;
+}
+
+function pushOutSecretVault(posObj, footY) {
+  if (!secretVaultGroup) return;
+  if (Math.hypot(posObj.x - secretVaultPos.x, posObj.z - secretVaultPos.z) > 8.6) return;
+  if (footY > secretVaultPos.y + 6.4 || footY < secretVaultPos.y - 2.5) return;
+  const loc = worldToVaultLocal(posObj.x, posObj.z);
+  const p = PLAYER_RADIUS;
+  let lx = loc.lx, lz = loc.lz, changed = false;
+  if (secretVaultOpen < 0.65 && Math.abs(lx) < 1.72 + p && lz > -0.10 - p && lz < 0.72 + p) {
+    lz = lz >= 0.30 ? 0.74 + p : -0.12 - p; changed = true;
+  }
+  if (Math.abs(lx) < 5.15 + p && lz > -7.25 - p && lz < -1.05 + p) {
+    if (!(secretVaultOpen >= 0.65 && Math.abs(lx) < 1.55 && lz > -5.15)) {
+      const dF = Math.abs(-1.05 + p - lz), dB = Math.abs(lz - (-7.25 - p));
+      const dL = Math.abs(lx - (-5.15 - p)), dR = Math.abs(5.15 + p - lx);
+      const m = Math.min(dF, dB, dL, dR);
+      if (m === dF) lz = -1.03 + p;
+      else if (m === dB) lz = -7.27 - p;
+      else if (m === dL) lx = -5.17 - p;
+      else lx = 5.17 + p;
+      changed = true;
+    }
+  }
+  if (changed) {
+    const w = vaultLocalToWorld(lx, lz);
+    posObj.x = w.x; posObj.z = w.z;
+  }
 }
 
 function updateSecretVault(dt, elapsed) {
@@ -6116,27 +6466,53 @@ function updateSecretVault(dt, elapsed) {
   if (secretVaultLeftDoor) secretVaultLeftDoor.position.x = -0.85 - secretVaultOpen * 1.48;
   if (secretVaultRightDoor) secretVaultRightDoor.position.x = 0.85 + secretVaultOpen * 1.48;
   if (secretVaultRuneMat) {
-    const pulse = 0.65 + 0.55 * (0.5 + 0.5 * Math.sin(elapsed * 2.1));
+    const pulse = 0.68 + 0.55 * (0.5 + 0.5 * Math.sin(elapsed * 2.1));
     secretVaultRuneMat.emissiveIntensity = secretVaultUnlocked ? 1.85 : pulse;
   }
   for (let i = 0; i < secretVaultFlameMats.length; i++) {
     const f = secretVaultFlameMats[i];
-    const flick = 1.55 + 0.55 * Math.sin(elapsed * 7.5 + f.phase) + 0.25 * Math.sin(elapsed * 13.3 + f.phase);
-    f.mat.emissiveIntensity = flick;
-    if (f.mesh) f.mesh.scale.y = 1.32 + 0.24 * Math.sin(elapsed * 9.2 + f.phase);
+    if (f.light) {
+      f.light.intensity = (qualityMode === 'low' ? 0 : 2.9) + Math.sin(elapsed * 8.4 + f.phase) * 0.65 + Math.sin(elapsed * 15.1 + f.phase) * 0.30;
+    } else if (f.mesh) {
+      const sy = (f.isCore ? 0.92 : 0.96) + Math.sin(elapsed * 9.5 + f.phase) * 0.24 + Math.cos(elapsed * 14.7 + f.phase) * 0.12;
+      const sx = 0.92 + Math.sin(elapsed * 7.8 + f.phase) * 0.11;
+      f.mesh.scale.set(sx, Math.max(0.55, sy), sx);
+      f.mesh.position.x = f.baseX + Math.sin(elapsed * 6.2 + f.phase) * 0.04;
+      f.mesh.rotation.z = Math.sin(elapsed * 5.8 + f.phase) * 0.18;
+    }
   }
+  for (let i = 0; i < secretVaultEmbers.length; i++) {
+    const e = secretVaultEmbers[i];
+    const u = ((elapsed * e.spd + e.ph) % 1.0 + 1.0) % 1.0;
+    e.mesh.position.set(
+      e.cx + Math.sin(elapsed * 3.2 + e.ph * 5) * e.sway,
+      e.baseY + u * 2.25,
+      e.cz + Math.cos(elapsed * 2.7 + e.ph * 4) * e.sway * 0.6
+    );
+    const sc = (1.0 - u) * 1.1;
+    e.mesh.scale.setScalar(Math.max(0.05, sc));
+  }
+
   let showVaultHint = false;
   if (walkMode && !playerInsideMosque && !activeWalkHouseId) {
     const d = Math.hypot(camera.position.x - secretVaultPos.x, camera.position.z - secretVaultPos.z);
-    if (d < 5.2) {
+    if (d < 11.0 && soundEnabled && audioCtx?.state === 'running') {
+      vaultCrackleTimer -= dt;
+      if (vaultCrackleTimer <= 0) {
+        vaultCrackleTimer = 0.14 + Math.random() * 0.26;
+        playVaultFireCrackle(Math.max(0.08, 1.0 - d / 11.5));
+      }
+    }
+    if (d < 6.0) {
       const hintEl = document.getElementById('mosque-hud-hint');
       if (hintEl) {
         hintEl.textContent = secretVaultUnlocked
-          ? '🪨 بوابة المخبأ السري مفتوحة — استعد للنزول إلى العالم السفلي'
-          : '🔒 بوابة حجرية مختومة خلف الجبل — هل يُفتح المخبأ السري في الحلقات القادمة؟';
+          ? '🪨 المخبأ السري مفتوح — استعد للنزول إلى العالم السفلي!'
+          : '🔒 المخبأ السري — مقفول حالياً، هيتفتح مع أحداث الحلقات الجاية!';
         hintEl.style.display = 'block';
         showVaultHint = true;
       }
+      triggerDiscovery('secret_vault', '🧭 اكتشفت المخبأ السري خلف الجبل!');
     }
   }
   secretVaultHintVisible = showVaultHint;
@@ -6841,10 +7217,11 @@ document.querySelectorAll('.time-now-trigger').forEach((b) => b.addEventListener
 // 8. Independent Landmarks, 360° House Orbit, Search & Live-Angle Story Card
 // ---------------------------------------------------------------------------
 const LANDMARKS = {
-  mosque:    { pos: new THREE.Vector3(26, 20, 52),  target: new THREE.Vector3(0, 8, 0),    icon: '🕌' },
-  mountain:  { pos: new THREE.Vector3(46, 38, -14), target: new THREE.Vector3(0, 17, -76), icon: '⛰️' },
-  waterfall: { pos: new THREE.Vector3(26, 20, -18), target: new THREE.Vector3(0, 12, -58), icon: '💧' },
-  pier:      { pos: new THREE.Vector3(22, 13, 186), target: new THREE.Vector3(0, 2.5, 148), icon: '⚓' },
+  mosque:       { pos: new THREE.Vector3(26, 20, 52),  target: new THREE.Vector3(0, 8, 0),    icon: '🕌' },
+  mountain:     { pos: new THREE.Vector3(46, 38, -14), target: new THREE.Vector3(0, 17, -76), icon: '⛰️' },
+  waterfall:    { pos: new THREE.Vector3(26, 20, -18), target: new THREE.Vector3(0, 12, -58), icon: '💧' },
+  pier:         { pos: new THREE.Vector3(22, 13, 186), target: new THREE.Vector3(0, 2.5, 148), icon: '⚓' },
+  secret_vault: { pos: new THREE.Vector3(26, 5.5, -135), target: new THREE.Vector3(21.7, 3.0, -124.4), icon: '🔒' },
 };
 
 function selectLandmark(key) {
@@ -6861,6 +7238,16 @@ function selectLandmark(key) {
     title = '🕌 ساحة المسجد';
     namedBy = 'متاح للتسمية';
     subtitle = 'مستنية أوّل مؤسّس يبني المسجد باسمه';
+  } else if (key === 'secret_vault') {
+    const fx = Math.sin(secretVaultFacingAng), fz = Math.cos(secretVaultFacingAng);
+    const rx = fz, rz = -fx;
+    cfg.pos.set(secretVaultPos.x + fx * 12.2 + rx * 2.2, secretVaultPos.y + 3.6, secretVaultPos.z + fz * 12.2 + rz * 2.2);
+    cfg.target.set(secretVaultPos.x, secretVaultPos.y + 2.2, secretVaultPos.z);
+    title = secretVaultUnlocked ? '🪨 بوابة المخبأ السري (مفتوحة)' : '🔒 المخبأ السري خلف الجبل';
+    namedBy = 'لغز الحلقات القادمة';
+    subtitle = secretVaultUnlocked
+      ? 'انزلت الأختام الحجرية — استعد لاستكشاف العالم السفلي!'
+      : 'بوابة بازلتية مختومة بأختام زمردية ومشعلين مضيئين — مقفولة حالياً وهتتفتح مع أحداث الحلقات الجاية!';
   }
   const safeNamedBy = String(namedBy)
     .replace(/&/g, '&amp;')
@@ -6893,6 +7280,11 @@ function flyTo(pos, target, duration = null) {
 
 function showPlotCard(pl, focusedExtra = null, updateHash = true) {
   selectedPlot = pl;
+  if (pl && pl.id) {
+    myPlotId = Number(pl.id);
+    try { localStorage.setItem('nizamy_my_plot_id', String(myPlotId)); } catch {}
+    syncFastTravelButtons();
+  }
   document.getElementById('landmark-card').classList.remove('open');
   document.getElementById('landmarks-menu')?.classList.remove('open');
   document.getElementById('pc-name').textContent = pl.name;
@@ -7365,6 +7757,18 @@ function sampleGround(x, z, refFootY = 6.0) {
     }
   }
 
+  // Analytical zero-jitter height check for walkable houses & exterior staircases!
+  const wh = sampleWalkableHouseHeight(x, z, refFootY);
+  if (wh && (!best || wh.y >= best.y - 0.05)) {
+    return { y: wh.y, normalY: 1.0, surface: wh.surface, inWater: wh.surface === 'water', waterSurfaceY: wh.y, r, shoreR };
+  }
+
+  // Analytical ground-level steps & apron of the Back-Mountain Secret Vault
+  const vh = sampleSecretVaultHeight(x, z, refFootY);
+  if (vh && (!best || vh.y >= best.y - 0.05)) {
+    return { y: vh.y, normalY: 1.0, surface: 'stone', inWater: false, waterSurfaceY: 0.06, r, shoreR };
+  }
+
   // Analytical walkable villa/cottage front verandas & low steps (<= 0.55m)
   for (let i = 0; i < buildingColliders.length; i++) {
     const c = buildingColliders[i];
@@ -7434,6 +7838,9 @@ function hitsSolidObstacle(nx, nz, footY) {
   // 2a) Hollow Walk-Inside Multi-Story Houses collision (walls, balconies, railings + bidirectional doors!)
   if (testWalkableHouseCollision(nx, nz, footY)) return true;
 
+  // 2a-bis) Solid Back-Mountain Secret Vault collision (tightly fitted to doors, pillars, braziers & rear cliff!)
+  if (testSecretVaultCollision(nx, nz, footY)) return true;
+
   // 2b) Solid Arabian Sailboat AABB beside the pier
   if (boatBoxCollider) {
     const pad = PLAYER_RADIUS;
@@ -7496,6 +7903,8 @@ function pushOutSolid(posObj, footY) {
         posObj.x = w.x; posObj.z = w.z;
       }
     }
+    // Solid push-out for Back-Mountain Secret Vault cliff body & sealed doors
+    pushOutSecretVault(posObj, footY);
     if (boatBoxCollider) {
       const pad = PLAYER_RADIUS;
       const minX = boatBoxCollider.min.x - pad, maxX = boatBoxCollider.max.x + pad;
@@ -7579,6 +7988,8 @@ function exitWalkMode() {
   if (document.pointerLockElement === canvas) { try { document.exitPointerLock?.(); } catch {} }
   controls.enabled = true;
   document.getElementById('walk-hud').classList.remove('open');
+  document.getElementById('house-floor-bar')?.classList.remove('open');
+  if (photoMode) setPhotoMode(false);
   const mh = document.getElementById('mosque-hud-hint'); if (mh) mh.style.display = 'none';
   document.getElementById('walk-toggle').classList.remove('active');
   camera.position.set(0, 108, 295); controls.target.set(0, 8, 0); controls.update();
@@ -7626,6 +8037,8 @@ window.addEventListener('keydown', (e) => {
   const typing = tag === 'input' || tag === 'textarea' || tag === 'select';
   if (e.code === 'Escape') {
     if (typing) { document.activeElement.blur(); return; }
+    if (photoMode) { setPhotoMode(false); return; }
+    if (document.getElementById('ios-install-modal')?.classList.contains('open')) { document.getElementById('ios-install-modal').classList.remove('open'); return; }
     if (sailingMode) { exitSailingMode(); return; }
     if (walkMode && document.pointerLockElement === canvas) { try { document.exitPointerLock?.(); } catch {} return; }
     if (document.getElementById('story-modal')?.classList.contains('open')) { document.getElementById('story-modal').classList.remove('open'); return; }
@@ -8287,6 +8700,12 @@ function animate() {
     camera.position.x += shakeX;
     camera.rotation.set(walkPitch, walkYaw, 0);
 
+    // Walk-mode summit achievement discovery toast!
+    if (mountainSummitPos && walkFootY >= mountainSummitPos.y - 2.2 &&
+        Math.hypot(camera.position.x - mountainSummitPos.x, camera.position.z - mountainSummitPos.z) < 5.5) {
+      triggerDiscovery('mountain_summit', '⛰️ وصلت لقمة جبل نظامي!');
+    }
+
     // Walk-mode proximity prompt to board nearby boat
     let bestNear = null, bestNearD = 15.0;
     for (let i = 0; i < mooredBoats.length; i++) {
@@ -8642,8 +9061,16 @@ function animate() {
 
   renderer.render(scene, camera);
   nameplateFrameCounter++;
-  if (qualityMode !== 'low' || nameplateFrameCounter % 2 === 0) {
+  const npSkip = qualityMode === 'low' ? 2 : (isTouchDevice() ? 2 : 1);
+  if (nameplateFrameCounter % npSkip === 0) {
     updateFloatingNameplates();
+  }
+  if (minimapOpen && walkMode) {
+    const nowM = performance.now();
+    if (nowM - minimapLastDraw > 66) {
+      minimapLastDraw = nowM;
+      drawMiniMap();
+    }
   }
 
   // Auto-Step-Down Quality Monitor (high -> medium -> low after 2.5s below 22 FPS, unless manually locked)
@@ -9070,6 +9497,294 @@ window.__setQualityMode = (m) => applyQualityMode(m, false);
 window.__enterWalkMode = enterWalkMode;
 window.__triggerWalkJump = triggerWalkJump;
 window.__applyLiveData = (d) => { applyLiveData(d); renderer.render(scene, camera); };
+
+// ---------------------------------------------------------------------------
+// 12. v5.9 Upgrades: PWA Install, Fullscreen, Floor Teleport, Mini-Map, Photo Mode, Fast Travel & Discovery Toasts
+// ---------------------------------------------------------------------------
+function playVaultFireCrackle(vol = 0.5) {
+  if (!audioCtx || !soundEnabled || audioCtx.state !== 'running' || !masterGain) return;
+  const buf = getWarmNoiseBuf();
+  if (!buf) return;
+  const now = audioCtx.currentTime;
+  const src = audioCtx.createBufferSource();
+  src.buffer = buf;
+  const bp = audioCtx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(1400 + Math.random() * 1400, now);
+  bp.Q.setValueAtTime(3.2, now);
+  const g = audioCtx.createGain();
+  const peak = Math.min(0.08, 0.045 * vol);
+  g.gain.setValueAtTime(0.0001, now);
+  g.gain.exponentialRampToValueAtTime(peak, now + 0.006);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.032 + Math.random() * 0.025);
+  src.connect(bp); bp.connect(g); g.connect(masterGain);
+  src.start(now, Math.random() * 0.14, 0.08);
+}
+
+function triggerDiscovery(key, message) {
+  if (!key || discoveredKeys.has(key)) return;
+  discoveredKeys.add(key);
+  try { localStorage.setItem('nizamy_discoveries', JSON.stringify([...discoveredKeys])); } catch {}
+  const el = document.getElementById('explorer-toast');
+  if (!el) return;
+  el.textContent = message;
+  el.classList.add('show');
+  if (explorerToastTimer) clearTimeout(explorerToastTimer);
+  explorerToastTimer = setTimeout(() => el.classList.remove('show'), 4200);
+}
+
+function syncFastTravelButtons() {
+  const show = Boolean(myPlotId && basePlotsById.has(myPlotId));
+  const b1 = document.getElementById('fast-travel-home-btn');
+  const b2 = document.getElementById('walk-home-btn');
+  if (b1) b1.hidden = !show;
+  if (b2) b2.hidden = !show;
+}
+
+function fastTravelToPlot(targetId) {
+  const pid = Number(targetId);
+  if (!pid) return false;
+  const h = walkableHouseRecords.find((r) => r.id === pid);
+  const pl = basePlotsById.get(pid);
+  if (!pl) return false;
+  closeToolsDrawer();
+  document.getElementById('plot-card')?.classList.remove('open', 'expanded');
+  if (!walkMode) enterWalkMode();
+  if (h) {
+    const lz = h.isVilla ? 3.2 : 2.6;
+    const lx = h.isVilla ? -1.18 : 0.0;
+    const wx = h.x + (lx * h.cos + lz * h.sin) * h.sc;
+    const wz = h.z + (-lx * h.sin + lz * h.cos) * h.sc;
+    const tx = h.x + (lx * h.cos + 0.0 * h.sin) * h.sc;
+    const tz = h.z + (-lx * h.sin + 0.0 * h.cos) * h.sc;
+    const g = sampleGround(wx, wz, h.baseY + 2.0);
+    walkFootY = g.y; jumpVelocity = 0; isGrounded = true;
+    camera.position.set(wx, walkFootY + WALK_EYE_HEIGHT, wz);
+    walkYaw = Math.atan2(-(tx - wx), -(tz - wz)); walkPitch = 0.06;
+    camera.rotation.set(walkPitch, walkYaw, 0);
+  } else {
+    const wx = pl.x, wz = -pl.y + 4.8;
+    const g = sampleGround(wx, wz, pl.z + 2.0);
+    walkFootY = g.y; jumpVelocity = 0; isGrounded = true;
+    camera.position.set(wx, walkFootY + WALK_EYE_HEIGHT, wz);
+    walkYaw = 0; walkPitch = 0.06;
+    camera.rotation.set(walkPitch, walkYaw, 0);
+  }
+  return true;
+}
+
+function fastTravelToMyHome() {
+  return fastTravelToPlot(myPlotId);
+}
+
+function teleportHouseFloor(delta) {
+  const h = activeWalkHouseRec;
+  if (!h || !h.floors || h.floors.length < 2) return null;
+  const lyNow = (walkFootY - h.baseY) / h.sc;
+  let curIdx = 0;
+  for (let k = 0; k < h.floors.length; k++) {
+    if (lyNow >= h.floors[k].y - 0.85) curIdx = k;
+  }
+  const nextIdx = THREE.MathUtils.clamp(curIdx + delta, 0, h.floors.length - 1);
+  if (nextIdx === curIdx) return h.floors[curIdx];
+  const fl = h.floors[nextIdx];
+  const wx = h.x + (fl.spawnLx * h.cos + fl.spawnLz * h.sin) * h.sc;
+  const wz = h.z + (-fl.spawnLx * h.sin + fl.spawnLz * h.cos) * h.sc;
+  walkFootY = h.baseY + fl.y * h.sc;
+  jumpVelocity = 0; isGrounded = true;
+  camera.position.set(wx, walkFootY + WALK_EYE_HEIGHT, wz);
+  updateWalkableHouses(0.016);
+  return fl;
+}
+
+function setPhotoMode(on) {
+  photoMode = Boolean(on);
+  document.body.classList.toggle('photo-mode', photoMode);
+  const btn = document.getElementById('photo-mode-btn');
+  if (btn) btn.classList.toggle('active', photoMode);
+}
+
+function toggleFullscreen() {
+  try {
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+      (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
+    } else {
+      const el = document.documentElement;
+      (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el);
+    }
+  } catch {}
+}
+
+function drawMiniMap() {
+  const cv = document.getElementById('minimap-canvas');
+  if (!cv) return;
+  const ctx = cv.getContext('2d');
+  if (!ctx) return;
+  const W = cv.width, H = cv.height, cx = W * 0.5, cy = H * 0.5;
+  const scale = 0.56; // maps ±170m across 200px circular radar
+  ctx.clearRect(0, 0, W, H);
+  // Deep ocean background
+  ctx.fillStyle = '#061A20';
+  ctx.beginPath(); ctx.arc(cx, cy, cx - 2, 0, Math.PI * 2); ctx.fill();
+  // Island shore silhouette
+  ctx.fillStyle = '#184C37';
+  ctx.strokeStyle = '#6AC49B';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = 0; i <= 48; i++) {
+    const th = (i / 48) * Math.PI * 2;
+    const sr = shoreRAt(th) * scale;
+    const mx = cx + Math.cos(th) * sr;
+    const my = cy - Math.sin(th) * sr;
+    if (i === 0) ctx.moveTo(mx, my); else ctx.lineTo(mx, my);
+  }
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  // Mountain footprint
+  ctx.fillStyle = '#3E484B';
+  ctx.beginPath();
+  const ms = mountainSummitPos || { x: 0, z: -88 };
+  ctx.arc(cx + ms.x * scale, cy + ms.z * scale, 22, 0, Math.PI * 2); ctx.fill();
+  // Pier
+  ctx.strokeStyle = '#C99862'; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(cx, cy + 125 * scale); ctx.lineTo(cx, cy + 165 * scale); ctx.stroke();
+  // Grand Mosque marker
+  ctx.fillStyle = '#0BE78A';
+  ctx.beginPath(); ctx.arc(cx, cy, 5.5, 0, Math.PI * 2); ctx.fill();
+  // Secret Vault '?' marker behind mountain
+  const vx = cx + secretVaultPos.x * scale, vy = cy + secretVaultPos.z * scale;
+  ctx.fillStyle = '#FABE23';
+  ctx.font = 'bold 14px Cairo, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(secretVaultUnlocked ? '◆' : '؟', vx, vy);
+  // Saved home marker
+  if (myPlotId && basePlotsById.has(myPlotId)) {
+    const pl = basePlotsById.get(myPlotId);
+    ctx.fillStyle = '#5EEAD4';
+    ctx.beginPath(); ctx.arc(cx + pl.x * scale, cy - pl.y * scale, 4, 0, Math.PI * 2); ctx.fill();
+  }
+  // Player arrow + FOV cone
+  const px = cx + camera.position.x * scale;
+  const py = cy + camera.position.z * scale;
+  const fx = -Math.sin(walkYaw), fz = -Math.cos(walkYaw);
+  const ang = Math.atan2(fz, fx);
+  ctx.fillStyle = 'rgba(255,255,255,0.22)';
+  ctx.beginPath(); ctx.moveTo(px, py); ctx.arc(px, py, 16, ang - 0.5, ang + 0.5); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  ctx.moveTo(px + fx * 6, py + fz * 6);
+  ctx.lineTo(px - fx * 4 - fz * 4, py - fz * 4 + fx * 4);
+  ctx.lineTo(px - fx * 4 + fz * 4, py - fz * 4 - fx * 4);
+  ctx.closePath(); ctx.fill();
+}
+
+// Wire v5.9 UI Controls
+document.getElementById('floor-up-btn')?.addEventListener('click', (e) => { e.stopPropagation(); teleportHouseFloor(1); });
+document.getElementById('floor-down-btn')?.addEventListener('click', (e) => { e.stopPropagation(); teleportHouseFloor(-1); });
+document.getElementById('minimap-toggle-btn')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  minimapOpen = !minimapOpen;
+  document.getElementById('minimap-wrap')?.classList.toggle('open', minimapOpen);
+  e.currentTarget.classList.toggle('active', minimapOpen);
+  if (minimapOpen) drawMiniMap();
+});
+document.getElementById('photo-mode-btn')?.addEventListener('click', (e) => { e.stopPropagation(); setPhotoMode(true); });
+document.getElementById('photo-exit-btn')?.addEventListener('click', (e) => { e.stopPropagation(); setPhotoMode(false); });
+document.getElementById('fullscreen-btn')?.addEventListener('click', toggleFullscreen);
+document.getElementById('walk-fs-btn')?.addEventListener('click', (e) => { e.stopPropagation(); toggleFullscreen(); });
+document.getElementById('fast-travel-home-btn')?.addEventListener('click', fastTravelToMyHome);
+document.getElementById('walk-home-btn')?.addEventListener('click', (e) => { e.stopPropagation(); fastTravelToMyHome(); });
+document.getElementById('pc-walk-home')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (selectedPlot?.id) fastTravelToPlot(selectedPlot.id);
+});
+document.getElementById('ios-install-close')?.addEventListener('click', () => document.getElementById('ios-install-modal')?.classList.remove('open'));
+const isInAppBrowser = () => /Instagram|FBAN|FBAV|Messenger|BytedanceWebview|TikTok|Line\//i.test(navigator.userAgent || '');
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstallPrompt = e; });
+document.getElementById('pwa-install-btn')?.addEventListener('click', async () => {
+  const titleEl = document.getElementById('ios-install-title');
+  const stepsEl = document.getElementById('ios-install-steps');
+  if (isInAppBrowser()) {
+    if (titleEl) titleEl.textContent = '🌐 افتح الجزيرة في المتصفح لتثبيتها';
+    if (stepsEl) stepsEl.innerHTML = '<li>متصفح إنستجرام الداخلي يمنع تثبيت التطبيقات وحفظ الستوري مباشرة.</li><li>اضغط على <b>⋮</b> أو أيقونة المشاركة فوق واختر <b>«الفتح في المتصفح»</b> (Open in Chrome / Safari).</li><li>بعدها اضغط <b>«📲 ثبّت كتطبيق»</b> لتفتح معاك بملء الشاشة!</li>';
+    document.getElementById('ios-install-modal')?.classList.add('open');
+    return;
+  }
+  if (deferredInstallPrompt) {
+    try { deferredInstallPrompt.prompt(); await deferredInstallPrompt.userChoice; } catch {}
+    deferredInstallPrompt = null;
+  } else {
+    if (titleEl) titleEl.textContent = '📲 ثبّت جزيرة نظامي على جهازك';
+    if (stepsEl) stepsEl.innerHTML = '<li>اضغط على زر المشاركة <b>(Share ⬆️)</b> في شريط Safari.</li><li>اختر <b>«إضافة إلى الشاشة الرئيسية»</b> (Add to Home Screen).</li><li>افتحها من الأيقونة الجديدة بملء الشاشة تماماً بدون أشرطة المتصفح!</li>';
+    document.getElementById('ios-install-modal')?.classList.add('open');
+  }
+});
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+syncFastTravelButtons();
+
+// v5.9 verification helpers
+window.__getPerfStats = () => ({
+  drawCalls: renderer.info.render.calls,
+  triangles: renderer.info.render.triangles,
+  walkableMeshCount: walkableMeshes.length,
+  walkableHouseCount: walkableHouseRecords.length,
+  mergedHouseDrawCalls: walkableHousesGroup.children.reduce((acc, g) => acc + g.children.length, 0),
+});
+window.__testExteriorStairs = (plotId = 1) => {
+  const h = walkableHouseRecords.find((r) => r.id === Number(plotId));
+  if (!h) return null;
+  const pts = [
+    ['groundEntry', -1.80, 0.22, -2.47],
+    ['flight1Low',  -0.90, 0.30, -2.47],
+    ['flight1Mid',  -0.12, 1.15, -2.47],
+    ['flight1Top',   1.05, 1.95, -2.47],
+    ['landingR2',    1.62, 2.52, -2.47],
+    ['floor2Room',   0.00, 2.52, -0.35],
+    ['landingL2',   -1.62, 2.52, -2.47],
+    ['flight2Mid',   0.00, 3.45, -2.47],
+    ['landingR3',    1.62, 4.82, -2.47],
+    ['floor3Room',   0.00, 4.82, -0.35],
+  ];
+  if (h.hasFloor4) {
+    pts.push(['landingL3', -1.62, 4.82, -2.47], ['flight3Mid', 0.00, 5.75, -2.47], ['landingR4', 1.44, 7.12, -2.47], ['floor4Pent', 0.00, 7.12, -0.55]);
+  }
+  const res = [];
+  for (const [label, lx, refLy, lz] of pts) {
+    const wx = h.x + (lx * h.cos + lz * h.sin) * h.sc;
+    const wz = h.z + (-lx * h.sin + lz * h.cos) * h.sc;
+    const g = sampleWalkableHouseHeight(wx, wz, h.baseY + refLy * h.sc);
+    res.push({ label, ly: g ? Number(((g.y - h.baseY) / h.sc).toFixed(2)) : null, surf: g?.surface || null });
+  }
+  return res;
+};
+window.__testVaultCollision = () => {
+  const stepPt = vaultLocalToWorld(0, 3.6);
+  const apronPt = vaultLocalToWorld(0, 1.6);
+  const frontDoorPt = vaultLocalToWorld(0, 0.35);
+  const backCliffPt = vaultLocalToWorld(0, -3.5);
+  const sideClearPt = vaultLocalToWorld(3.9, 3.2);
+  const fy = secretVaultPos.y + 0.18;
+  return {
+    stepHeight: sampleSecretVaultHeight(stepPt.x, stepPt.z, secretVaultPos.y),
+    apronHeight: sampleSecretVaultHeight(apronPt.x, apronPt.z, secretVaultPos.y),
+    stepsBlocked: testSecretVaultCollision(stepPt.x, stepPt.z, secretVaultPos.y - 0.3),
+    apronBlocked: testSecretVaultCollision(apronPt.x, apronPt.z, fy),
+    frontDoorBlocked: testSecretVaultCollision(frontDoorPt.x, frontDoorPt.z, fy),
+    backCliffBlocked: testSecretVaultCollision(backCliffPt.x, backCliffPt.z, fy),
+    sideClearBlocked: testSecretVaultCollision(sideClearPt.x, sideClearPt.z, fy),
+  };
+};
+window.__setMiniMapOpen = (open) => {
+  minimapOpen = Boolean(open);
+  document.getElementById('minimap-wrap')?.classList.toggle('open', minimapOpen);
+  document.getElementById('minimap-toggle-btn')?.classList.toggle('active', minimapOpen);
+  if (minimapOpen) drawMiniMap();
+};
+window.__setPhotoMode = setPhotoMode;
+window.__openToolsDrawer = () => {
+  document.getElementById('tools-drawer')?.classList.add('open');
+  document.getElementById('drawer-backdrop')?.classList.add('open');
+};
 
 loadWorld().then(() => { applyUrlHash(); animate(); }).catch((err) => {
   console.error('Failed to load Nizamy Island:', err);

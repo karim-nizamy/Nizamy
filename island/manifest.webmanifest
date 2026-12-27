@@ -1,0 +1,29 @@
+{
+  "name": "جزيرة نظامي — 1,000 بيت تفاعلي 3D",
+  "short_name": "جزيرة نظامي",
+  "description": "استكشف جزيرة نظامي ثلاثية الأبعاد، ادخل المسجد والبيوت متعددة الأدوار، وأبحر حول الجزيرة.",
+  "dir": "rtl",
+  "lang": "ar",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#061410",
+  "theme_color": "#061410",
+  "categories": ["entertainment", "lifestyle"],
+  "icons": [
+    {
+      "src": "./assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
