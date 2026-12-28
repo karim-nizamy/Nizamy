@@ -142,13 +142,6 @@ function updateCountdowns() {
   document.getElementById('ramadan-chip').textContent = ramTxt;
   const drRam = document.getElementById('dr-ramadan-chip');
   if (drRam) drRam.textContent = ramTxt;
-  const remMs = Math.max(0, waveTargetMs - now.getTime());
-  const d = Math.floor(remMs / 86400000);
-  const h = Math.floor((remMs % 86400000) / 3600000);
-  const waveTxt = `🎬 الحلقة القادمة: ${d}ي ${h}س`;
-  document.getElementById('wave-chip').textContent = waveTxt;
-  const drWave = document.getElementById('dr-wave-chip');
-  if (drWave) drWave.textContent = waveTxt;
 }
 updateCountdowns();
 
@@ -765,8 +758,9 @@ let vaultCrackleTimer = 0;
 
 // v5.9 UX & Feature State (PWA, Floor Bar, Mini-Map, Photo Mode, Fast Travel Home, Explorer Toasts)
 let deferredInstallPrompt = null;
-let photoMode = false;
-let minimapOpen = false;
+let minimapOpen = true;
+let fullMapOpen = false;
+let promenadeRampSamples = null;
 let minimapLastDraw = 0;
 let myPlotId = Number(localStorage.getItem('nizamy_my_plot_id') || '0') || null;
 let discoveredKeys = new Set();
@@ -4178,14 +4172,15 @@ float mzNoise(vec2 p) {
     });
   }
 
-  // Build smooth wooden ramp + steps onto the pier & replace old boat with Arabian sailboat
+  // Build smooth wooden ramp onto the pier & continuous stone promenade ramp up to Central Plaza
   buildPierRampAndBoat(pierWoodMatRef);
+  buildMainPromenadeRamp();
   buildAppleOrchardsAndArbors();
   buildWaterfallFlowAndMist(terrainGltf.scene);
   buildMountainWaterfallLights(terrainGltf.scene);
   buildContinuousRiver(terrainGltf.scene);
   buildMountainSpiralTrail(terrainGltf.scene);
-  buildSecretMountainVault();
+  buildSecretMountainVault(terrainGltf.scene);
   try {
     await Promise.race([
       document.fonts.load("700 46px 'AmiriCalligraphy'"),
@@ -4816,20 +4811,25 @@ function buildPierRampAndBoat(baseWoodMat) {
   scene.add(rampWalk);
   walkableMeshes.push(rampWalk);
 
-  // Visible wooden ramp + 8 beveled planks, stringers, posts & rope handrails
+  // Visible continuous smooth wooden ramp deck + flush plank seams, stringers, posts & rope handrails
   const rampGroup = new THREE.Group();
-  const steps = 8;
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps;
+  const deckSlab = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.16, rampLen + 0.35), woodMat);
+  deckSlab.position.set(0, (beachY + deckY) * 0.5 - 0.05, (beachZ + pierStartZ + 0.35) * 0.5);
+  deckSlab.rotation.x = -slopeAngle;
+  deckSlab.castShadow = true; deckSlab.receiveShadow = true;
+  deckSlab.userData.landmarkKey = 'pier';
+  rampGroup.add(deckSlab);
+  landmarkMeshes.push(deckSlab);
+  // Subtle flush plank trim joints (non-stepped, +0.004m)
+  const jointMat = darkWoodMat;
+  for (let i = 1; i < 9; i++) {
+    const t = i / 9;
     const pz = beachZ + dz * t;
     const py = beachY + dy * t;
-    const plank = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.14, (rampLen / steps) + 0.14), i % 2 === 0 ? woodMat : trimWoodMat);
-    plank.position.set(0, py - 0.04, pz);
-    plank.rotation.x = -slopeAngle;
-    plank.castShadow = true; plank.receiveShadow = true;
-    plank.userData.landmarkKey = 'pier';
-    rampGroup.add(plank);
-    landmarkMeshes.push(plank);
+    const jStrip = new THREE.Mesh(new THREE.BoxGeometry(4.06, 0.02, 0.06), jointMat);
+    jStrip.position.set(0, py + 0.025, pz);
+    jStrip.rotation.x = -slopeAngle;
+    rampGroup.add(jStrip);
   }
   for (const sx of [-2.05, 2.05]) {
     const str = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.24, rampLen + 0.4), darkWoodMat);
@@ -5274,11 +5274,11 @@ function buildContinuousRiver(terrainScene) {
     pts.push(new THREE.Vector3(bx, by, bz));
   }
   const lastPt = pts[pts.length - 1];
-  pts.push(new THREE.Vector3(Math.max(142, lastPt.x + 6), 0.34, lastPt.z));
-  pts.push(new THREE.Vector3(158, 0.12, lastPt.z));
+  pts.push(new THREE.Vector3(Math.max(142, lastPt.x + 6), 0.22, lastPt.z));
+  pts.push(new THREE.Vector3(166, 0.048, lastPt.z));
 
   const curve = new THREE.CatmullRomCurve3(pts);
-  const segs = 112;
+  const segs = 120;
   const rPos = [], rUvs = [], rIdx = [];
   const terrainOnly = walkableMeshes.filter((m) => /Island_Land/.test(`${m.parent?.name || ''} ${m.name || ''}`));
   riverSpinePts = [];
@@ -5296,19 +5296,24 @@ function buildContinuousRiver(terrainScene) {
       if (th.length) gY = th[0].point.y;
     }
     groundFloor.push(gY);
-    const oceanY = 0.06;
+    const oceanY = 0.048; // sits cleanly +0.028m above oceanMesh (0.02) with ZERO Z-fighting or drop cliff
     const underBridge = (p.x >= 55 && p.x <= 68);
     let wy = underBridge
       ? Math.max(gY + 0.14, 3.15)
-      : Math.max(p.y, gY + 0.16, oceanY + 0.06);
-    if (t >= 0.94) wy = Math.max(oceanY + 0.06, Math.min(wy, 0.24));
+      : Math.max(p.y, gY + 0.14, oceanY);
+    if (t >= 0.78) {
+      const mT = THREE.MathUtils.smoothstep(t, 0.78, 0.96);
+      wy = THREE.MathUtils.lerp(wy, oceanY, mT);
+    }
     rawHeights.push(wy);
   }
-  // Gentle 3-point smoothing pass while strictly guaranteeing river NEVER dips below sand or ocean!
+  // Gentle 3-point smoothing pass while strictly guaranteeing river stays above land & meets ocean smoothly!
   const smoothY = rawHeights.map((y, i) => {
+    const t = i / segs;
     if (i === 0 || i === segs) return y;
     const avg = (rawHeights[i - 1] + y + rawHeights[i + 1]) / 3;
-    return Math.max(avg, groundFloor[i] + 0.14, 0.12);
+    const floor = t < 0.85 ? (groundFloor[i] + 0.12) : 0.048;
+    return Math.max(avg, floor, 0.048);
   });
 
   for (let i = 0; i <= segs; i++) {
@@ -5318,8 +5323,8 @@ function buildContinuousRiver(terrainScene) {
     const nx = -tan.z, nz = tan.x;
     const nLen = Math.hypot(nx, nz) || 1;
     const px = nx / nLen, pz = nz / nLen;
-    // Smoothly widen river mouth to ~11m half-width (22m wide!) so boats turn & exit effortlessly!
-    const hw = 2.8 + Math.pow(t, 1.75) * 8.2;
+    // Smoothly widen river mouth organically to ~13m half-width so it fans gently into the ocean
+    const hw = 2.8 + Math.pow(t, 1.75) * 10.4;
     const wy = smoothY[i];
     riverSpinePts.push({ x: p.x, y: wy, z: p.z, hw, tx: tan.x, tz: tan.z });
 
@@ -5338,39 +5343,116 @@ function buildContinuousRiver(terrainScene) {
   rGeo.setIndex(rIdx);
   rGeo.computeVertexNormals();
 
-  const rMat = new THREE.MeshStandardMaterial({
-    color: '#2296B2',
-    roughness: 0.11,
-    metalness: 0.08,
-    emissive: '#000000',
-    emissiveIntensity: 0.0,
+  // Custom ShaderMaterial directly synced with oceanUniforms for 100% seamless estuary blend (ZERO sharp cut!)
+  const rMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: oceanUniforms.uTime,
+      uRvTime: riverFlowTime,
+      uSunDir: oceanUniforms.uSunDir,
+      uSunColor: oceanUniforms.uSunColor,
+      uDeepColor: oceanUniforms.uDeepColor,
+      uShallowColor: oceanUniforms.uShallowColor,
+      uFogColor: oceanUniforms.uFogColor,
+      uNightMix: oceanUniforms.uNightMix,
+      uStormMix: oceanUniforms.uStormMix,
+    },
+    transparent: true,
+    depthWrite: false,
     side: THREE.DoubleSide,
-  });
-  rMat.onBeforeCompile = (shader) => {
-    shader.uniforms.uRvTime = riverFlowTime;
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vRvUv;')
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvRvUv = uv;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uRvTime;\nvarying vec2 vRvUv;')
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+    vertexShader: `
+      varying vec2 vRvUv;
+      varying vec3 vWorldPos;
+      void main() {
+        vRvUv = uv;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uRvTime;
+      uniform vec3 uSunDir;
+      uniform vec3 uSunColor;
+      uniform vec3 uDeepColor;
+      uniform vec3 uShallowColor;
+      uniform vec3 uFogColor;
+      uniform float uNightMix;
+      uniform float uStormMix;
+      varying vec2 vRvUv;
+      varying vec3 vWorldPos;
+
+      float shoreR(float th) {
+        return 136.0 * (1.0 + 0.075*sin(2.0*th+0.35) + 0.058*cos(3.0*th-0.85) + 0.036*sin(5.0*th+1.15) + 0.020*cos(7.0*th-0.25));
+      }
+
+      void main() {
+        vec2 p = vWorldPos.xz;
+        float r = length(p);
+        float th = atan(-p.y, p.x);
+        float d = r - shoreR(th);
+        float chop = mix(1.0, 1.75, uStormMix);
+        float spd = mix(1.0, 1.55, uStormMix);
+
+        // Exact ocean color, waves, specular & fog matching oceanMesh pixel-for-pixel
+        float w1 = sin(p.x * 0.12 + uTime * 1.05 * spd) * cos(p.y * 0.10 - uTime * 0.78 * spd);
+        float w2 = sin(p.x * 0.27 - p.y * 0.23 + uTime * 1.45 * spd);
+        float w3 = sin((p.x * 0.45 - p.y * 0.89) * 0.042 + w1 * 1.6 + uTime * 0.95 * spd);
+        vec3 nOcean = normalize(vec3((w1 * 0.044 + w2 * 0.024 + w3 * 0.016) * chop, 1.0, (w1 * 0.036 - w2 * 0.026 - w3 * 0.020) * chop));
+        vec3 v = normalize(cameraPosition - vWorldPos);
+        vec3 oceanCol = mix(uShallowColor, uDeepColor, smoothstep(4.0, 125.0, d));
+        float distFade = 1.0 - smoothstep(140.0, 520.0, d);
+        float swellBand = smoothstep(0.62, 0.98, w3 * 0.5 + 0.5) * 0.055 * distFade * mix(0.6, 1.15, uStormMix);
+        oceanCol = mix(oceanCol, mix(vec3(0.45, 0.88, 0.94), vec3(0.28, 0.44, 0.56), max(uNightMix, uStormMix)), swellBand * smoothstep(8.0, 42.0, d));
+        float waveMod = 1.2 * sin(20.0 * th + uTime * 0.9) + 0.7 * cos(32.0 * th - uTime * 0.7);
+        float shoreFoam = exp(-pow((d - (2.4 + waveMod)) / 3.5, 2.0)) * 0.72;
+        oceanCol = mix(oceanCol, vec3(0.92, 0.98, 0.99), shoreFoam * mix(1.0, 0.26, uNightMix));
+        vec3 h = normalize(normalize(uSunDir) + v);
+        float specOcean = pow(max(0.0, dot(nOcean, h)), mix(84.0, 42.0, uStormMix));
+        oceanCol += uSunColor * specOcean * mix(0.68, 0.24, max(uNightMix, uStormMix * 0.7));
+
+        // Flowing freshwater river shading tinted coherently with time of day
         float flow = vRvUv.x * 26.0 - uRvTime * 2.85;
-        float c1 = sin(flow + sin(vRvUv.y * 9.0) * 1.1);
+        float c1 = sin(flow + sin(vRvUv.y * 9.0) * 1.15);
         float c2 = sin(flow * 1.85 - vRvUv.y * 12.0 + uRvTime * 0.7);
-        float streak = smoothstep(0.32, 0.94, c1 * 0.6 + c2 * 0.4);
-        float edge = 1.0 - smoothstep(0.0, 0.22, min(vRvUv.y, 1.0 - vRvUv.y));
-        float mouth = smoothstep(0.78, 1.0, vRvUv.x);
-        float mouthFoam = mouth * (1.0 - mouth) * 3.6 * smoothstep(0.25, 0.85, c1 * 0.5 + 0.5);
-        vec3 base = mix(vec3(0.11, 0.56, 0.70), vec3(0.08, 0.46, 0.62), mouth);
-        diffuseColor.rgb = mix(base, vec3(0.90, 0.98, 1.0), clamp((streak * 0.48 + edge * 0.36) * (1.0 - mouth * 0.45) + mouthFoam * 0.45, 0.0, 0.88));`
-      );
-  };
-  rMat.customProgramCacheKey = () => 'nizamy_continuous_river_v3';
+        float streak = smoothstep(0.36, 0.95, c1 * 0.6 + c2 * 0.4);
+        float bankEdge = 1.0 - smoothstep(0.0, 0.22, min(vRvUv.y, 1.0 - vRvUv.y));
+        float dayLit = mix(1.0, 0.28, uNightMix);
+        vec3 riverBase = mix(uShallowColor, uDeepColor, 0.18) * mix(1.05, 0.90, uNightMix);
+        vec3 riverCol = mix(riverBase, vec3(0.90, 0.98, 1.0), clamp((streak * 0.34 + bankEdge * 0.28) * dayLit, 0.0, 0.68));
+        vec3 nRiver = normalize(vec3((c1 * 0.05 + c2 * 0.03), 1.0, (c2 * 0.04 - c1 * 0.03)));
+        float specRiver = pow(max(0.0, dot(nRiver, h)), 64.0);
+        riverCol += uSunColor * specRiver * mix(0.55, 0.18, max(uNightMix, uStormMix * 0.7));
+
+        // Seamless estuary blend over final ~25m + soft organic mixing foam
+        float mouthBlend = smoothstep(0.58, 0.90, vRvUv.x);
+        vec3 col = mix(riverCol, oceanCol, mouthBlend);
+        float estBand = exp(-pow((vRvUv.x - 0.74) / 0.085, 2.0));
+        float estFoam = estBand * smoothstep(0.32, 0.88, c1 * 0.45 + c2 * 0.35 + 0.32) * 0.24 * dayLit;
+        col = mix(col, vec3(0.92, 0.98, 0.99), estFoam);
+
+        float fogF = smoothstep(380.0, 1480.0, length(cameraPosition - vWorldPos));
+        col = mix(col, uFogColor, fogF);
+
+        // Organic wavy alpha fade on BOTH sides and estuary tip — ZERO straight rectangular cut!
+        float wavyEnd = vRvUv.x + sin(vRvUv.y * 9.5 + uTime * 0.55) * 0.032 + cos(vRvUv.y * 17.0 - uTime * 0.4) * 0.014;
+        float endAlpha = 1.0 - smoothstep(0.76, 0.96, wavyEnd);
+        float sideDist = min(vRvUv.y, 1.0 - vRvUv.y);
+        float sideFeather = smoothstep(0.0, mix(0.07, 0.30, mouthBlend), sideDist);
+        float alpha = clamp(endAlpha * sideFeather, 0.0, 1.0);
+        if (alpha < 0.01) discard;
+
+        gl_FragColor = vec4(col, alpha);
+        #include <colorspace_fragment>
+      }
+    `,
+  });
 
   const riverMesh = new THREE.Mesh(rGeo, rMat);
-  riverMesh.receiveShadow = true;
+  riverMesh.renderOrder = 2;
   riverMesh.userData.landmarkKey = 'waterfall';
   scene.add(riverMesh);
   landmarkMeshes.push(riverMesh);
@@ -5378,6 +5460,121 @@ function buildContinuousRiver(terrainScene) {
 
   // Build Illuminated Arched Wooden Bridge spanning the river smoothly with ZERO road gap!
   buildArchedRiverBridge();
+}
+
+// Smooth continuous stone promenade ramp linking Pier landing (z=124) -> Central Plaza (z=22)
+let mainPromenadeBuilt = false;
+function samplePromenadeRampHeight(x, z, refFootY) {
+  if (!promenadeRampSamples) return null;
+  if (Math.abs(x) > promenadeRampSamples.halfW || z < promenadeRampSamples.zMin || z > promenadeRampSamples.zMax) return null;
+  const s = promenadeRampSamples;
+  const u = (z - s.zMin) / (s.zMax - s.zMin) * (s.ys.length - 1);
+  const i0 = Math.floor(THREE.MathUtils.clamp(u, 0, s.ys.length - 2));
+  const f = u - i0;
+  const y = THREE.MathUtils.lerp(s.ys[i0], s.ys[i0 + 1], f);
+  return y <= refFootY + AUTO_STEP_UP + 0.35 ? { y, surface: 'stone' } : null;
+}
+
+function buildMainPromenadeRamp() {
+  if (mainPromenadeBuilt) return;
+  const zMin = 22.0, zMax = 124.2, stepZ = 1.0;
+  const count = Math.round((zMax - zMin) / stepZ) + 1;
+  const rawY = new Float32Array(count);
+  const roadOnly = walkableMeshes.filter((m) => /Roads_And_Rings|Central_Plaza|Island_Land/.test(`${m.parent?.name || ''} ${m.name || ''}`));
+  // Sample true max road/ground height across the full avenue width (x = -2.6, 0, +2.6) so ZERO old step peeks out!
+  for (let i = 0; i < count; i++) {
+    const z = zMin + (i / (count - 1)) * (zMax - zMin);
+    let bestY = 1.0;
+    if (roadOnly.length) {
+      for (const sx of [-2.4, 0, 2.4]) {
+        _v1.set(sx, 22, z);
+        raycaster.set(_v1, _vDown);
+        const hits = raycaster.intersectObjects(roadOnly, false);
+        if (hits.length && hits[0].point.y > bestY) bestY = hits[0].point.y;
+      }
+    }
+    rawY[i] = bestY;
+  }
+  // Smooth upper-envelope curve: strictly >= every old step slab (+0.11m) with zero bumps or protruding risers!
+  const ys = new Float32Array(rawY);
+  for (let pass = 0; pass < 14; pass++) {
+    const prev = new Float32Array(ys);
+    for (let i = 1; i < count - 1; i++) {
+      const sm = prev[i - 1] * 0.25 + prev[i] * 0.50 + prev[i + 1] * 0.25;
+      ys[i] = Math.max(sm, rawY[i] + 0.16);
+    }
+    ys[0] = Math.max(ys[0], rawY[0] + 0.06);
+    ys[count - 1] = Math.max(ys[count - 1], rawY[count - 1] + 0.12);
+  }
+  // Second soft smoothing pass strictly preserving upper envelope above every concrete step edge
+  for (let pass = 0; pass < 4; pass++) {
+    const prev = new Float32Array(ys);
+    for (let i = 1; i < count - 1; i++) {
+      const sm = prev[i - 1] * 0.25 + prev[i] * 0.50 + prev[i + 1] * 0.25;
+      ys[i] = Math.max(sm, rawY[i] + 0.14);
+    }
+  }
+
+  promenadeRampSamples = { zMin, zMax, halfW: 3.45, ys };
+
+  // Build sleek continuous paved stone ribbon + twin low side curbs (2 Draw Calls total!)
+  const halfW = 3.22;
+  const pos = [], uvs = [], idx = [];
+  const cPos = [], cIdx = [];
+  const pushQuad = (arr, idArr, ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz) => {
+    const b = arr.length / 3;
+    arr.push(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz);
+    idArr.push(b, b + 1, b + 2, b, b + 2, b + 3);
+  };
+  for (let i = 0; i < count; i++) {
+    const z = zMin + (i / (count - 1)) * (zMax - zMin);
+    const y = ys[i];
+    pos.push(-halfW, y, z, halfW, y, z);
+    uvs.push(0, i * 0.5, 1, i * 0.5);
+    if (i < count - 1) {
+      const a = i * 2;
+      idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+      const z2 = zMin + ((i + 1) / (count - 1)) * (zMax - zMin);
+      const y2 = ys[i + 1];
+      // Side skirt downward 0.55m so zero gap ever shows beneath ramp edges
+      pushQuad(cPos, cIdx, -halfW - 0.26, y + 0.05, z, -halfW, y + 0.05, z, -halfW, y2 + 0.05, z2, -halfW - 0.26, y2 + 0.05, z2);
+      pushQuad(cPos, cIdx, -halfW - 0.26, y - 0.55, z, -halfW - 0.26, y + 0.05, z, -halfW - 0.26, y2 + 0.05, z2, -halfW - 0.26, y2 - 0.55, z2);
+      pushQuad(cPos, cIdx, halfW, y + 0.05, z, halfW + 0.26, y + 0.05, z, halfW + 0.26, y2 + 0.05, z2, halfW, y2 + 0.05, z2);
+      pushQuad(cPos, cIdx, halfW + 0.26, y + 0.05, z, halfW + 0.26, y - 0.55, z, halfW + 0.26, y2 - 0.55, z2, halfW + 0.26, y2 + 0.05, z2);
+    }
+  }
+  const deckGeo = new THREE.BufferGeometry();
+  deckGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  deckGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  deckGeo.setIndex(idx);
+  deckGeo.computeVertexNormals();
+
+  // Subtle carved limestone paver texture
+  const pCv = document.createElement('canvas'); pCv.width = 128; pCv.height = 128;
+  const pCtx = pCv.getContext('2d');
+  pCtx.fillStyle = '#D3CEC1'; pCtx.fillRect(0, 0, 128, 128);
+  pCtx.strokeStyle = 'rgba(130,122,108,0.22)'; pCtx.lineWidth = 2;
+  pCtx.strokeRect(1, 1, 62, 62); pCtx.strokeRect(65, 1, 62, 62);
+  pCtx.strokeRect(1, 65, 126, 62);
+  const pTex = new THREE.CanvasTexture(pCv);
+  pTex.colorSpace = THREE.SRGBColorSpace;
+  pTex.wrapS = pTex.wrapT = THREE.RepeatWrapping;
+  pTex.repeat.set(2, 1.5);
+
+  const deckMat = new THREE.MeshStandardMaterial({ color: '#DCD7CA', map: pTex, roughness: 0.88, metalness: 0.02 });
+  const deckMesh = new THREE.Mesh(deckGeo, deckMat);
+  deckMesh.receiveShadow = true;
+  deckMesh.userData.surfaceTag = 'stone';
+  scene.add(deckMesh);
+
+  const curbGeo = new THREE.BufferGeometry();
+  curbGeo.setAttribute('position', new THREE.Float32BufferAttribute(cPos, 3));
+  curbGeo.setIndex(cIdx);
+  curbGeo.computeVertexNormals();
+  const curbMesh = new THREE.Mesh(curbGeo, new THREE.MeshStandardMaterial({ color: '#B4ADA0', roughness: 0.92 }));
+  curbMesh.receiveShadow = true;
+  scene.add(curbMesh);
+  mainPromenadeBuilt = true;
 }
 
 function buildArchedRiverBridge() {
@@ -5664,9 +5861,10 @@ function buildMountainSpiralTrail(terrainScene) {
   }
   mountainSummitPos = { x: peakX, y: peakY + 0.25, z: peakZ };
 
-  const stoneMat = new THREE.MeshStandardMaterial({ color: '#9D9385', roughness: 0.90 });
-  const darkStone = new THREE.MeshStandardMaterial({ color: '#6E665B', roughness: 0.94 });
-  const postMat = new THREE.MeshStandardMaterial({ color: '#6B472B', roughness: 0.88 });
+  // Earthy warm mountain-rock tones matching Mountain_Realistic seamlessly
+  const stoneMat = new THREE.MeshStandardMaterial({ color: '#786755', roughness: 0.93 });
+  const darkStone = new THREE.MeshStandardMaterial({ color: '#5E5042', roughness: 0.95 });
+  const postMat = new THREE.MeshStandardMaterial({ color: '#61432C', roughness: 0.90 });
   const glowMat = new THREE.MeshStandardMaterial({
     color: '#34494E', roughness: 0.18, emissive: '#FFB35C', emissiveIntensity: 0.0,
   });
@@ -5675,51 +5873,62 @@ function buildMountainSpiralTrail(terrainScene) {
   const startY = 4.20;
   const endY = peakY + 0.18;
   const steps = Math.max(96, Math.round((endY - startY) / 0.30)); // strictly uniform ~0.30m step rise!
-  // Start slightly outward on the WEST flank clear of the waterfall & wrap cleanly to SUMMIT
+  // Start on the WEST flank clear of the waterfall & hug the real mountain rock slope right up to summit
   const startAng = -Math.PI * 0.38;
   const totalTurns = -1.16 * Math.PI * 2;
-  const startRad = 44.0;
-  const endRad = 4.5;
+  const fallbackStartRad = 44.0;
+  const fallbackEndRad = 4.5;
 
-  // Pre-pass: compute outward radial clearance so NO rock pokes through any uniform tread
-  const rawExtra = new Float32Array(steps + 1);
+  // Ensure double-sided raycast hits the real mountain surface from outside-in at each step height
+  const origSide = mMesh.material ? mMesh.material.side : null;
+  if (mMesh.material) mMesh.material.side = THREE.DoubleSide;
+  const _inDir = new THREE.Vector3();
+  const rSurfRaw = new Float32Array(steps + 1);
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
     const ang = startAng + t * totalTurns;
-    const baseRad = THREE.MathUtils.lerp(startRad, endRad, Math.pow(t, 0.92));
+    const fallbackR = THREE.MathUtils.lerp(fallbackStartRad, fallbackEndRad, Math.pow(t, 0.92));
     const sy = THREE.MathUtils.lerp(startY, endY, t);
-    let extra = 0;
-    for (let trial = 0; trial < 8; trial++) {
-      const rTry = baseRad + extra;
-      _v1.set(peakX + Math.sin(ang) * rTry, peakY + 14, peakZ + Math.cos(ang) * rTry);
-      raycaster.set(_v1, _vDown);
+    let foundR = -1;
+    const dxOut = Math.sin(ang), dzOut = Math.cos(ang);
+    _inDir.set(-dxOut, 0, -dzOut);
+    for (const dy of [0, 0.35, -0.35]) {
+      _v1.set(peakX + dxOut * 58, sy + dy, peakZ + dzOut * 58);
+      raycaster.set(_v1, _inDir);
+      raycaster.near = 0;
+      raycaster.far = 62;
       const hit = raycaster.intersectObject(mMesh, false);
-      if (!hit.length || hit[0].point.y <= sy - 0.14) break;
-      extra += 0.9;
+      if (hit.length) {
+        const hr = Math.hypot(hit[0].point.x - peakX, hit[0].point.z - peakZ);
+        if (hr > 2.0 && hr < 54.0) { foundR = hr; break; }
+      }
     }
-    rawExtra[i] = extra;
+    rSurfRaw[i] = foundR > 0 ? foundR : fallbackR;
   }
-  // 5-point moving average smooths the outward curve nicely
-  const smoothExtra = new Float32Array(steps + 1);
+  raycaster.far = Infinity;
+  if (mMesh.material && origSide !== null) mMesh.material.side = origSide;
+
+  // Gentle 5-point moving average, clamped tight against real rock (ZERO hanging overhang!)
+  const rSurf = new Float32Array(steps + 1);
   for (let i = 0; i <= steps; i++) {
     let sum = 0, cnt = 0;
     for (let k = -2; k <= 2; k++) {
       const j = i + k;
-      if (j >= 0 && j <= steps) { sum += rawExtra[j]; cnt++; }
+      if (j >= 0 && j <= steps) { sum += rSurfRaw[j]; cnt++; }
     }
-    smoothExtra[i] = sum / cnt;
+    const avg = sum / cnt;
+    rSurf[i] = Math.min(avg, rSurfRaw[i] + 0.55);
   }
 
-  const treadGeo = new THREE.BoxGeometry(3.2, 0.24, 1.55);
-  const foundGeo = new THREE.BoxGeometry(3.12, 5.6, 1.48); // retaining wall extending into mountain
-  const curbGeo = new THREE.BoxGeometry(0.28, 0.48, 1.62);
-  const postGeo = new THREE.CylinderGeometry(0.10, 0.12, 1.32, 6);
-  const lampGeo = new THREE.BoxGeometry(0.22, 0.28, 0.22);
+  // Rock-cut low compact slabs (height <= 0.42m, ZERO tall vertical hanging viaduct walls!)
+  // Oriented with local X tangential (1.62m along path) and local Z radial (2.65m carved INTO the cliff!)
+  const treadGeo = new THREE.BoxGeometry(1.75, 0.42, 2.75);
+  const curbGeo = new THREE.BoxGeometry(1.68, 0.14, 0.20);
+  const postGeo = new THREE.CylinderGeometry(0.08, 0.10, 1.15, 6);
+  const lampGeo = new THREE.BoxGeometry(0.20, 0.24, 0.20);
 
   let prevSy = null;
   stairStepRiseMin = Infinity;
-  // Merge all mountain spiral visual meshes by material (slashes ~340 Draw Calls -> ~5!)
-  // AND merge all treads into ONE invisible Raycast proxy mesh!
   const trailTreadCollect = [];
   const trailStaticMeshes = [];
   mountainTrailStairPts.length = 0;
@@ -5727,7 +5936,8 @@ function buildMountainSpiralTrail(terrainScene) {
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
     const ang = startAng + t * totalTurns;
-    const rad = THREE.MathUtils.lerp(startRad, endRad, Math.pow(t, 0.92)) + smoothExtra[i];
+    // Inner ~1.25m of slab embeds INSIDE real brown mountain rock; outer ~1.5m hugs cliff slope flush!
+    const rad = Math.max(3.8, rSurf[i] + 0.22);
     const sx = peakX + Math.sin(ang) * rad;
     const sz = peakZ + Math.cos(ang) * rad;
     const sy = THREE.MathUtils.lerp(startY, endY, t); // STRICTLY monotonic uniform rise!
@@ -5738,39 +5948,33 @@ function buildMountainSpiralTrail(terrainScene) {
       if (dr > stairStepRiseMax) stairStepRiseMax = dr;
     }
     prevSy = sy;
-    if (i === 0) mountainTrailStart = { x: sx, y: sy + 0.45, z: sz };
+    if (i === 0) mountainTrailStart = { x: sx + Math.sin(ang) * 0.4, y: sy + 0.45, z: sz + Math.cos(ang) * 0.4 };
 
-    // Crisp uniform top stone tread
+    // Low solid rock-cut step slab carved into the mountain face
     const tread = new THREE.Mesh(treadGeo, i % 2 === 0 ? stoneMat : darkStone);
-    tread.position.set(sx, sy - 0.12, sz);
+    tread.position.set(sx, sy - 0.21, sz);
     tread.rotation.y = ang;
     trailStaticMeshes.push(tread);
     trailTreadCollect.push(tread);
 
-    // Solid retaining-wall foundation descending into the mountain (ZERO floating steps!)
-    const found = new THREE.Mesh(foundGeo, darkStone);
-    found.position.set(sx, sy - 0.24 - 2.8, sz);
-    found.rotation.y = ang;
-    trailStaticMeshes.push(found);
-
-    // Low outer stone parapet curb
-    const outX = sx + Math.sin(ang) * 1.46;
-    const outZ = sz + Math.cos(ang) * 1.46;
+    // Subtle low weathered rock lip along outer edge (0.14m tall — natural trail edge!)
+    const outX = sx + Math.sin(ang) * 1.24;
+    const outZ = sz + Math.cos(ang) * 1.24;
     const curb = new THREE.Mesh(curbGeo, darkStone);
-    curb.position.set(outX, sy + 0.20, outZ);
+    curb.position.set(outX, sy + 0.05, outZ);
     curb.rotation.y = ang;
     trailStaticMeshes.push(curb);
 
-    // Evenly spaced guide lantern every 12 steps right up to the summit platform
-    if (i > 0 && i < steps && i % 12 === 0) {
+    // Evenly spaced guide lantern every 14 steps hugging the outer rock lip
+    if (i > 0 && i < steps && i % 14 === 0) {
       const post = new THREE.Mesh(postGeo, postMat);
-      post.position.set(outX, sy + 0.86, outZ);
+      post.position.set(outX, sy + 0.58, outZ);
       const lamp = new THREE.Mesh(lampGeo, glowMat);
-      lamp.position.set(outX, sy + 1.62, outZ);
+      lamp.position.set(outX, sy + 1.24, outZ);
       trailStaticMeshes.push(post, lamp);
       const halo = new THREE.Sprite(lanternHaloMat);
-      halo.position.set(outX, sy + 1.62, outZ);
-      halo.scale.set(2.8, 2.8, 1);
+      halo.position.set(outX, sy + 1.24, outZ);
+      halo.scale.set(2.5, 2.5, 1);
       lanternHaloGroup.add(halo);
     }
   }
@@ -5841,7 +6045,7 @@ function buildMountainSpiralTrail(terrainScene) {
 
   const mergedTrail = mergeMeshesByMaterial(trailStaticMeshes, (mat) => mat === stoneMat);
   for (const mm of mergedTrail) mountainTrailGroup.add(mm);
-  treadGeo.dispose(); foundGeo.dispose(); curbGeo.dispose(); postGeo.dispose(); lampGeo.dispose(); rim.geometry.dispose();
+  treadGeo.dispose(); curbGeo.dispose(); postGeo.dispose(); lampGeo.dispose(); rim.geometry.dispose();
 }
 
 function buildGrassTuftGeometry() {
@@ -6178,12 +6382,19 @@ function refreshLivingGrassMeadow() {
   grassBladesIM.count = qualityMode === 'high' ? grassActiveCount : (qualityMode === 'medium' ? Math.floor(grassActiveCount * 0.48) : 0);
 }
 
-function buildSecretMountainVault() {
+function buildSecretMountainVault(terrainScene) {
   if (secretVaultGroup) return;
   const px = mountainSummitPos ? mountainSummitPos.x : 0;
   const pz = mountainSummitPos ? mountainSummitPos.z : -88;
 
-  // Gather XZ positions of all spiral-stair steps so the vault gate NEVER sits under/behind retaining walls
+  // Find the real brown Mountain_Realistic mesh so the portal carves straight into it!
+  let mMesh = null;
+  const searchRoot = terrainScene || cachedTerrainScene || scene;
+  searchRoot.traverse((o) => {
+    if (!mMesh && o.isMesh && /Mountain_Realistic/.test(`${o.parent?.name || ''} ${o.name || ''}`)) mMesh = o;
+  });
+
+  // Gather XZ positions of all spiral-stair steps so the vault gate NEVER crosses the trail
   const stairPts = mountainTrailStairPts.slice();
   const minDistToStairs = (x, z) => {
     let best = 9999;
@@ -6197,51 +6408,67 @@ function buildSecretMountainVault() {
 
   let chosen = null;
   let bestScore = -9999;
-  // Scan closer radii (28..44) so the vault sits deeply recessed inside the mountain cliff, away from the beach!
-  const testAngles = [Math.PI, Math.PI - 0.34, Math.PI + 0.34, Math.PI - 0.62, Math.PI + 0.62, Math.PI - 0.92, Math.PI + 0.92];
-  for (const ang of testAngles) {
-    const dx = Math.sin(ang), dz = Math.cos(ang);
-    for (let r = 30; r <= 48; r += 2) {
-      const cx = px + dx * r;
-      const cz = pz + dz * r;
-      const g = sampleGround(cx, cz, 35.0);
-      if (!g || !Number.isFinite(g.y) || g.y < 1.2 || g.y > 5.4) continue;
-      const dGate = minDistToStairs(cx, cz);
-      const dFront = minDistToStairs(cx + dx * 5.8, cz + dz * 5.8);
-      if (dGate < 5.0 || dFront < 5.4) continue;
-      const anglePenalty = Math.abs(ang - Math.PI) * 14.0;
-      const cliffBonus = (48 - r) * 0.65; // strongly prefer carving into the rock face away from ocean!
-      const score = Math.min(dGate, dFront, 16.0) * 1.8 - anglePenalty + cliffBonus;
+  const testAngles = [Math.PI, Math.PI - 0.22, Math.PI + 0.22, Math.PI - 0.42, Math.PI + 0.42, Math.PI - 0.65, Math.PI + 0.65];
+  const _inDir = new THREE.Vector3();
+  const origSide = mMesh?.material ? mMesh.material.side : null;
+  if (mMesh?.material) mMesh.material.side = THREE.DoubleSide;
+
+  if (mMesh) {
+    for (const ang of testAngles) {
+      const dx = Math.sin(ang), dz = Math.cos(ang);
+      _inDir.set(-dx, 0, -dz);
+      _v1.set(px + dx * 56, 2.6, pz + dz * 56);
+      raycaster.set(_v1, _inDir);
+      raycaster.near = 0;
+      raycaster.far = 52;
+      const hits = raycaster.intersectObject(mMesh, false);
+      if (!hits.length) continue;
+      const hx = hits[0].point.x;
+      const hz = hits[0].point.z;
+      // Confirm mountain rises tall (>= 5.0m) directly behind the cliff face!
+      _v1.set(hx - dx * 2.8, 42, hz - dz * 2.8);
+      raycaster.set(_v1, _vDown);
+      raycaster.far = 48;
+      const backHit = raycaster.intersectObject(mMesh, false);
+      const backY = backHit.length ? backHit[0].point.y : 0;
+      if (backY < 5.0) continue;
+
+      // Ground right in front of the cliff hit (must be dry sand/earth, not sea!)
+      const gFront = sampleGround(hx + dx * 2.2, hz + dz * 2.2, 18.0);
+      if (!gFront || !Number.isFinite(gFront.y) || gFront.y < 0.55 || gFront.y > 4.2) continue;
+
+      const dGate = minDistToStairs(hx, hz);
+      const dFront = minDistToStairs(hx + dx * 3.8, hz + dz * 3.8);
+      if (dGate < 4.2 || dFront < 4.2) continue;
+
+      const anglePenalty = Math.abs(ang - Math.PI) * 16.0;
+      const score = Math.min(dGate, dFront, 14.0) * 1.4 + Math.min(backY, 16.0) * 0.9 - anglePenalty;
       if (score > bestScore) {
         bestScore = score;
-        chosen = { x: cx, y: g.y, z: cz, ang, stairClearance: Number(Math.min(dGate, dFront).toFixed(2)) };
+        chosen = { hx, hz, frontY: gFront.y, ang, backY };
       }
     }
   }
-  if (!chosen) chosen = { x: px + 14.5, y: 2.1, z: pz - 31.0, ang: Math.PI + 0.42, stairClearance: 0 };
-  // Recess inward by 1.4m toward the mountain heart (-dx, -dz) so the entrance looks carved into solid rock
-  // while keeping the front threshold apron cleanly off the steep inner hillock!
+  raycaster.far = Infinity;
+  if (mMesh?.material && origSide !== null) mMesh.material.side = origSide;
+
+  if (!chosen) chosen = { hx: px + 14.0, hz: pz - 31.0, frontY: 1.4, ang: Math.PI + 0.35, backY: 8.0 };
   const outDx = Math.sin(chosen.ang), outDz = Math.cos(chosen.ang);
-  const cAng = Math.cos(chosen.ang), sAng = Math.sin(chosen.ang);
-  const recX = chosen.x - outDx * 1.4;
-  const recZ = chosen.z - outDz * 1.4;
-  // Probe actual terrain heights across the doorway apron so ZERO sand triangle can poke through!
-  let maxApronGround = -999;
-  for (const lx of [-1.8, 0, 1.8]) {
-    for (const lz of [0.65, 1.50, 2.35]) {
-      const wx = recX + lx * cAng + lz * sAng;
-      const wz = recZ - lx * sAng + lz * cAng;
-      const ga = sampleGround(wx, wz, 26.0);
-      if (ga && Number.isFinite(ga.y) && ga.y < 6.0 && ga.y > maxApronGround) maxApronGround = ga.y;
+  // Seat portal tightly against the real brown cliff face while clearing the ground slope completely!
+  const portalX = chosen.hx - outDx * 0.15;
+  const portalZ = chosen.hz - outDz * 0.15;
+  const cP = Math.cos(chosen.ang), sP = Math.sin(chosen.ang);
+  let maxDoorGround = chosen.frontY;
+  for (const lx of [-1.9, 0, 1.9]) {
+    for (const lz of [0.18, 1.25, 2.30]) {
+      const wx = portalX + lx * cP + lz * sP;
+      const wz = portalZ - lx * sP + lz * cP;
+      const ga = sampleGround(wx, wz, 22.0);
+      if (ga && Number.isFinite(ga.y) && ga.y < 5.0 && ga.y > maxDoorGround) maxDoorGround = ga.y;
     }
   }
-  const frontX = recX + outDx * 3.6;
-  const frontZ = recZ + outDz * 3.6;
-  const gFront = sampleGround(frontX, frontZ, 26.0);
-  const frontY = (gFront && Number.isFinite(gFront.y)) ? gFront.y : chosen.y;
-  const minClearRec = maxApronGround > -100 ? (maxApronGround - 0.02) : (frontY + 0.24);
-  const groundAtRec = Math.max(0.55, Math.min(Math.max(frontY + 0.28, minClearRec), 1.65));
-  secretVaultPos = { x: Number(recX.toFixed(2)), y: Number(groundAtRec.toFixed(2)), z: Number(recZ.toFixed(2)) };
+  const portalY = Math.max(chosen.frontY + 0.08, maxDoorGround + 0.04);
+  secretVaultPos = { x: Number(portalX.toFixed(2)), y: Number(portalY.toFixed(2)), z: Number(portalZ.toFixed(2)) };
   secretVaultFacingAng = chosen.ang;
 
   const grp = new THREE.Group();
@@ -6249,12 +6476,14 @@ function buildSecretMountainVault() {
   grp.position.set(secretVaultPos.x, secretVaultPos.y, secretVaultPos.z);
   grp.rotation.y = secretVaultFacingAng; // local +Z faces cleanly outward away from mountain
 
-  const basaltMat = new THREE.MeshStandardMaterial({ color: '#455054', roughness: 0.90, metalness: 0.08 });
-  const darkRockMat = new THREE.MeshStandardMaterial({ color: '#2F383C', roughness: 0.95 });
-  const doorStoneMat = new THREE.MeshStandardMaterial({ color: '#4E595E', roughness: 0.82, metalness: 0.16 });
+  // Warm brown-stone palette matching Mountain_Realistic so ZERO detached black blob appears!
+  const mtnStoneMat = new THREE.MeshStandardMaterial({ color: '#655647', roughness: 0.94, metalness: 0.04 });
+  const mtnTrimRockMat = new THREE.MeshStandardMaterial({ color: '#54473B', roughness: 0.95, metalness: 0.03 });
+  const darkRecessMat = new THREE.MeshStandardMaterial({ color: '#141718', roughness: 0.98 });
+  const doorStoneMat = new THREE.MeshStandardMaterial({ color: '#3E464A', roughness: 0.84, metalness: 0.14 });
   const goldTrimMat = new THREE.MeshStandardMaterial({ color: '#D4AC50', roughness: 0.34, metalness: 0.72 });
-  const voidMat = new THREE.MeshStandardMaterial({ color: '#060C0E', roughness: 0.98 });
-  const stepMat = new THREE.MeshStandardMaterial({ color: '#5A6569', roughness: 0.88 });
+  const voidMat = new THREE.MeshStandardMaterial({ color: '#060A0B', roughness: 0.99 });
+  const flagstoneMat = new THREE.MeshStandardMaterial({ color: '#786959', roughness: 0.92 });
 
   secretVaultRuneMat = new THREE.MeshStandardMaterial({
     color: '#0BE78A',
@@ -6264,100 +6493,72 @@ function buildSecretMountainVault() {
     metalness: 0.2,
   });
 
-  // Probe actual ground height under the bottom front step so ALL 3 low slabs anchor firmly into sand (ZERO floating!)
-  const botStepWx = secretVaultPos.x + outDx * 4.20;
-  const botStepWz = secretVaultPos.z + outDz * 4.20;
-  const gBot = sampleGround(botStepWx, botStepWz, 22.0);
-  const botGroundY = (gBot && Number.isFinite(gBot.y)) ? gBot.y : (secretVaultPos.y - 0.38);
-  const neededDrop = Math.max(1.10, (secretVaultPos.y - botGroundY) + 0.85);
-
   const vaultStaticMeshes = [];
 
-  // Deep rock foundation anchored straight into mountain base
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(7.6, neededDrop + 2.4, 7.6), darkRockMat);
-  plinth.position.set(0, -(neededDrop + 2.4) * 0.5 + 0.02, -0.3);
-  vaultStaticMeshes.push(plinth);
-  // Low weathered basalt threshold apron right in front of the monolith doors (z = +0.55 .. +2.45, topY = +0.08)
-  const apron = new THREE.Mesh(new THREE.BoxGeometry(5.4, neededDrop + 0.40, 1.9), stepMat);
-  apron.position.set(0, 0.08 - (neededDrop + 0.40) * 0.5, 1.50);
-  vaultStaticMeshes.push(apron);
-  // 3 wide, low, gently staggered weathered stone stepping slabs (+0.08 -> -0.04 -> -0.16 -> -0.28)
-  const stepWidths = [5.15, 5.55, 6.00];
-  for (let si = 0; si < 3; si++) {
-    const topY = -0.04 - si * 0.12;
-    const sz = 2.68 + si * 0.62;
-    const stH = Math.max(0.55, neededDrop + 0.45 + topY);
-    const st = new THREE.Mesh(new THREE.BoxGeometry(stepWidths[si], stH, 0.66), si % 2 === 0 ? stepMat : basaltMat);
-    st.position.set(0, topY - stH * 0.5, sz);
-    vaultStaticMeshes.push(st);
-  }
-  // Small natural weathered basalt border stones flanking the low steps to blend seamlessly into sand & cliff
-  const borderStones = [
-    [-2.95, -0.02, 2.75, 0.58, 0.32, 0.52, 0.35],
-    [2.98, -0.05, 2.82, 0.54, 0.30, 0.48, -0.42],
-    [-3.22, -0.18, 3.85, 0.48, 0.24, 0.44, 0.62],
-    [3.18, -0.16, 3.92, 0.52, 0.26, 0.46, -0.28],
+  // Flush ground-level weathered stone threshold (NO tall plinth, NO raised black staircase!)
+  const threshold = new THREE.Mesh(new THREE.BoxGeometry(5.0, 1.28, 2.2), flagstoneMat);
+  threshold.position.set(0, 0.06 - 0.64, 1.48); // topY = +0.06m flush with sand/earth!
+  vaultStaticMeshes.push(threshold);
+  // Single ultra-low embedded stepping flagstone easing onto natural beach/earth
+  const frontFlag = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.90, 0.92), mtnStoneMat);
+  frontFlag.position.set(0, 0.01 - 0.45, 2.95);
+  vaultStaticMeshes.push(frontFlag);
+
+  // Modest mountain-brown rock seam trim boulders hugging ONLY the portal frame edges into the real cliff
+  const trimBoulders = [
+    [-2.75, 1.35, 0.15, 0.85, 1.55, 1.05, 0.28],
+    [2.75, 1.35, 0.15, 0.85, 1.55, 1.05, -0.32],
+    [-2.95, 3.05, -0.20, 0.95, 1.35, 1.10, -0.22],
+    [2.95, 3.05, -0.20, 0.95, 1.35, 1.10, 0.24],
+    [0.0, 4.95, -0.35, 2.95, 0.95, 1.35, 0.08], // natural brown overhang rock ledge right above lintel
+    [-3.15, 0.25, 1.25, 0.62, 0.36, 0.68, 0.42],
+    [3.15, 0.25, 1.25, 0.62, 0.36, 0.68, -0.38],
   ];
-  for (const [bx, by, bz, sx, sy, sz, ry] of borderStones) {
-    const bs = new THREE.Mesh(new THREE.DodecahedronGeometry(0.62, 0), darkRockMat);
-    bs.scale.set(sx / 0.62, sy / 0.62, sz / 0.62);
-    bs.position.set(bx, by, bz);
-    bs.rotation.set(0.15, ry, 0.1);
-    vaultStaticMeshes.push(bs);
-  }
-  // Massive sculpted volcanic rock cheeks wrapping over & beside the archway into the mountain body
-  for (const s of [-1, 1]) {
-    const cheek = new THREE.Mesh(new THREE.DodecahedronGeometry(3.2, 1), darkRockMat);
-    cheek.scale.set(1.1, 1.65, 1.45);
-    cheek.position.set(s * 4.4, 2.4, -1.6);
-    vaultStaticMeshes.push(cheek);
+  for (const [bx, by, bz, sx, sy, sz, ry] of trimBoulders) {
+    const rb = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 0), mtnTrimRockMat);
+    rb.scale.set(sx / 0.95, sy / 0.95, sz / 0.95);
+    rb.position.set(bx, by, bz);
+    rb.rotation.set(0.12, ry, 0.08);
+    vaultStaticMeshes.push(rb);
   }
 
-  // Sculpted volcanic cliff hood wrapping seamlessly behind the rear archway (clear of doors!)
-  const cliffHood = new THREE.Mesh(new THREE.DodecahedronGeometry(4.6, 1), darkRockMat);
-  cliffHood.scale.set(1.45, 1.12, 0.78);
-  cliffHood.position.set(0, 3.1, -4.65);
-  vaultStaticMeshes.push(cliffHood);
+  // Deep Recessed Shadowed Alcove lining the carved portal opening (creates real dark depth!)
+  const alcoveRoof = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.55, 1.55), darkRecessMat);
+  alcoveRoof.position.set(0, 4.02, 0.68);
+  const alcoveWallL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 4.25, 1.55), darkRecessMat);
+  alcoveWallL.position.set(-1.98, 2.05, 0.68);
+  const alcoveWallR = new THREE.Mesh(new THREE.BoxGeometry(0.45, 4.25, 1.55), darkRecessMat);
+  alcoveWallR.position.set(1.98, 2.05, 0.68);
+  vaultStaticMeshes.push(alcoveRoof, alcoveWallL, alcoveWallR);
 
-  // Carved basalt outer archway (4.8m wide x 4.4m tall x 2.6m deep)
-  const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(1.15, 4.4, 2.6), basaltMat);
-  leftPillar.position.set(-2.25, 2.2, 0.2);
-  const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(1.15, 4.4, 2.6), basaltMat);
-  rightPillar.position.set(2.25, 2.2, 0.2);
-  const lintel = new THREE.Mesh(new THREE.BoxGeometry(5.9, 1.15, 2.9), basaltMat);
-  lintel.position.set(0, 4.55, 0.2);
-  const crest = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.48, 2.4), darkRockMat);
-  crest.position.set(0, 5.32, 0.1);
-  const keystone = new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 0), goldTrimMat);
-  keystone.position.set(0, 4.55, 1.70);
-  const browTrim = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.14, 0.18), goldTrimMat);
-  browTrim.position.set(0, 4.02, 1.62);
-  vaultStaticMeshes.push(leftPillar, rightPillar, lintel, crest, keystone, browTrim);
+  // Carved earthy mountain-stone outer archway framing the recessed shadow alcove
+  const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(0.95, 4.4, 1.65), mtnStoneMat);
+  leftPillar.position.set(-2.35, 2.15, 0.85);
+  const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(0.95, 4.4, 1.65), mtnStoneMat);
+  rightPillar.position.set(2.35, 2.15, 0.85);
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.95, 1.85), mtnTrimRockMat);
+  lintel.position.set(0, 4.48, 0.82);
+  const keystone = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), goldTrimMat);
+  keystone.position.set(0, 4.46, 1.76);
+  const browTrim = new THREE.Mesh(new THREE.BoxGeometry(4.45, 0.12, 0.16), goldTrimMat);
+  browTrim.position.set(0, 4.02, 1.70);
+  vaultStaticMeshes.push(leftPillar, rightPillar, lintel, keystone, browTrim);
 
-  // Side rock buttresses embedding the gate naturally into the cliff
-  for (const s of [-1, 1]) {
-    const buttress = new THREE.Mesh(new THREE.DodecahedronGeometry(2.35, 0), darkRockMat);
-    buttress.scale.set(1.05, 1.55, 1.25);
-    buttress.position.set(s * 3.65, 1.85, -0.75);
-    buttress.rotation.set(0.2, s * 0.4, s * 0.18);
-    vaultStaticMeshes.push(buttress);
-  }
-
-  // Recessed 5.5m tunnel cavity behind the monolith doors
-  const tunnelBack = new THREE.Mesh(new THREE.BoxGeometry(3.8, 4.2, 0.4), voidMat);
-  tunnelBack.position.set(0, 2.1, -5.4);
-  const tunnelRoof = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.6, 5.8), darkRockMat);
-  tunnelRoof.position.set(0, 4.15, -2.7);
-  const tunnelL = new THREE.Mesh(new THREE.BoxGeometry(0.5, 4.4, 5.8), darkRockMat);
-  tunnelL.position.set(-1.95, 2.1, -2.7);
-  const tunnelR = new THREE.Mesh(new THREE.BoxGeometry(0.5, 4.4, 5.8), darkRockMat);
-  tunnelR.position.set(1.95, 2.1, -2.7);
+  // Deep hidden subterranean tunnel behind the monolith doors (compact width so nothing pokes out the cliff flank!)
+  const tunnelBack = new THREE.Mesh(new THREE.BoxGeometry(3.4, 3.9, 0.35), voidMat);
+  tunnelBack.position.set(0, 1.95, -4.4);
+  const tunnelRoof = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.45, 4.6), darkRecessMat);
+  tunnelRoof.position.set(0, 3.95, -2.1);
+  const tunnelL = new THREE.Mesh(new THREE.BoxGeometry(0.4, 4.0, 4.6), darkRecessMat);
+  tunnelL.position.set(-1.75, 1.95, -2.1);
+  const tunnelR = new THREE.Mesh(new THREE.BoxGeometry(0.4, 4.0, 4.6), darkRecessMat);
+  tunnelR.position.set(1.75, 1.95, -2.1);
   vaultStaticMeshes.push(tunnelBack, tunnelRoof, tunnelL, tunnelR);
 
   // 5 descending carved stone steps leading down into the underground cavern
   for (let i = 0; i < 5; i++) {
-    const st = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.28, 0.72), stepMat);
-    st.position.set(0, -0.05 - i * 0.26, -0.95 - i * 0.78);
+    const st = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.28, 0.72), flagstoneMat);
+    st.position.set(0, -0.05 - i * 0.26, -0.85 - i * 0.78);
     vaultStaticMeshes.push(st);
   }
 
@@ -6381,42 +6582,42 @@ function buildSecretMountainVault() {
     vaultStaticMeshes.push(crMesh);
   }
 
-  // Two heavy sliding sealed stone monolith doors with embossed emerald-gold geometric seals
+  // Two heavy sliding sealed stone monolith doors recessed deeply INSIDE the shadowed alcove (z = +0.18)
   const makeDoorHalf = (side) => {
     const door = new THREE.Group();
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(1.68, 3.92, 0.36), doorStoneMat);
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(1.68, 3.92, 0.34), doorStoneMat);
     slab.position.set(0, 1.96, 0);
     slab.castShadow = true; slab.receiveShadow = true;
     door.add(slab);
 
     const frameTop = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.08, 0.08), goldTrimMat);
-    frameTop.position.set(0, 3.68, 0.19);
+    frameTop.position.set(0, 3.68, 0.18);
     const frameBot = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.08, 0.08), goldTrimMat);
-    frameBot.position.set(0, 0.24, 0.19);
+    frameBot.position.set(0, 0.24, 0.18);
     const frameEdge = new THREE.Mesh(new THREE.BoxGeometry(0.08, 3.52, 0.08), goldTrimMat);
-    frameEdge.position.set(-side * 0.74, 1.96, 0.19);
+    frameEdge.position.set(-side * 0.74, 1.96, 0.18);
     door.add(frameTop, frameBot, frameEdge);
 
     // Embossed emerald rune rings & vertical glyph spine
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.04, 8, 24), secretVaultRuneMat);
-    ring.position.set(-side * 0.14, 2.05, 0.20);
+    ring.position.set(-side * 0.14, 2.05, 0.19);
     const innerDiamond = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.06), secretVaultRuneMat);
-    innerDiamond.position.set(-side * 0.14, 2.05, 0.20);
+    innerDiamond.position.set(-side * 0.14, 2.05, 0.19);
     innerDiamond.rotation.z = Math.PI * 0.25;
     const runeSpine = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.35, 0.05), secretVaultRuneMat);
-    runeSpine.position.set(-side * 0.14, 1.05, 0.20);
+    runeSpine.position.set(-side * 0.14, 1.05, 0.19);
     const upperSpine = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.72, 0.05), secretVaultRuneMat);
-    upperSpine.position.set(-side * 0.14, 3.05, 0.20);
+    upperSpine.position.set(-side * 0.14, 3.05, 0.19);
     door.add(ring, innerDiamond, runeSpine, upperSpine);
 
-    door.position.set(side * 0.85, 0, 0.48);
+    door.position.set(side * 0.85, 0.04, 0.18); // recessed inside shadowed alcove!
     return door;
   };
   secretVaultLeftDoor = makeDoorHalf(-1);
   secretVaultRightDoor = makeDoorHalf(1);
   grp.add(secretVaultLeftDoor, secretVaultRightDoor);
 
-  // Twin flanking stone braziers with LIVING MULTI-LAYER FLAMES + 1 InstancedMesh for rising embers!
+  // Twin flanking stone braziers resting flush on the ground-level threshold (yBase = 0.06)
   secretVaultFlameMats = [];
   secretVaultEmbers = [];
   const coalMat = new THREE.MeshStandardMaterial({ color: '#4B1D0A', emissive: '#FF4E08', emissiveIntensity: 1.4, roughness: 0.9 });
@@ -6425,15 +6626,14 @@ function buildSecretMountainVault() {
   const emberGeo = new THREE.BoxGeometry(0.055, 0.055, 0.055);
   const emberSparkMat = new THREE.MeshBasicMaterial({ color: '#FFCC66', transparent: true, opacity: 0.92 });
   for (const s of [-1, 1]) {
-    const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.40, 1.15, 7), basaltMat);
-    pedestal.position.set(s * 2.38, 0.58 + 0.08, 2.02);
-    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.24, 0.28, 7), goldTrimMat);
-    bowl.position.set(s * 2.38, 1.24 + 0.08, 2.02);
-    const coalBed = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.30, 0.10, 7), coalMat);
-    coalBed.position.set(s * 2.38, 1.38 + 0.08, 2.02);
+    const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.36, 1.08, 7), mtnStoneMat);
+    pedestal.position.set(s * 2.25, 0.54 + 0.06, 2.05);
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.22, 0.26, 7), goldTrimMat);
+    bowl.position.set(s * 2.25, 1.16 + 0.06, 2.05);
+    const coalBed = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.27, 0.10, 7), coalMat);
+    coalBed.position.set(s * 2.25, 1.29 + 0.06, 2.05);
     vaultStaticMeshes.push(pedestal, bowl, coalBed);
 
-    // 3 swaying layered flame tongues per brazier
     for (let ti = 0; ti < 3; ti++) {
       const isCore = ti === 0;
       const fMat = new THREE.MeshBasicMaterial({
@@ -6444,7 +6644,7 @@ function buildSecretMountainVault() {
         depthWrite: false,
       });
       const flame = new THREE.Mesh(isCore ? coreFlameGeo : outerFlameGeo, fMat);
-      flame.position.set(s * 2.38 + (ti - 1) * 0.06, (isCore ? 1.66 : 1.72) + 0.08, 2.02 + (ti === 2 ? 0.05 : -0.02));
+      flame.position.set(s * 2.25 + (ti - 1) * 0.06, (isCore ? 1.56 : 1.62) + 0.06, 2.05 + (ti === 2 ? 0.05 : -0.02));
       grp.add(flame);
       secretVaultFlameMats.push({
         mat: fMat,
@@ -6456,12 +6656,11 @@ function buildSecretMountainVault() {
       });
     }
 
-    // Store 8 ember trajectories per brazier (rendered in ONE InstancedMesh below!)
     for (let ei = 0; ei < 8; ei++) {
       secretVaultEmbers.push({
-        cx: s * 2.38,
-        baseY: 1.58,
-        cz: 2.02,
+        cx: s * 2.25,
+        baseY: 1.50,
+        cz: 2.05,
         ph: ei * 0.37 + (s > 0 ? 1.3 : 0.0),
         spd: 0.45 + (ei % 4) * 0.16,
         sway: 0.12 + (ei % 3) * 0.06,
@@ -6474,10 +6673,10 @@ function buildSecretMountainVault() {
   secretVaultEmberIM.frustumCulled = true;
   grp.add(secretVaultEmberIM);
 
-  // Merge all static vault meshes by material (slashes ~45 Draw Calls -> ~7!)
+  // Merge all static vault meshes by material (~7 Draw Calls!)
   const mergedVault = mergeMeshesByMaterial(
     vaultStaticMeshes,
-    (mat) => mat === basaltMat || mat === darkRockMat,
+    (mat) => mat === mtnStoneMat || mat === mtnTrimRockMat,
     { landmarkKey: 'secret_vault' }
   );
   for (const mm of mergedVault) {
@@ -6486,14 +6685,12 @@ function buildSecretMountainVault() {
   }
   for (let vi = 0; vi < vaultStaticMeshes.length; vi++) vaultStaticMeshes[vi].geometry.dispose();
 
-  // Single lightweight shared PointLight centered between braziers (distance-culled in updateSecretVault!)
   if (qualityMode !== 'low') {
     secretVaultPointLight = new THREE.PointLight('#FF9640', 0, 10.5, 1.8);
-    secretVaultPointLight.position.set(0, 1.95, 2.15);
+    secretVaultPointLight.position.set(0, 1.85, 2.15);
     grp.add(secretVaultPointLight);
   }
 
-  // Register clickable door slabs with landmarkMeshes so Drone-mode clicks open teaser card!
   for (const clickable of [secretVaultLeftDoor.children[0], secretVaultRightDoor.children[0]]) {
     clickable.userData.landmarkKey = 'secret_vault';
     landmarkMeshes.push(clickable);
@@ -6514,66 +6711,62 @@ function vaultLocalToWorld(lx, lz) {
   return { x: secretVaultPos.x + lx * c + lz * s, z: secretVaultPos.z - lx * s + lz * c };
 }
 
-// Smooth ground-level stone footing on the 3 low wide slabs & apron of the Secret Vault
+// Ground-level flush stone footing on the Secret Vault threshold
 function sampleSecretVaultHeight(x, z, refFootY) {
   if (!secretVaultGroup) return null;
-  if (Math.hypot(x - secretVaultPos.x, z - secretVaultPos.z) > 7.5) return null;
+  if (Math.hypot(x - secretVaultPos.x, z - secretVaultPos.z) > 6.5) return null;
   const { lx, lz } = worldToVaultLocal(x, z);
-  if (Math.abs(lx) > 3.1 || lz > 4.6 || lz < -5.5) return null;
+  if (Math.abs(lx) > 2.65 || lz > 3.6 || lz < -5.5) return null;
   let ly = null;
-  if (lz >= 0.45 && lz <= 2.45 && Math.abs(lx) <= 2.75) ly = 0.08;
-  else if (lz > 2.45 && lz <= 4.35 && Math.abs(lx) <= 3.05) {
-    const t = THREE.MathUtils.clamp((lz - 2.45) / 1.90, 0, 1);
-    ly = THREE.MathUtils.lerp(0.08, -0.32, t);
-  } else if (secretVaultOpen > 0.65 && lz >= -5.0 && lz < 0.45 && Math.abs(lx) <= 1.65) {
-    ly = 0.08 - Math.max(0, -0.8 - lz) * 0.30;
+  if (lz >= 0.25 && lz <= 2.58 && Math.abs(lx) <= 2.52) ly = 0.06;
+  else if (lz > 2.58 && lz <= 3.45 && Math.abs(lx) <= 2.28) ly = 0.01;
+  else if (secretVaultOpen > 0.65 && lz >= -5.0 && lz < 0.25 && Math.abs(lx) <= 1.65) {
+    ly = 0.06 - Math.max(0, -0.8 - lz) * 0.30;
   }
   if (ly === null) return null;
   const wy = secretVaultPos.y + ly;
   return wy <= refFootY + AUTO_STEP_UP + 0.25 ? { y: wy, surface: 'stone' } : null;
 }
 
-// Pixel-tight solid collision matching visual rock/doors/pillars/braziers ONLY (ZERO invisible walls!)
+// Pixel-tight solid collision matching carved portal pillars/doors/braziers/cliff
 function testSecretVaultCollision(nx, nz, footY) {
   if (!secretVaultGroup) return false;
-  if (Math.hypot(nx - secretVaultPos.x, nz - secretVaultPos.z) > 8.6) return false;
-  if (footY > secretVaultPos.y + 6.4 || footY < secretVaultPos.y - 2.5) return false;
+  if (Math.hypot(nx - secretVaultPos.x, nz - secretVaultPos.z) > 7.5) return false;
+  if (footY > secretVaultPos.y + 5.8 || footY < secretVaultPos.y - 2.2) return false;
   const { lx, lz } = worldToVaultLocal(nx, nz);
   const p = PLAYER_RADIUS;
 
   for (const s of [-1, 1]) {
-    if (Math.hypot(lx - s * 2.38, lz - 2.02) < 0.46 + p) return true;
+    if (Math.hypot(lx - s * 2.25, lz - 2.05) < 0.42 + p) return true;
   }
-  if (lx > -2.85 - p && lx < -1.62 + p && lz > -1.25 - p && lz < 1.50 + p) return true;
-  if (lx > 1.62 - p && lx < 2.85 + p && lz > -1.25 - p && lz < 1.50 + p) return true;
-  if (secretVaultOpen < 0.65 && Math.abs(lx) < 1.72 + p && lz > -0.10 - p && lz < 0.72 + p) return true;
-  if (lx > -4.95 - p && lx < -1.95 + p && lz > -2.45 - p && lz < 0.65 + p) return true;
-  if (lx > 1.95 - p && lx < 4.95 + p && lz > -2.45 - p && lz < 0.65 + p) return true;
-  if (Math.abs(lx) < 5.15 + p && lz > -7.25 - p && lz < -1.05 + p) {
-    if (!(secretVaultOpen >= 0.65 && Math.abs(lx) < 1.55 && lz > -5.15)) return true;
+  if (lx > -2.85 - p && lx < -1.78 + p && lz > -0.25 - p && lz < 1.68 + p) return true;
+  if (lx > 1.78 - p && lx < 2.85 + p && lz > -0.25 - p && lz < 1.68 + p) return true;
+  if (secretVaultOpen < 0.65 && Math.abs(lx) < 1.72 + p && lz > -0.20 - p && lz < 0.42 + p) return true;
+  if (Math.abs(lx) < 3.6 + p && lz > -6.0 - p && lz < -0.10 + p) {
+    if (!(secretVaultOpen >= 0.65 && Math.abs(lx) < 1.55 && lz > -5.10)) return true;
   }
   return false;
 }
 
 function pushOutSecretVault(posObj, footY) {
   if (!secretVaultGroup) return;
-  if (Math.hypot(posObj.x - secretVaultPos.x, posObj.z - secretVaultPos.z) > 8.6) return;
-  if (footY > secretVaultPos.y + 6.4 || footY < secretVaultPos.y - 2.5) return;
+  if (Math.hypot(posObj.x - secretVaultPos.x, posObj.z - secretVaultPos.z) > 7.5) return;
+  if (footY > secretVaultPos.y + 5.8 || footY < secretVaultPos.y - 2.2) return;
   const loc = worldToVaultLocal(posObj.x, posObj.z);
   const p = PLAYER_RADIUS;
   let lx = loc.lx, lz = loc.lz, changed = false;
-  if (secretVaultOpen < 0.65 && Math.abs(lx) < 1.72 + p && lz > -0.10 - p && lz < 0.72 + p) {
-    lz = lz >= 0.30 ? 0.74 + p : -0.12 - p; changed = true;
+  if (secretVaultOpen < 0.65 && Math.abs(lx) < 1.72 + p && lz > -0.20 - p && lz < 0.42 + p) {
+    lz = lz >= 0.11 ? 0.44 + p : -0.22 - p; changed = true;
   }
-  if (Math.abs(lx) < 5.15 + p && lz > -7.25 - p && lz < -1.05 + p) {
-    if (!(secretVaultOpen >= 0.65 && Math.abs(lx) < 1.55 && lz > -5.15)) {
-      const dF = Math.abs(-1.05 + p - lz), dB = Math.abs(lz - (-7.25 - p));
-      const dL = Math.abs(lx - (-5.15 - p)), dR = Math.abs(5.15 + p - lx);
+  if (Math.abs(lx) < 3.6 + p && lz > -6.0 - p && lz < -0.10 + p) {
+    if (!(secretVaultOpen >= 0.65 && Math.abs(lx) < 1.55 && lz > -5.10)) {
+      const dF = Math.abs(-0.10 + p - lz), dB = Math.abs(lz - (-6.0 - p));
+      const dL = Math.abs(lx - (-3.6 - p)), dR = Math.abs(3.6 + p - lx);
       const m = Math.min(dF, dB, dL, dR);
-      if (m === dF) lz = -1.03 + p;
-      else if (m === dB) lz = -7.27 - p;
-      else if (m === dL) lx = -5.17 - p;
-      else lx = 5.17 + p;
+      if (m === dF) lz = -0.08 + p;
+      else if (m === dB) lz = -6.02 - p;
+      else if (m === dL) lx = -3.62 - p;
+      else lx = 3.62 + p;
       changed = true;
     }
   }
@@ -6787,25 +6980,47 @@ function formatTsunamiBadgeText(day) {
   return `🌊 الموجة الكبيرة: متبقي ${day} ليالي`;
 }
 
+function updateEventHazardChip(ws = worldState) {
+  const day = Math.max(0, Math.min(7, Math.round(Number(ws?.tsunamiDay) || 0)));
+  const ann = (ws?.announcement || '').trim();
+  const isStorm = ws?.weather === 'storm' || ws?.skyMood === 'storm';
+  let txt = '🏝️ الجزيرة هادئة';
+  let urgent = false;
+  let showMobile = false;
+  if (ann) {
+    txt = `📢 ${ann}`;
+    showMobile = true;
+  } else if (day > 0) {
+    txt = formatTsunamiBadgeText(day);
+    urgent = day <= 2;
+    showMobile = true;
+  } else if (isStorm) {
+    txt = '⛈️ عاصفة بحرية على الجزيرة';
+    urgent = true;
+    showMobile = true;
+  }
+  for (const id of ['event-hazard-chip', 'dr-event-hazard-chip', 'mobile-event-chip']) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.textContent = txt;
+    el.classList.toggle('urgent', urgent);
+    if (id === 'mobile-event-chip') el.classList.toggle('has-msg', showMobile);
+  }
+}
+
 function updateTsunamiForDay(day) {
   const d = Math.max(0, Math.min(7, Math.round(Number(day) || 0)));
-  const badge = document.getElementById('tsunami-badge');
   if (d <= 0) {
     tsunamiGroup.visible = false;
-    if (badge) { badge.classList.remove('visible', 'urgent'); badge.textContent = ''; }
-    return;
+  } else {
+    const cfg = TSUNAMI_DAY_TABLE[d] || TSUNAMI_DAY_TABLE[7];
+    tsunamiGroup.visible = true;
+    tsunamiGroup.position.copy(TSUNAMI_DIR).multiplyScalar(cfg.dist);
+    tsunamiGroup.position.y = -2.0;
+    tsunamiGroup.lookAt(0, -2.0, 0);
+    tsunamiGroup.scale.set(cfg.w, cfg.h / TSUNAMI_BASE_H, cfg.w);
   }
-  const cfg = TSUNAMI_DAY_TABLE[d] || TSUNAMI_DAY_TABLE[7];
-  tsunamiGroup.visible = true;
-  tsunamiGroup.position.copy(TSUNAMI_DIR).multiplyScalar(cfg.dist);
-  tsunamiGroup.position.y = -2.0;
-  tsunamiGroup.lookAt(0, -2.0, 0);
-  tsunamiGroup.scale.set(cfg.w, cfg.h / TSUNAMI_BASE_H, cfg.w);
-  if (badge) {
-    badge.textContent = formatTsunamiBadgeText(d);
-    badge.classList.add('visible');
-    badge.classList.toggle('urgent', d <= 2);
-  }
+  updateEventHazardChip({ ...worldState, tsunamiDay: d });
 }
 
 function applyWeatherModifier() {
@@ -6950,6 +7165,7 @@ function applyWorldState(ws = {}, forceMood = false) {
   voteStructs.lighthouse.visible = Boolean(worldState.voteStructures.lighthouse);
   voteStructs.fortress.visible = Boolean(worldState.voteStructures.fortress);
   updateTsunamiForDay(worldState.tsunamiDay);
+  updateEventHazardChip(worldState);
   syncUnlockedModules(worldState.unlockedModules);
 
   const moodChanged = forceMood || !hasAppliedInitialWorld || worldState.skyMood !== lastAppliedSkyMood;
@@ -7419,10 +7635,11 @@ function flyTo(pos, target, duration = null) {
 
 function showPlotCard(pl, focusedExtra = null, updateHash = true) {
   selectedPlot = pl;
-  if (pl && pl.id) {
-    myPlotId = Number(pl.id);
-    try { localStorage.setItem('nizamy_my_plot_id', String(myPlotId)); } catch {}
-    syncFastTravelButtons();
+  const setHomeBtn = document.getElementById('pc-set-home-btn');
+  if (setHomeBtn && pl?.id) {
+    const isMine = Number(pl.id) === Number(myPlotId);
+    setHomeBtn.textContent = isMine ? '✅ هذا بيتك المحفوظ (تغيير)' : '⭐ اجعل هذا بيتي';
+    setHomeBtn.classList.toggle('is-home', isMine);
   }
   document.getElementById('landmark-card').classList.remove('open');
   document.getElementById('landmarks-menu')?.classList.remove('open');
@@ -7912,6 +8129,12 @@ function sampleGround(x, z, refFootY = 6.0) {
     return { y: wh.y, normalY: 1.0, surface: wh.surface, inWater: wh.surface === 'water', waterSurfaceY: wh.y, r, shoreR };
   }
 
+  // Analytical smooth gentle promenade ramp (Pier landing -> Central Plaza, ZERO stepped snags!)
+  const prh = samplePromenadeRampHeight(x, z, refFootY);
+  if (prh && (!best || prh.y >= best.y - 0.08)) {
+    return { y: prh.y, normalY: 1.0, surface: 'stone', inWater: false, waterSurfaceY: 0.06, r, shoreR };
+  }
+
   // Analytical ground-level steps & apron of the Back-Mountain Secret Vault
   const vh = sampleSecretVaultHeight(x, z, refFootY);
   if (vh && (!best || vh.y >= best.y - 0.05)) {
@@ -8124,6 +8347,8 @@ function enterWalkMode() {
   camera.position.set(0, walkFootY + WALK_EYE_HEIGHT, 34);
   walkYaw = 0; walkPitch = 0.06;
   camera.rotation.order = 'YXZ'; camera.rotation.set(walkPitch, walkYaw, 0);
+  minimapOpen = true;
+  drawMiniMap();
   requestLookLock();
 }
 function exitWalkMode() {
@@ -8138,7 +8363,6 @@ function exitWalkMode() {
   controls.enabled = true;
   document.getElementById('walk-hud').classList.remove('open');
   document.getElementById('house-floor-bar')?.classList.remove('open');
-  if (photoMode) setPhotoMode(false);
   const mh = document.getElementById('mosque-hud-hint'); if (mh) mh.style.display = 'none';
   document.getElementById('walk-toggle').classList.remove('active');
   camera.position.set(0, 108, 295); controls.target.set(0, 8, 0); controls.update();
@@ -8186,7 +8410,8 @@ window.addEventListener('keydown', (e) => {
   const typing = tag === 'input' || tag === 'textarea' || tag === 'select';
   if (e.code === 'Escape') {
     if (typing) { document.activeElement.blur(); return; }
-    if (photoMode) { setPhotoMode(false); return; }
+    if (fullMapOpen) { toggleFullMap(false); return; }
+    if (document.getElementById('find-home-modal')?.classList.contains('open')) { document.getElementById('find-home-modal').classList.remove('open'); return; }
     if (document.getElementById('ios-install-modal')?.classList.contains('open')) { document.getElementById('ios-install-modal').classList.remove('open'); return; }
     if (sailingMode) { exitSailingMode(); return; }
     if (walkMode && document.pointerLockElement === canvas) { try { document.exitPointerLock?.(); } catch {} return; }
@@ -8221,16 +8446,16 @@ window.addEventListener('keydown', (e) => {
     toggleFullscreen();
     return;
   }
-  // v6.0 Mini-Map & Fast Travel Home shortcuts inside Walk Mode
-  if (!e.repeat && walkMode && e.code === 'KeyM') {
-    minimapOpen = !minimapOpen;
-    document.getElementById('minimap-wrap')?.classList.toggle('open', minimapOpen);
-    document.getElementById('minimap-toggle-btn')?.classList.toggle('active', minimapOpen);
-    if (minimapOpen) drawMiniMap();
+  // v6.0 Full Interactive Island Map [M] (works in Walk Mode & Drone Mode!)
+  if (!e.repeat && e.code === 'KeyM') {
+    e.preventDefault();
+    toggleFullMap(!fullMapOpen);
     return;
   }
-  if (!e.repeat && walkMode && e.code === 'KeyH') {
-    fastTravelToMyHome();
+  // v6.0 Smart My Home [H] (jumps to saved house OR opens Find My Home picker!)
+  if (!e.repeat && e.code === 'KeyH') {
+    e.preventDefault();
+    handleMyHomeAction(false);
     return;
   }
   // v6.0 Contextual Interact [F]: Board/Exit Boat, Open Nearby Door, or Vault Teaser
@@ -9402,7 +9627,7 @@ window.__getUpgradeState = () => {
       lighthouse: voteStructs.lighthouse.visible,
       fortress: voteStructs.fortress.visible,
     },
-    tsunamiBadgeText: document.getElementById('tsunami-badge')?.textContent || '',
+    tsunamiBadgeText: document.getElementById('event-hazard-chip')?.textContent || '',
     weather: activeWeather,
     waterfallOverlayRemoved,
     riverContinuous,
@@ -9733,11 +9958,77 @@ function triggerDiscovery(key, message) {
 }
 
 function syncFastTravelButtons() {
-  const show = Boolean(myPlotId && basePlotsById.has(myPlotId));
+  const hasHome = Boolean(myPlotId && basePlotsById.has(myPlotId));
   const b1 = document.getElementById('fast-travel-home-btn');
   const b2 = document.getElementById('walk-home-btn');
-  if (b1) b1.hidden = !show;
-  if (b2) b2.hidden = !show;
+  const b3 = document.getElementById('change-home-btn');
+  if (b1) {
+    b1.hidden = false;
+    b1.textContent = hasHome ? '🏠 روح لبيتي' : '🏠 ابحث عن بيتي';
+  }
+  if (b2) b2.hidden = false;
+  if (b3) b3.hidden = !hasHome;
+}
+
+function findPlotByQuery(rawQuery) {
+  const q = String(rawQuery || '').trim().replace(/^[@#]/, '').toLowerCase();
+  if (!q) return null;
+  const candidates = [];
+  for (const id of visiblePlotIds) {
+    const pl = basePlotsById.get(id);
+    if (pl && (pl.kind === 'villa' || pl.kind === 'cottage' || pl.kind === 'cottage_sand')) candidates.push(pl);
+  }
+  // 1) Exact handle match
+  let match = candidates.find((p) => String(p.handle || '').replace(/^@/, '').toLowerCase() === q);
+  if (match) return match;
+  // 2) Exact numeric plot ID
+  if (/^\d+$/.test(q)) {
+    const nid = Number(q);
+    match = candidates.find((p) => Number(p.id) === nid);
+    if (match) return match;
+  }
+  // 3) Substring match on handle or display name
+  return candidates.find((p) =>
+    String(p.handle || '').toLowerCase().includes(q) || String(p.name || '').toLowerCase().includes(q)
+  ) || null;
+}
+
+function setMyHomePlot(pl) {
+  if (!pl?.id) return;
+  myPlotId = Number(pl.id);
+  try { localStorage.setItem('nizamy_my_plot_id', String(myPlotId)); } catch {}
+  syncFastTravelButtons();
+  const btn = document.getElementById('pc-set-home-btn');
+  if (btn && selectedPlot && Number(selectedPlot.id) === myPlotId) {
+    btn.textContent = '✅ هذا بيتك المحفوظ (تغيير)';
+    btn.classList.add('is-home');
+  }
+}
+
+function getNotFoundHomeHtml() {
+  const reelUrl = (liveState.latestReelUrl && /^https?:\/\//i.test(liveState.latestReelUrl))
+    ? liveState.latestReelUrl
+    : 'https://www.instagram.com/nizamy.app/';
+  return `لم نجد بيتاً بهذا الاسم — تأكد من كتابة يوزر إنستجرام بشكل صحيح. ولو لسه ماحجزتش بيتك، علّق على آخر حلقة لجزيرة نظامي وهينزل بيتك تلقائياً!<br/><a href="${reelUrl}" target="_blank" rel="noopener">🎬 افتح آخر حلقة واحجز بيتك</a>`;
+}
+
+function handleMyHomeAction(forceOpenPicker = false) {
+  if (!forceOpenPicker && myPlotId && basePlotsById.has(myPlotId)) {
+    return fastTravelToPlot(myPlotId);
+  }
+  if (document.pointerLockElement) { try { document.exitPointerLock?.(); } catch {} }
+  closeToolsDrawer();
+  toggleFullMap(false);
+  const modal = document.getElementById('find-home-modal');
+  const inp = document.getElementById('find-home-input');
+  const msg = document.getElementById('find-home-msg');
+  if (msg) { msg.classList.remove('open'); msg.innerHTML = ''; }
+  if (modal) modal.classList.add('open');
+  if (inp) {
+    inp.value = '';
+    setTimeout(() => { try { inp.focus(); } catch {} }, 60);
+  }
+  return false;
 }
 
 function fastTravelToPlot(targetId) {
@@ -9773,7 +10064,7 @@ function fastTravelToPlot(targetId) {
 }
 
 function fastTravelToMyHome() {
-  return fastTravelToPlot(myPlotId);
+  return handleMyHomeAction(false);
 }
 
 function teleportHouseFloorTo(idx) {
@@ -9883,6 +10174,8 @@ function captureCleanScreenshot() {
       if (isInAppBrowser() || isIOS) {
         document.getElementById('shot-fallback-modal')?.classList.add('open');
       } else {
+        // Release Pointer Lock before programmatic download so Edge/Chrome never suppress saving!
+        if (document.pointerLockElement) { try { document.exitPointerLock?.(); } catch {} }
         try {
           const a = document.createElement('a');
           a.href = blobUrl;
@@ -9897,7 +10190,7 @@ function captureCleanScreenshot() {
 
       const toast = document.getElementById('explorer-toast');
       if (toast) {
-        toast.innerHTML = `📸 تم حفظ اللقطة! <a href="${blobUrl}" download="${fname}" class="toast-dl-link">💾 تحميل يدوي</a>`;
+        toast.innerHTML = `📸 تم حفظ اللقطة! <a href="${blobUrl}" download="${fname}" class="toast-dl-link">💾 تحميل الصورة يدوياً</a>`;
         toast.classList.add('show');
         if (explorerToastTimer) clearTimeout(explorerToastTimer);
         explorerToastTimer = setTimeout(() => toast.classList.remove('show'), 4500);
@@ -9922,13 +10215,6 @@ function captureCleanScreenshot() {
       if (!wasHudClass) document.body.classList.remove('capturing-shot');
     }
   });
-}
-
-function setPhotoMode(on) {
-  photoMode = Boolean(on);
-  document.body.classList.toggle('photo-mode', photoMode);
-  const btn = document.getElementById('photo-mode-btn');
-  if (btn) btn.classList.toggle('active', photoMode);
 }
 
 function toggleFullscreen() {
@@ -10003,19 +10289,163 @@ function drawMiniMap() {
   ctx.closePath(); ctx.fill();
 }
 
-// Wire v5.9 UI Controls
+// Full Interactive Island Map ('M' or click corner radar)
+function getFullMapPins() {
+  const ms = mountainSummitPos || { x: 0, z: -88 };
+  const pins = [
+    { key: 'mosque', label: 'المسجد', icon: '🕌', x: 0, z: 0, color: '#0BE78A' },
+    { key: 'pier', label: 'المرسى', icon: '⚓', x: 0, z: 146, color: '#C99862' },
+    { key: 'mountain', label: 'القمة', icon: '⛰️', x: ms.x, z: ms.z, color: '#A89886' },
+    { key: 'secret_vault', label: 'المخبأ', icon: secretVaultUnlocked ? '◆' : '؟', x: secretVaultPos.x, z: secretVaultPos.z, color: '#FABE23' },
+  ];
+  if (myPlotId && basePlotsById.has(myPlotId)) {
+    const pl = basePlotsById.get(myPlotId);
+    pins.push({ key: 'home', label: 'بيتي', icon: '🏠', x: pl.x, z: -pl.y, color: '#5EEAD4' });
+  }
+  return pins;
+}
+
+function drawFullMap() {
+  const cv = document.getElementById('fullmap-canvas');
+  if (!cv) return;
+  const ctx = cv.getContext('2d');
+  if (!ctx) return;
+  const W = cv.width, H = cv.height, cx = W * 0.5, cy = H * 0.5;
+  const scale = 1.48;
+  ctx.clearRect(0, 0, W, H);
+  // Ocean background with subtle vignette
+  const bg = ctx.createRadialGradient(cx, cy, 40, cx, cy, W * 0.62);
+  bg.addColorStop(0, '#0E4858'); bg.addColorStop(1, '#051A22');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  // Island silhouette
+  ctx.fillStyle = '#1B5A40'; ctx.strokeStyle = '#7CE0B6'; ctx.lineWidth = 3;
+  ctx.beginPath();
+  for (let i = 0; i <= 72; i++) {
+    const th = (i / 72) * Math.PI * 2;
+    const sr = shoreRAt(th) * scale;
+    const mx = cx + Math.cos(th) * sr;
+    const my = cy - Math.sin(th) * sr;
+    if (i === 0) ctx.moveTo(mx, my); else ctx.lineTo(mx, my);
+  }
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  // Main promenade & pier
+  ctx.strokeStyle = '#D5CFC2'; ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.moveTo(cx, cy + 20 * scale); ctx.lineTo(cx, cy + 124 * scale); ctx.stroke();
+  ctx.strokeStyle = '#C99862'; ctx.lineWidth = 9;
+  ctx.beginPath(); ctx.moveTo(cx, cy + 124 * scale); ctx.lineTo(cx, cy + 162 * scale); ctx.stroke();
+  // River curve
+  if (riverSpinePts.length > 2) {
+    ctx.strokeStyle = '#2BBCD0'; ctx.lineWidth = 8; ctx.lineCap = 'round';
+    ctx.beginPath();
+    riverSpinePts.forEach((pt, idx) => {
+      const rx = cx + pt.x * scale, ry = cy + pt.z * scale;
+      if (idx === 0) ctx.moveTo(rx, ry); else ctx.lineTo(rx, ry);
+    });
+    ctx.stroke();
+  }
+  // Mountain footprint
+  const ms = mountainSummitPos || { x: 0, z: -88 };
+  ctx.fillStyle = '#6B5D4D'; ctx.strokeStyle = '#4B4035'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(cx + ms.x * scale, cy + ms.z * scale, 46, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  // Active built plots
+  for (const id of visiblePlotIds) {
+    const pl = basePlotsById.get(id);
+    if (!pl || (pl.kind !== 'villa' && pl.kind !== 'cottage' && pl.kind !== 'cottage_sand')) continue;
+    ctx.fillStyle = pl.id <= 125 ? '#FBBF24' : '#34D399';
+    ctx.beginPath(); ctx.arc(cx + pl.x * scale, cy - pl.y * scale, pl.id <= 125 ? 4.5 : 3.2, 0, Math.PI * 2); ctx.fill();
+  }
+  // Interactive landmark pins
+  const pins = getFullMapPins();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const pin of pins) {
+    const px = cx + pin.x * scale, py = cy + pin.z * scale;
+    ctx.fillStyle = 'rgba(4,16,12,0.92)';
+    ctx.strokeStyle = pin.color; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(px, py, 16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.font = 'bold 16px Cairo, sans-serif'; ctx.fillStyle = pin.color;
+    ctx.fillText(pin.icon, px, py + 1);
+    ctx.font = 'bold 12px Cairo, sans-serif'; ctx.fillStyle = '#ECFEF6';
+    ctx.fillText(pin.label, px, py + 26);
+  }
+  // Player arrow + FOV cone
+  const ux = cx + camera.position.x * scale;
+  const uy = cy + camera.position.z * scale;
+  const fx = -Math.sin(walkYaw), fz = -Math.cos(walkYaw);
+  const ang = Math.atan2(fz, fx);
+  ctx.fillStyle = 'rgba(255,255,255,0.26)';
+  ctx.beginPath(); ctx.moveTo(ux, uy); ctx.arc(ux, uy, 26, ang - 0.48, ang + 0.48); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  ctx.moveTo(ux + fx * 10, uy + fz * 10);
+  ctx.lineTo(ux - fx * 6 - fz * 6, uy - fz * 6 + fx * 6);
+  ctx.lineTo(ux - fx * 6 + fz * 6, uy - fz * 6 - fx * 6);
+  ctx.closePath(); ctx.fill();
+}
+
+function toggleFullMap(open) {
+  fullMapOpen = Boolean(open);
+  const modal = document.getElementById('fullmap-modal');
+  if (fullMapOpen) {
+    if (document.pointerLockElement) { try { document.exitPointerLock?.(); } catch {} }
+    closeToolsDrawer();
+    document.getElementById('find-home-modal')?.classList.remove('open');
+    drawFullMap();
+  }
+  modal?.classList.toggle('open', fullMapOpen);
+  document.body.classList.toggle('fullmap-open', fullMapOpen);
+  document.getElementById('minimap-toggle-btn')?.classList.toggle('active', fullMapOpen);
+}
+
+function jumpFromMap(key) {
+  toggleFullMap(false);
+  if (key === 'home') { handleMyHomeAction(false); return; }
+  if (walkMode) {
+    if (key === 'mosque') {
+      const g = sampleGround(0, 14, 12.0);
+      walkFootY = g.y; camera.position.set(0, walkFootY + WALK_EYE_HEIGHT, 14);
+      walkYaw = 0; walkPitch = 0.08;
+    } else if (key === 'pier') {
+      const g = sampleGround(0, 122, 8.0);
+      walkFootY = g.y; camera.position.set(0, walkFootY + WALK_EYE_HEIGHT, 122);
+      walkYaw = Math.PI; walkPitch = 0.04;
+    } else if (key === 'mountain' && mountainSummitPos) {
+      walkFootY = mountainSummitPos.y; camera.position.set(mountainSummitPos.x, walkFootY + WALK_EYE_HEIGHT, mountainSummitPos.z);
+      walkYaw = Math.PI; walkPitch = -0.10;
+    } else if (key === 'secret_vault') {
+      const fx = Math.sin(secretVaultFacingAng), fz = Math.cos(secretVaultFacingAng);
+      const wx = secretVaultPos.x + fx * 6.0, wz = secretVaultPos.z + fz * 6.0;
+      const g = sampleGround(wx, wz, secretVaultPos.y + 4.0);
+      walkFootY = g.y; camera.position.set(wx, walkFootY + WALK_EYE_HEIGHT, wz);
+      walkYaw = Math.atan2(-(secretVaultPos.x - wx), -(secretVaultPos.z - wz)); walkPitch = 0.08;
+    }
+    jumpVelocity = 0; isGrounded = true; camera.rotation.set(walkPitch, walkYaw, 0);
+  } else {
+    selectLandmark(key);
+  }
+}
+
+// Wire v6.0 UI Controls (4-button Walk Sidebar, Full Map, Smart My Home, Welcome Overlay)
 document.getElementById('floor-up-btn')?.addEventListener('click', (e) => { e.stopPropagation(); teleportHouseFloor(1); });
 document.getElementById('floor-down-btn')?.addEventListener('click', (e) => { e.stopPropagation(); teleportHouseFloor(-1); });
-document.getElementById('minimap-toggle-btn')?.addEventListener('click', (e) => {
-  e.stopPropagation();
-  minimapOpen = !minimapOpen;
-  document.getElementById('minimap-wrap')?.classList.toggle('open', minimapOpen);
-  e.currentTarget.classList.toggle('active', minimapOpen);
-  if (minimapOpen) drawMiniMap();
+document.getElementById('minimap-toggle-btn')?.addEventListener('click', (e) => { e.stopPropagation(); toggleFullMap(!fullMapOpen); });
+document.getElementById('minimap-wrap')?.addEventListener('click', (e) => { e.stopPropagation(); toggleFullMap(true); });
+document.getElementById('fullmap-close')?.addEventListener('click', () => toggleFullMap(false));
+document.getElementById('fullmap-modal')?.addEventListener('click', (e) => { if (e.target.id === 'fullmap-modal') toggleFullMap(false); });
+document.querySelectorAll('[data-map-jump]').forEach((btn) => {
+  btn.addEventListener('click', () => jumpFromMap(btn.dataset.mapJump));
+});
+document.getElementById('fullmap-canvas')?.addEventListener('click', (e) => {
+  const cv = e.currentTarget;
+  const rect = cv.getBoundingClientRect();
+  const mx = (e.clientX - rect.left) * (cv.width / rect.width);
+  const my = (e.clientY - rect.top) * (cv.height / rect.height);
+  const cx = cv.width * 0.5, cy = cv.height * 0.5, scale = 1.48;
+  for (const pin of getFullMapPins()) {
+    const px = cx + pin.x * scale, py = cy + pin.z * scale;
+    if (Math.hypot(mx - px, my - py) <= 26) { jumpFromMap(pin.key); return; }
+  }
 });
 document.getElementById('photo-mode-btn')?.addEventListener('click', (e) => { e.stopPropagation(); captureCleanScreenshot(); });
-document.getElementById('hide-hud-btn')?.addEventListener('click', (e) => { e.stopPropagation(); setPhotoMode(!photoMode); });
-document.getElementById('photo-exit-btn')?.addEventListener('click', (e) => { e.stopPropagation(); setPhotoMode(false); });
 document.getElementById('shot-fallback-close')?.addEventListener('click', () => document.getElementById('shot-fallback-modal')?.classList.remove('open'));
 document.getElementById('shot-fallback-share')?.addEventListener('click', async () => {
   try {
@@ -10027,8 +10457,78 @@ document.getElementById('shot-fallback-share')?.addEventListener('click', async 
 });
 document.getElementById('fullscreen-btn')?.addEventListener('click', toggleFullscreen);
 document.getElementById('walk-fs-btn')?.addEventListener('click', (e) => { e.stopPropagation(); toggleFullscreen(); });
-document.getElementById('fast-travel-home-btn')?.addEventListener('click', fastTravelToMyHome);
-document.getElementById('walk-home-btn')?.addEventListener('click', (e) => { e.stopPropagation(); fastTravelToMyHome(); });
+document.getElementById('fast-travel-home-btn')?.addEventListener('click', () => handleMyHomeAction(false));
+document.getElementById('change-home-btn')?.addEventListener('click', () => handleMyHomeAction(true));
+document.getElementById('walk-home-btn')?.addEventListener('click', (e) => { e.stopPropagation(); handleMyHomeAction(false); });
+document.getElementById('pc-set-home-btn')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (selectedPlot?.id) {
+    if (Number(selectedPlot.id) === Number(myPlotId)) handleMyHomeAction(true);
+    else { setMyHomePlot(selectedPlot); triggerDiscovery(`home_${selectedPlot.id}`, `🏠 تم حفظ بيت #${selectedPlot.id} كبيتك!`); }
+  }
+});
+document.getElementById('find-home-close')?.addEventListener('click', () => document.getElementById('find-home-modal')?.classList.remove('open'));
+const submitFindHome = () => {
+  const inp = document.getElementById('find-home-input');
+  const msg = document.getElementById('find-home-msg');
+  const found = findPlotByQuery(inp?.value || '');
+  if (found) {
+    setMyHomePlot(found);
+    document.getElementById('find-home-modal')?.classList.remove('open');
+    fastTravelToPlot(found.id);
+    const toast = document.getElementById('explorer-toast');
+    if (toast) {
+      toast.textContent = `🏠 أهلاً بك في بيتك #${found.id} (${found.handle})!`;
+      toast.classList.add('show');
+      if (explorerToastTimer) clearTimeout(explorerToastTimer);
+      explorerToastTimer = setTimeout(() => toast.classList.remove('show'), 3600);
+    }
+  } else if (msg) {
+    msg.innerHTML = getNotFoundHomeHtml();
+    msg.classList.add('open');
+  }
+};
+document.getElementById('find-home-submit')?.addEventListener('click', submitFindHome);
+document.getElementById('find-home-input')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') submitFindHome(); });
+
+// First-Visit Welcome & Story Overlay
+let welcomeMissedOnce = false;
+const closeWelcomeOverlay = () => {
+  try { localStorage.setItem('nizamy_welcomed_v1', '1'); } catch {}
+  document.getElementById('welcome-overlay')?.classList.remove('open');
+};
+document.getElementById('welcome-enter-btn')?.addEventListener('click', () => {
+  const inp = document.getElementById('welcome-user-input');
+  const fb = document.getElementById('welcome-user-feedback');
+  const q = (inp?.value || '').trim();
+  if (q && !welcomeMissedOnce) {
+    const found = findPlotByQuery(q);
+    if (found) {
+      setMyHomePlot(found);
+      closeWelcomeOverlay();
+      fastTravelToPlot(found.id);
+      return;
+    }
+    welcomeMissedOnce = true;
+    if (fb) { fb.innerHTML = getNotFoundHomeHtml(); fb.classList.add('open'); }
+    const btn = document.getElementById('welcome-enter-btn');
+    if (btn) btn.textContent = '🏝️ ادخل واستكشف الجزيرة الآن';
+    return;
+  }
+  closeWelcomeOverlay();
+});
+document.getElementById('open-story-welcome-btn')?.addEventListener('click', () => {
+  closeToolsDrawer();
+  welcomeMissedOnce = false;
+  const fb = document.getElementById('welcome-user-feedback');
+  if (fb) { fb.classList.remove('open'); fb.innerHTML = ''; }
+  const btn = document.getElementById('welcome-enter-btn');
+  if (btn) btn.textContent = '🏝️ ادخل الجزيرة الآن';
+  document.getElementById('welcome-overlay')?.classList.add('open');
+});
+if (!localStorage.getItem('nizamy_welcomed_v1')) {
+  document.getElementById('welcome-overlay')?.classList.add('open');
+}
 document.getElementById('pc-walk-home')?.addEventListener('click', (e) => {
   e.stopPropagation();
   if (selectedPlot?.id) fastTravelToPlot(selectedPlot.id);
@@ -10127,29 +10627,33 @@ window.__testExteriorStairs = (plotId = 1) => {
   return res;
 };
 window.__testVaultCollision = () => {
-  const stepPt = vaultLocalToWorld(0, 3.6);
-  const apronPt = vaultLocalToWorld(0, 1.6);
-  const frontDoorPt = vaultLocalToWorld(0, 0.35);
+  const stepPt = vaultLocalToWorld(0, 2.95);
+  const apronPt = vaultLocalToWorld(0, 1.50);
+  const frontDoorPt = vaultLocalToWorld(0, 0.18);
   const backCliffPt = vaultLocalToWorld(0, -3.5);
-  const sideClearPt = vaultLocalToWorld(3.9, 3.2);
-  const fy = secretVaultPos.y + 0.18;
+  const sideClearPt = vaultLocalToWorld(3.9, 3.0);
+  const fy = secretVaultPos.y + 0.08;
   return {
     stepHeight: sampleSecretVaultHeight(stepPt.x, stepPt.z, secretVaultPos.y),
     apronHeight: sampleSecretVaultHeight(apronPt.x, apronPt.z, secretVaultPos.y),
-    stepsBlocked: testSecretVaultCollision(stepPt.x, stepPt.z, secretVaultPos.y - 0.3),
+    stepsBlocked: testSecretVaultCollision(stepPt.x, stepPt.z, secretVaultPos.y),
     apronBlocked: testSecretVaultCollision(apronPt.x, apronPt.z, fy),
     frontDoorBlocked: testSecretVaultCollision(frontDoorPt.x, frontDoorPt.z, fy),
     backCliffBlocked: testSecretVaultCollision(backCliffPt.x, backCliffPt.z, fy),
     sideClearBlocked: testSecretVaultCollision(sideClearPt.x, sideClearPt.z, fy),
   };
 };
-window.__setMiniMapOpen = (open) => {
-  minimapOpen = Boolean(open);
-  document.getElementById('minimap-wrap')?.classList.toggle('open', minimapOpen);
-  document.getElementById('minimap-toggle-btn')?.classList.toggle('active', minimapOpen);
-  if (minimapOpen) drawMiniMap();
-};
-window.__setPhotoMode = setPhotoMode;
+window.__toggleFullMap = toggleFullMap;
+window.__openFindHome = () => handleMyHomeAction(true);
+window.__getEventHazardInfo = () => ({
+  chipText: document.getElementById('event-hazard-chip')?.textContent || '',
+  hasWaveChip: Boolean(document.getElementById('wave-chip')),
+  hasFloatingTsunamiBadge: Boolean(document.getElementById('tsunami-badge')),
+  hasEyeBtn: Boolean(document.getElementById('hide-hud-btn')),
+  utilBarCount: document.querySelectorAll('#walk-util-bar .walk-util-btn').length,
+  welcomeOpen: Boolean(document.getElementById('welcome-overlay')?.classList.contains('open')),
+});
+window.__setMiniMapOpen = (open) => toggleFullMap(open);
 window.__openToolsDrawer = () => {
   document.getElementById('tools-drawer')?.classList.add('open');
   document.getElementById('drawer-backdrop')?.classList.add('open');
