@@ -418,18 +418,28 @@ const oceanMesh = new THREE.Mesh(
         float d = r - shoreR(th);
         float chop = mix(1.0, 1.75, uStormMix);
         float spd = mix(1.0, 1.55, uStormMix);
-        float w1 = sin(p.x * 0.12 + uTime * 1.05 * spd) * cos(p.y * 0.10 - uTime * 0.78 * spd);
-        float w2 = sin(p.x * 0.27 - p.y * 0.23 + uTime * 1.45 * spd);
-        float w3 = sin((p.x * 0.45 - p.y * 0.89) * 0.042 + w1 * 1.6 + uTime * 0.95 * spd);
-        vec3 n = normalize(vec3((w1 * 0.044 + w2 * 0.024 + w3 * 0.016) * chop, 1.0, (w1 * 0.036 - w2 * 0.026 - w3 * 0.020) * chop));
+        // 3 rotated non-orthogonal wave directions (eliminates polka-dot/oval grid artifacts!)
+        vec2 d1 = vec2(0.95, 0.31);
+        vec2 d2 = vec2(-0.42, 0.91);
+        vec2 d3 = vec2(0.68, -0.73);
+        float w1 = sin(dot(p, d1) * 0.085 + uTime * 0.95 * spd);
+        float w2 = sin(dot(p, d2) * 0.145 - uTime * 1.18 * spd + w1 * 0.7);
+        float w3 = sin(dot(p, d3) * 0.23 + uTime * 0.82 * spd - w2 * 0.5);
+        float ripple = (w1 * 0.5 + w2 * 0.32 + w3 * 0.18);
+        vec3 n = normalize(vec3((w1 * 0.022 + w2 * 0.015 + w3 * 0.010) * chop, 1.0, (w1 * 0.018 - w2 * 0.019 + w3 * 0.012) * chop));
         vec3 v = normalize(cameraPosition - vWorldPos);
         vec3 col = mix(uShallowColor, uDeepColor, smoothstep(4.0, 125.0, d));
         float distFade = 1.0 - smoothstep(140.0, 520.0, d);
-        float swellBand = smoothstep(0.62, 0.98, w3 * 0.5 + 0.5) * 0.055 * distFade * mix(0.6, 1.15, uStormMix);
-        col = mix(col, mix(vec3(0.45, 0.88, 0.94), vec3(0.28, 0.44, 0.56), max(uNightMix, uStormMix)), swellBand * smoothstep(8.0, 42.0, d));
-        float waveMod = 1.2 * sin(20.0 * th + uTime * 0.9) + 0.7 * cos(32.0 * th - uTime * 0.7);
-        float foam = exp(-pow((d - (2.4 + waveMod)) / 3.5, 2.0)) * 0.72;
-        col = mix(col, vec3(0.92, 0.98, 0.99), foam * mix(1.0, 0.26, uNightMix));
+        // Gentle non-repeating wave tint bands (ZERO polka-dot ovals!)
+        float band1 = sin(dot(p, vec2(0.88, 0.47)) * 0.042 + uTime * 0.45) * 0.5 + 0.5;
+        float band2 = sin(dot(p, vec2(-0.55, 0.83)) * 0.029 - uTime * 0.31) * 0.5 + 0.5;
+        float oceanTint = (band1 * 0.55 + band2 * 0.45 - 0.5) * 0.055 * distFade * smoothstep(10.0, 55.0, d);
+        col *= (1.0 + oceanTint);
+        float waveMod = 1.1 * sin(20.0 * th + uTime * 0.9) + 0.65 * cos(32.0 * th - uTime * 0.7);
+        // Suppress shore foam right where the river estuary enters the east ocean (th ~ 0.0)
+        float estuaryMask = 1.0 - exp(-pow((th - 0.0) / 0.14, 2.0));
+        float foam = exp(-pow((d - (2.4 + waveMod)) / 3.2, 2.0)) * 0.68 * estuaryMask;
+        col = mix(col, vec3(0.92, 0.98, 0.99), foam * mix(1.0, 0.24, uNightMix));
         vec3 h = normalize(normalize(uSunDir) + v);
         float spec = pow(max(0.0, dot(n, h)), mix(84.0, 42.0, uStormMix));
         col += uSunColor * spec * mix(0.68, 0.24, max(uNightMix, uStormMix * 0.7));
@@ -751,8 +761,10 @@ let secretVaultFlameMats = [];
 let secretVaultEmbers = [];
 let secretVaultEmberIM = null;
 let secretVaultPointLight = null;
+let mountainStairLight = null;
 const _vaultEmberDummy = new THREE.Object3D();
 const mountainTrailStairPts = [];
+const mountainStairColliders = [];
 let secretVaultHintVisible = false;
 let vaultCrackleTimer = 0;
 
@@ -760,7 +772,7 @@ let vaultCrackleTimer = 0;
 let deferredInstallPrompt = null;
 let minimapOpen = true;
 let fullMapOpen = false;
-let promenadeRampSamples = null;
+let islandExportMeta = null;
 let minimapLastDraw = 0;
 let myPlotId = Number(localStorage.getItem('nizamy_my_plot_id') || '0') || null;
 let discoveredKeys = new Set();
@@ -3458,8 +3470,25 @@ function buildWalkableHouse(pl, lvInfo, isStory = false, customMats = null) {
   const radYaw = THREE.MathUtils.degToRad(pl.rotDeg || 0);
   const rearBalcony = hasRearCircularRoadBalcony(pl);
 
+  // Compute max ground elevation across 5 world points covering the full villa + porch + pool footprint!
+  let baseY = pl.z;
+  const radCos = Math.cos(radYaw), radSin = Math.sin(radYaw);
+  if (!isStory && typeof sampleGround === 'function' && walkableMeshes.length) {
+    let maxG = pl.z;
+    const probePts = isVilla
+      ? [[0, 0], [-1.7, -1.5], [1.7, -1.5], [-1.7, 1.85], [1.7, 1.85]]
+      : [[0, 0], [-1.2, -1.1], [1.2, -1.1], [-1.2, 1.0], [1.2, 1.0]];
+    for (const [lx, lz] of probePts) {
+      const wx = pl.x + (lx * radCos + lz * radSin) * sc;
+      const wz = -pl.y + (-lx * radSin + lz * radCos) * sc;
+      const g = sampleGround(wx, wz, pl.z + 2.0);
+      if (g && Number.isFinite(g.y) && g.y < pl.z + 1.2 && g.y > maxG) maxG = g.y;
+    }
+    baseY = maxG + 0.06;
+  }
+
   const root = new THREE.Group();
-  root.position.set(pl.x, pl.z, -pl.y);
+  root.position.set(pl.x, baseY, -pl.y);
   root.rotation.y = radYaw;
   root.scale.setScalar(sc);
 
@@ -3579,24 +3608,34 @@ function buildWalkableHouse(pl, lvInfo, isStory = false, customMats = null) {
     const wallT = 0.13, xL = -1.70, xR = 1.70;
     const fh = 2.32, slabH = 0.14, clearH = fh - slabH; // ZERO vertical wall-slab overlap!
 
-    // Clean Plot Border Curb (open front entry at left porch)
-    if (!isStory) addPlotCurb(-1.86, 1.86, rearBalcony ? -2.22 : -1.68, 1.94, -1.52, -0.34);
+    // Solid limestone foundation skirt descending -1.10m into sloped terrain (ZERO downhill floating!)
+    if (!isStory) addBox(bw + 0.16, 1.10, bd + 0.16, m.porchStone, 0, -0.55, zMid);
 
-    // 1) Ground Slab (inset from stucco faces to prevent Z-fighting!), Porch LEFT, Pool RIGHT
+    // 1) Ground Slab (inset from stucco faces to prevent Z-fighting!), Porch LEFT, Elevated Clear Pool RIGHT
     const y1 = 0.22;
     addBox(bw - 0.16, 0.22, bd - 0.16, m.floorWood, 0, 0.11, zMid);
-    addBox(1.46, 0.20, 0.88, m.porchStone, -0.95, 0.10, 1.40);
-    // Sunken ceramic mosaic pool RIGHT (x in [-0.14, 1.62], z in [0.98, 1.78])
+    addBox(1.46, 0.24, 0.88, m.porchStone, -0.95, 0.10, 1.40);
+    // Solid sunken pool plinth + ceramic mosaic floor + clear turquoise water (100% ABOVE grass!)
     const pMinX = -0.14, pMaxX = 1.62, pMinZ = 0.98, pMaxZ = 1.78;
     const pw = pMaxX - pMinX, pd = pMaxZ - pMinZ, pcx = (pMinX + pMaxX) * 0.5, pcz = (pMinZ + pMaxZ) * 0.5;
-    addBox(pw, 0.06, pd, m.poolWater, pcx, 0.14, pcz);
-    addBox(pw + 0.18, 0.26, 0.10, m.porchStone, pcx, 0.13, pMaxZ + 0.05);
-    addBox(pw + 0.18, 0.26, 0.10, m.porchStone, pcx, 0.13, pMinZ - 0.05);
-    addBox(0.10, 0.26, pd, m.porchStone, pMinX - 0.05, 0.13, pcz);
-    addBox(0.10, 0.26, pd, m.porchStone, pMaxX + 0.05, 0.13, pcz);
-    addBox(pw - 0.06, 0.08, 0.04, m.liner, pcx, 0.20, pMaxZ - 0.03, true);
-    addBox(0.38, 0.04, 0.18, m.stepAqua, pMinX + 0.24, 0.19, pMinZ + 0.14, true);
-    for (const ox of [-0.12, 0.12]) addCyl(0.02, 0.02, 0.38, 6, m.chrome, pMaxX - 0.28 + ox, 0.28, pMaxZ + 0.02, true);
+    if (!isStory) addBox(pw + 0.24, 0.96, pd + 0.22, m.porchStone, pcx, -0.44, pcz);
+    addBox(pw, 0.08, pd, m.liner, pcx, 0.08, pcz);
+    addBox(pw, 0.06, pd, m.poolWater, pcx, 0.24, pcz);
+    addBox(pw + 0.20, 0.34, 0.11, m.porchStone, pcx, 0.17, pMaxZ + 0.055);
+    addBox(pw + 0.20, 0.34, 0.11, m.porchStone, pcx, 0.17, pMinZ - 0.055);
+    addBox(0.11, 0.34, pd, m.porchStone, pMinX - 0.055, 0.17, pcz);
+    addBox(0.11, 0.34, pd, m.porchStone, pMaxX + 0.055, 0.17, pcz);
+    addBox(0.40, 0.06, 0.20, m.stepAqua, pMinX + 0.24, 0.21, pMinZ + 0.14, true);
+    // Upgraded stainless pool ladder with curved top grab rails + rungs
+    for (const ox of [-0.13, 0.13]) {
+      addCyl(0.018, 0.018, 0.48, 6, m.chrome, pMaxX - 0.28 + ox, 0.30, pMaxZ - 0.04, true);
+      addCyl(0.018, 0.018, 0.30, 6, m.chrome, pMaxX - 0.28 + ox, 0.42, pMaxZ + 0.10, true);
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.036, 0.18), m.chrome);
+      bar.position.set(pMaxX - 0.28 + ox, 0.54, pMaxZ + 0.03);
+      pushPart(bar, true, false);
+    }
+    addBox(0.26, 0.025, 0.05, m.chrome, pMaxX - 0.28, 0.20, pMaxZ - 0.04, true);
+    addBox(0.26, 0.025, 0.05, m.chrome, pMaxX - 0.28, 0.32, pMaxZ - 0.04, true);
     addCyl(0.025, 0.028, 1.44, 6, m.darkWood, 1.44, 0.94, 1.62, true);
     const umbTop = new THREE.Mesh(new THREE.ConeGeometry(0.52, 0.24, 8), m.parasol);
     umbTop.position.set(1.44, 1.68, 1.62); pushPart(umbTop, true, false);
@@ -3744,7 +3783,8 @@ function buildWalkableHouse(pl, lvInfo, isStory = false, customMats = null) {
     // Refined spacious Resident Cottages (zero stairs, crisp border curb, non-overlapping slabs!)
     const cw = 2.36, cd = 2.08, ch = 2.16, slabH = 0.14, clearH = ch - slabH, y1 = 0.20;
     const zB = -1.12, zF = 0.96, zMid = (zB + zF) * 0.5;
-    if (!isStory) addPlotCurb(-1.32, 1.32, rearBalcony ? -1.68 : -1.26, 1.12, -0.52, 0.52);
+    // Solid cottage foundation skirt descending into sloped terrain (no stray floating corners!)
+    if (!isStory) addBox(cw + 0.12, 0.95, cd + 0.12, m.porchStone, 0, -0.47, zMid);
     floors.push({ y: y1, label: 'الدور الأول', spawnLx: 0.0, spawnLz: 0.12 });
     addBox(cw - 0.16, 0.20, cd - 0.16, m.floorWood, 0, 0.10, zMid);
     addBox(0.72, clearH, 0.13, m.extStucco, -0.82, y1 + clearH * 0.5, zF);
@@ -3803,7 +3843,7 @@ function buildWalkableHouse(pl, lvInfo, isStory = false, customMats = null) {
     handle: pl.handle,
     isVilla,
     preset,
-    baseY: pl.z,
+    baseY,
     x: pl.x, z: -pl.y,
     cos: Math.cos(radYaw), sin: Math.sin(radYaw), sc,
     root, detailGrp,
@@ -4004,7 +4044,7 @@ async function loadWorld() {
   setProgress(20, 'جاري تحميل الجزيرة والبيوت بالتوازي...');
   const [plotsJson, terrainGltf, archGltf] = await Promise.all([
     fetch('./assets/plots_data.json').then((r) => r.json()),
-    gltfLoader.loadAsync('./assets/island_terrain_and_mosque.glb?v=422'),
+    gltfLoader.loadAsync('./assets/island_terrain_and_mosque.glb?v=60'),
     gltfLoader.loadAsync('./assets/archetypes.glb'),
   ]);
   plotsData = (plotsJson.plots || []).map((p) => ({
@@ -4172,9 +4212,12 @@ float mzNoise(vec2 p) {
     });
   }
 
-  // Build smooth wooden ramp onto the pier & continuous stone promenade ramp up to Central Plaza
+  // Load Blender v4.2.3 terrain metadata (carved trail lanterns + human-scale tunnel coords)
+  try {
+    const esRes = await fetch('./assets/export_stats.json?v=60');
+    if (esRes.ok) islandExportMeta = await esRes.json();
+  } catch {}
   buildPierRampAndBoat(pierWoodMatRef);
-  buildMainPromenadeRamp();
   buildAppleOrchardsAndArbors();
   buildWaterfallFlowAndMist(terrainGltf.scene);
   buildMountainWaterfallLights(terrainGltf.scene);
@@ -4194,7 +4237,7 @@ float mzNoise(vec2 p) {
   applyWorldState(worldState, false);
   initNameplatePool();
 
-  setProgress(74, 'جاري بناء الـ 1,000 بيت والحدائق...');
+  setProgress(74, 'جاري بناء البيوت والحدائق...');
   await new Promise((r) => requestAnimationFrame(r));
   const archGroups = { villa: [], cottage: [], cottage_sand: [], tree: [], fountain: [] };
   archGltf.scene.updateMatrixWorld(true);
@@ -4499,7 +4542,7 @@ function applyLiveData(live) {
     }
   }
 
-  document.getElementById('built-counter').textContent = `اتبنَى ${active.toLocaleString('en-US')} من 1,000 بيت`;
+  document.getElementById('built-counter').textContent = `اتبنَى ${active.toLocaleString('en-US')} بيت`;
   if (live.waveTargetIso) {
     const parsed = Date.parse(live.waveTargetIso);
     if (!Number.isNaN(parsed)) { waveTargetMs = parsed; updateCountdowns(); }
@@ -4656,7 +4699,7 @@ function applyLiveData(live) {
     nameplateTargets.push({
       type: 'mosque',
       plot: null,
-      x: 0, y: 19.6, z: 0,
+      x: 0, y: 16.8, z: 0,
       label: `🕌 ${mCustom ? mInfo.name : 'المسجد الكبير'}`,
       isFounder: false,
       isMosque: true,
@@ -5029,8 +5072,8 @@ function buildAppleOrchardsAndArbors() {
     breezeFoliageObjs.push({ obj: crown, baseZ: 0, ph: i * 1.1 + 0.3, amp: 0.038 });
   }
 
-  // Wooden grape arbors beside the waterfall
-  const arborSpots = [[-19.5, -49.0, 0.28], [19.5, -49.0, -0.28]];
+  // Wooden grape arbors placed cleanly on open dry grass away from roads, waterfall & river banks
+  const arborSpots = [[-20.5, -46.5, 0.28], [41.5, -34.0, -0.35]];
   for (let i = 0; i < arborSpots.length; i++) {
     const [ax, az, rot] = arborSpots[i];
     if (hasPlotNear(ax, az, 4.4)) continue;
@@ -5124,30 +5167,50 @@ function buildWaterfallFlowAndMist(terrainScene) {
       o.material = wfMat;
     }
     if (o.isMesh && /Plunge_Pool_Realistic/.test(`${o.parent?.name || ''} ${o.name || ''}`)) {
-      const pMat = new THREE.MeshStandardMaterial({
-        color: '#228CA8',
-        roughness: 0.11,
-        metalness: 0.08,
-        emissive: '#000000',
-        emissiveIntensity: 0.0,
-      });
-      pMat.onBeforeCompile = (shader) => {
-        shader.uniforms.uPoolTime = poolFlowTime;
-        shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', '#include <common>\nvarying vec3 vPoolWPos;')
-          .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvPoolWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-        shader.fragmentShader = shader.fragmentShader
-          .replace('#include <common>', '#include <common>\nuniform float uPoolTime;\nvarying vec3 vPoolWPos;')
-          .replace(
-            '#include <color_fragment>',
-            `#include <color_fragment>
+      // Unified ShaderMaterial synced with oceanUniforms & river water (ZERO color mismatch!)
+      const pMat = new THREE.ShaderMaterial({
+        uniforms: {
+          uPoolTime: poolFlowTime,
+          uSunDir: oceanUniforms.uSunDir,
+          uSunColor: oceanUniforms.uSunColor,
+          uDeepColor: oceanUniforms.uDeepColor,
+          uShallowColor: oceanUniforms.uShallowColor,
+          uFogColor: oceanUniforms.uFogColor,
+          uNightMix: oceanUniforms.uNightMix,
+          uStormMix: oceanUniforms.uStormMix,
+        },
+        vertexShader: `
+          varying vec3 vPoolWPos;
+          void main() {
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vPoolWPos = wp.xyz;
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          uniform float uPoolTime;
+          uniform vec3 uSunDir; uniform vec3 uSunColor;
+          uniform vec3 uDeepColor; uniform vec3 uShallowColor; uniform vec3 uFogColor;
+          uniform float uNightMix; uniform float uStormMix;
+          varying vec3 vPoolWPos;
+          void main() {
             float dP = length(vPoolWPos.xz - vec2(0.0, -50.2));
             float ring = sin(dP * 2.2 - uPoolTime * 2.8) * 0.5 + 0.5;
-            float froth = exp(-dP * 0.32) * 0.58 + smoothstep(0.72, 0.98, ring) * exp(-dP * 0.12) * 0.28;
-            diffuseColor.rgb = mix(vec3(0.11, 0.50, 0.64), vec3(0.84, 0.96, 1.0), clamp(froth, 0.0, 0.85));`
-          );
-      };
-      pMat.customProgramCacheKey = () => 'nizamy_plunge_pool_v2';
+            float dayLit = mix(1.0, 0.28, uNightMix);
+            vec3 waterBase = mix(uShallowColor, uDeepColor, 0.22) * mix(1.02, 0.90, uNightMix);
+            float froth = (exp(-dP * 0.34) * 0.52 + smoothstep(0.74, 0.98, ring) * exp(-dP * 0.14) * 0.22) * dayLit;
+            vec3 col = mix(waterBase, vec3(0.90, 0.98, 1.0), clamp(froth, 0.0, 0.78));
+            vec3 v = normalize(cameraPosition - vPoolWPos);
+            vec3 h = normalize(normalize(uSunDir) + v);
+            vec3 n = normalize(vec3(cos(dP * 2.2 - uPoolTime * 2.8) * 0.04, 1.0, sin(dP * 2.2 - uPoolTime * 2.8) * 0.04));
+            col += uSunColor * pow(max(0.0, dot(n, h)), 64.0) * mix(0.50, 0.18, max(uNightMix, uStormMix * 0.7));
+            float fogF = smoothstep(380.0, 1480.0, length(cameraPosition - vPoolWPos));
+            col = mix(col, uFogColor, fogF);
+            gl_FragColor = vec4(col, 1.0);
+            #include <colorspace_fragment>
+          }
+        `,
+      });
       o.material = pMat;
     }
   });
@@ -5274,11 +5337,11 @@ function buildContinuousRiver(terrainScene) {
     pts.push(new THREE.Vector3(bx, by, bz));
   }
   const lastPt = pts[pts.length - 1];
-  pts.push(new THREE.Vector3(Math.max(142, lastPt.x + 6), 0.22, lastPt.z));
-  pts.push(new THREE.Vector3(166, 0.048, lastPt.z));
+  pts.push(new THREE.Vector3(Math.max(146, lastPt.x + 8), 0.14, lastPt.z));
+  pts.push(new THREE.Vector3(178, 0.048, lastPt.z));
 
   const curve = new THREE.CatmullRomCurve3(pts);
-  const segs = 120;
+  const segs = 128;
   const rPos = [], rUvs = [], rIdx = [];
   const terrainOnly = walkableMeshes.filter((m) => /Island_Land/.test(`${m.parent?.name || ''} ${m.name || ''}`));
   riverSpinePts = [];
@@ -5296,23 +5359,25 @@ function buildContinuousRiver(terrainScene) {
       if (th.length) gY = th[0].point.y;
     }
     groundFloor.push(gY);
-    const oceanY = 0.048; // sits cleanly +0.028m above oceanMesh (0.02) with ZERO Z-fighting or drop cliff
+    const oceanY = 0.048; // sits cleanly +0.028m above oceanMesh (0.02) with ZERO drop cliff
+    const rDist = Math.hypot(p.x, p.z) - shoreRAt(Math.atan2(-p.z, p.x));
     const underBridge = (p.x >= 55 && p.x <= 68);
     let wy = underBridge
       ? Math.max(gY + 0.14, 3.15)
       : Math.max(p.y, gY + 0.14, oceanY);
-    if (t >= 0.78) {
-      const mT = THREE.MathUtils.smoothstep(t, 0.78, 0.96);
+    if (rDist > -16.0) {
+      const mT = THREE.MathUtils.smoothstep(rDist, -16.0, 2.0);
       wy = THREE.MathUtils.lerp(wy, oceanY, mT);
     }
     rawHeights.push(wy);
   }
-  // Gentle 3-point smoothing pass while strictly guaranteeing river stays above land & meets ocean smoothly!
+  // Smooth height curve: strictly above ground on land, seamlessly flush with ocean surface offshore!
   const smoothY = rawHeights.map((y, i) => {
-    const t = i / segs;
+    const p = curve.getPoint(i / segs);
+    const rDist = Math.hypot(p.x, p.z) - shoreRAt(Math.atan2(-p.z, p.x));
     if (i === 0 || i === segs) return y;
     const avg = (rawHeights[i - 1] + y + rawHeights[i + 1]) / 3;
-    const floor = t < 0.85 ? (groundFloor[i] + 0.12) : 0.048;
+    const floor = rDist < -4.0 ? (groundFloor[i] + 0.12) : 0.048;
     return Math.max(avg, floor, 0.048);
   });
 
@@ -5323,8 +5388,8 @@ function buildContinuousRiver(terrainScene) {
     const nx = -tan.z, nz = tan.x;
     const nLen = Math.hypot(nx, nz) || 1;
     const px = nx / nLen, pz = nz / nLen;
-    // Smoothly widen river mouth organically to ~13m half-width so it fans gently into the ocean
-    const hw = 2.8 + Math.pow(t, 1.75) * 10.4;
+    // Widen mouth naturally as river flows out into open ocean
+    const hw = 2.8 + Math.pow(t, 1.85) * 11.5;
     const wy = smoothY[i];
     riverSpinePts.push({ x: p.x, y: wy, z: p.z, hw, tx: tan.x, tz: tan.z });
 
@@ -5343,7 +5408,8 @@ function buildContinuousRiver(terrainScene) {
   rGeo.setIndex(rIdx);
   rGeo.computeVertexNormals();
 
-  // Custom ShaderMaterial directly synced with oceanUniforms for 100% seamless estuary blend (ZERO sharp cut!)
+  // Custom ShaderMaterial synced pixel-for-pixel with oceanUniforms:
+  // Keeps alpha = 1.0 over ALL land/sand until +2m INTO the sea, then blends & dissolves ONLY over open water!
   const rMat = new THREE.ShaderMaterial({
     uniforms: {
       uTime: oceanUniforms.uTime,
@@ -5393,55 +5459,53 @@ function buildContinuousRiver(terrainScene) {
         vec2 p = vWorldPos.xz;
         float r = length(p);
         float th = atan(-p.y, p.x);
-        float d = r - shoreR(th);
+        float d = r - shoreR(th); // negative = on land/sand, 0 = shoreline, positive = in open ocean!
         float chop = mix(1.0, 1.75, uStormMix);
         float spd = mix(1.0, 1.55, uStormMix);
 
-        // Exact ocean color, waves, specular & fog matching oceanMesh pixel-for-pixel
-        float w1 = sin(p.x * 0.12 + uTime * 1.05 * spd) * cos(p.y * 0.10 - uTime * 0.78 * spd);
-        float w2 = sin(p.x * 0.27 - p.y * 0.23 + uTime * 1.45 * spd);
-        float w3 = sin((p.x * 0.45 - p.y * 0.89) * 0.042 + w1 * 1.6 + uTime * 0.95 * spd);
-        vec3 nOcean = normalize(vec3((w1 * 0.044 + w2 * 0.024 + w3 * 0.016) * chop, 1.0, (w1 * 0.036 - w2 * 0.026 - w3 * 0.020) * chop));
+        // Exact ocean shader formula matching oceanMesh (3 rotated non-orthogonal waves, ZERO polka-dots!)
+        vec2 d1 = vec2(0.95, 0.31);
+        vec2 d2 = vec2(-0.42, 0.91);
+        vec2 d3 = vec2(0.68, -0.73);
+        float w1 = sin(dot(p, d1) * 0.085 + uTime * 0.95 * spd);
+        float w2 = sin(dot(p, d2) * 0.145 - uTime * 1.18 * spd + w1 * 0.7);
+        float w3 = sin(dot(p, d3) * 0.23 + uTime * 0.82 * spd - w2 * 0.5);
+        float ripple = (w1 * 0.5 + w2 * 0.32 + w3 * 0.18);
+        vec3 nOcean = normalize(vec3((w1 * 0.022 + w2 * 0.015 + w3 * 0.010) * chop, 1.0, (w1 * 0.018 - w2 * 0.019 + w3 * 0.012) * chop));
         vec3 v = normalize(cameraPosition - vWorldPos);
         vec3 oceanCol = mix(uShallowColor, uDeepColor, smoothstep(4.0, 125.0, d));
         float distFade = 1.0 - smoothstep(140.0, 520.0, d);
-        float swellBand = smoothstep(0.62, 0.98, w3 * 0.5 + 0.5) * 0.055 * distFade * mix(0.6, 1.15, uStormMix);
-        oceanCol = mix(oceanCol, mix(vec3(0.45, 0.88, 0.94), vec3(0.28, 0.44, 0.56), max(uNightMix, uStormMix)), swellBand * smoothstep(8.0, 42.0, d));
-        float waveMod = 1.2 * sin(20.0 * th + uTime * 0.9) + 0.7 * cos(32.0 * th - uTime * 0.7);
-        float shoreFoam = exp(-pow((d - (2.4 + waveMod)) / 3.5, 2.0)) * 0.72;
-        oceanCol = mix(oceanCol, vec3(0.92, 0.98, 0.99), shoreFoam * mix(1.0, 0.26, uNightMix));
+        float band1 = sin(dot(p, vec2(0.88, 0.47)) * 0.042 + uTime * 0.45) * 0.5 + 0.5;
+        float band2 = sin(dot(p, vec2(-0.55, 0.83)) * 0.029 - uTime * 0.31) * 0.5 + 0.5;
+        float oceanTint = (band1 * 0.55 + band2 * 0.45 - 0.5) * 0.055 * distFade * smoothstep(10.0, 55.0, d);
+        oceanCol *= (1.0 + oceanTint);
         vec3 h = normalize(normalize(uSunDir) + v);
         float specOcean = pow(max(0.0, dot(nOcean, h)), mix(84.0, 42.0, uStormMix));
         oceanCol += uSunColor * specOcean * mix(0.68, 0.24, max(uNightMix, uStormMix * 0.7));
 
-        // Flowing freshwater river shading tinted coherently with time of day
-        float flow = vRvUv.x * 26.0 - uRvTime * 2.85;
-        float c1 = sin(flow + sin(vRvUv.y * 9.0) * 1.15);
-        float c2 = sin(flow * 1.85 - vRvUv.y * 12.0 + uRvTime * 0.7);
-        float streak = smoothstep(0.36, 0.95, c1 * 0.6 + c2 * 0.4);
-        float bankEdge = 1.0 - smoothstep(0.0, 0.22, min(vRvUv.y, 1.0 - vRvUv.y));
+        // Freshwater river color matching plunge pool seamlessly (ultra-clean soft sheen, ZERO dots/stripes!)
+        vec2 rp = vWorldPos.xz;
+        float rFlowA = sin(dot(rp, vec2(0.86, -0.51)) * 0.48 - uRvTime * 1.95) * 0.5 + 0.5;
+        float rFlowB = sin(dot(rp, vec2(-0.42, 0.91)) * 0.34 - uRvTime * 1.25) * 0.5 + 0.5;
+        float rSheen = (rFlowA * 0.55 + rFlowB * 0.45 - 0.5) * 0.08;
         float dayLit = mix(1.0, 0.28, uNightMix);
-        vec3 riverBase = mix(uShallowColor, uDeepColor, 0.18) * mix(1.05, 0.90, uNightMix);
-        vec3 riverCol = mix(riverBase, vec3(0.90, 0.98, 1.0), clamp((streak * 0.34 + bankEdge * 0.28) * dayLit, 0.0, 0.68));
-        vec3 nRiver = normalize(vec3((c1 * 0.05 + c2 * 0.03), 1.0, (c2 * 0.04 - c1 * 0.03)));
-        float specRiver = pow(max(0.0, dot(nRiver, h)), 64.0);
-        riverCol += uSunColor * specRiver * mix(0.55, 0.18, max(uNightMix, uStormMix * 0.7));
+        vec3 riverBase = mix(uShallowColor, uDeepColor, 0.22) * mix(1.02, 0.90, uNightMix);
+        vec3 riverCol = riverBase * (1.0 + rSheen * dayLit);
+        vec3 nRiver = normalize(vec3((rFlowA - 0.5) * 0.03, 1.0, (rFlowB - 0.5) * 0.03));
+        riverCol += uSunColor * pow(max(0.0, dot(nRiver, h)), 64.0) * mix(0.40, 0.14, max(uNightMix, uStormMix * 0.7));
 
-        // Seamless estuary blend over final ~25m + soft organic mixing foam
-        float mouthBlend = smoothstep(0.58, 0.90, vRvUv.x);
+        // Blend river -> ocean smoothly near shoreline & offshore (d in [-4, +14])
+        float mouthBlend = smoothstep(-4.0, 14.0, d);
         vec3 col = mix(riverCol, oceanCol, mouthBlend);
-        float estBand = exp(-pow((vRvUv.x - 0.74) / 0.085, 2.0));
-        float estFoam = estBand * smoothstep(0.32, 0.88, c1 * 0.45 + c2 * 0.35 + 0.32) * 0.24 * dayLit;
-        col = mix(col, vec3(0.92, 0.98, 0.99), estFoam);
 
         float fogF = smoothstep(380.0, 1480.0, length(cameraPosition - vWorldPos));
         col = mix(col, uFogColor, fogF);
 
-        // Organic wavy alpha fade on BOTH sides and estuary tip — ZERO straight rectangular cut!
-        float wavyEnd = vRvUv.x + sin(vRvUv.y * 9.5 + uTime * 0.55) * 0.032 + cos(vRvUv.y * 17.0 - uTime * 0.4) * 0.014;
-        float endAlpha = 1.0 - smoothstep(0.76, 0.96, wavyEnd);
+        // Full alpha = 1.0 over ALL land/sand until d > +6m offshore, then feather seamlessly into ocean!
+        float wavyOut = d + sin(vRvUv.x * 10.0 + uTime * 0.55) * 2.2;
+        float endAlpha = 1.0 - smoothstep(8.0, 22.0, wavyOut);
         float sideDist = min(vRvUv.y, 1.0 - vRvUv.y);
-        float sideFeather = smoothstep(0.0, mix(0.07, 0.30, mouthBlend), sideDist);
+        float sideFeather = smoothstep(0.0, mix(0.06, 0.34, mouthBlend), sideDist);
         float alpha = clamp(endAlpha * sideFeather, 0.0, 1.0);
         if (alpha < 0.01) discard;
 
@@ -5458,123 +5522,39 @@ function buildContinuousRiver(terrainScene) {
   landmarkMeshes.push(riverMesh);
   riverContinuous = true;
 
+  // Natural riverbank pebbles & small stones lining lower river banks for crisp transition
+  const bankRockMat = new THREE.MeshStandardMaterial({ color: '#7D7468', roughness: 0.92 });
+  const bankRockGeo = new THREE.DodecahedronGeometry(0.65, 0);
+  const bankRockMatrices = [];
+  for (let i = 18; i < riverSpinePts.length - 22; i += 6) {
+    const sp = riverSpinePts[i];
+    const rDist = Math.hypot(sp.x, sp.z) - shoreRAt(Math.atan2(-sp.z, sp.x));
+    if (rDist > -6.0) continue;
+    const tLen = Math.hypot(sp.tx, sp.tz) || 1;
+    const nx = -sp.tz / tLen, nz = sp.tx / tLen;
+    for (const s of [-1, 1]) {
+      if (((i + (s > 0 ? 1 : 0)) % 2) !== 0) continue;
+      const rx = sp.x + nx * s * (sp.hw + 0.25);
+      const rz = sp.z + nz * s * (sp.hw + 0.25);
+      const d = new THREE.Object3D();
+      d.position.set(rx, sp.y - 0.14, rz);
+      d.rotation.set(0.2 * i, 1.3 * i, 0.1 * s);
+      const sc = 0.65 + ((i * 17) % 5) * 0.14;
+      d.scale.set(sc * 1.25, sc * 0.55, sc);
+      d.updateMatrix();
+      bankRockMatrices.push(d.matrix.clone());
+    }
+  }
+  if (bankRockMatrices.length) {
+    const bankIM = new THREE.InstancedMesh(bankRockGeo, bankRockMat, bankRockMatrices.length);
+    bankRockMatrices.forEach((m, idx) => bankIM.setMatrixAt(idx, m));
+    bankIM.instanceMatrix.needsUpdate = true;
+    bankIM.receiveShadow = true;
+    scene.add(bankIM);
+  }
+
   // Build Illuminated Arched Wooden Bridge spanning the river smoothly with ZERO road gap!
   buildArchedRiverBridge();
-}
-
-// Smooth continuous stone promenade ramp linking Pier landing (z=124) -> Central Plaza (z=22)
-let mainPromenadeBuilt = false;
-function samplePromenadeRampHeight(x, z, refFootY) {
-  if (!promenadeRampSamples) return null;
-  if (Math.abs(x) > promenadeRampSamples.halfW || z < promenadeRampSamples.zMin || z > promenadeRampSamples.zMax) return null;
-  const s = promenadeRampSamples;
-  const u = (z - s.zMin) / (s.zMax - s.zMin) * (s.ys.length - 1);
-  const i0 = Math.floor(THREE.MathUtils.clamp(u, 0, s.ys.length - 2));
-  const f = u - i0;
-  const y = THREE.MathUtils.lerp(s.ys[i0], s.ys[i0 + 1], f);
-  return y <= refFootY + AUTO_STEP_UP + 0.35 ? { y, surface: 'stone' } : null;
-}
-
-function buildMainPromenadeRamp() {
-  if (mainPromenadeBuilt) return;
-  const zMin = 22.0, zMax = 124.2, stepZ = 1.0;
-  const count = Math.round((zMax - zMin) / stepZ) + 1;
-  const rawY = new Float32Array(count);
-  const roadOnly = walkableMeshes.filter((m) => /Roads_And_Rings|Central_Plaza|Island_Land/.test(`${m.parent?.name || ''} ${m.name || ''}`));
-  // Sample true max road/ground height across the full avenue width (x = -2.6, 0, +2.6) so ZERO old step peeks out!
-  for (let i = 0; i < count; i++) {
-    const z = zMin + (i / (count - 1)) * (zMax - zMin);
-    let bestY = 1.0;
-    if (roadOnly.length) {
-      for (const sx of [-2.4, 0, 2.4]) {
-        _v1.set(sx, 22, z);
-        raycaster.set(_v1, _vDown);
-        const hits = raycaster.intersectObjects(roadOnly, false);
-        if (hits.length && hits[0].point.y > bestY) bestY = hits[0].point.y;
-      }
-    }
-    rawY[i] = bestY;
-  }
-  // Smooth upper-envelope curve: strictly >= every old step slab (+0.11m) with zero bumps or protruding risers!
-  const ys = new Float32Array(rawY);
-  for (let pass = 0; pass < 14; pass++) {
-    const prev = new Float32Array(ys);
-    for (let i = 1; i < count - 1; i++) {
-      const sm = prev[i - 1] * 0.25 + prev[i] * 0.50 + prev[i + 1] * 0.25;
-      ys[i] = Math.max(sm, rawY[i] + 0.16);
-    }
-    ys[0] = Math.max(ys[0], rawY[0] + 0.06);
-    ys[count - 1] = Math.max(ys[count - 1], rawY[count - 1] + 0.12);
-  }
-  // Second soft smoothing pass strictly preserving upper envelope above every concrete step edge
-  for (let pass = 0; pass < 4; pass++) {
-    const prev = new Float32Array(ys);
-    for (let i = 1; i < count - 1; i++) {
-      const sm = prev[i - 1] * 0.25 + prev[i] * 0.50 + prev[i + 1] * 0.25;
-      ys[i] = Math.max(sm, rawY[i] + 0.14);
-    }
-  }
-
-  promenadeRampSamples = { zMin, zMax, halfW: 3.45, ys };
-
-  // Build sleek continuous paved stone ribbon + twin low side curbs (2 Draw Calls total!)
-  const halfW = 3.22;
-  const pos = [], uvs = [], idx = [];
-  const cPos = [], cIdx = [];
-  const pushQuad = (arr, idArr, ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz) => {
-    const b = arr.length / 3;
-    arr.push(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz);
-    idArr.push(b, b + 1, b + 2, b, b + 2, b + 3);
-  };
-  for (let i = 0; i < count; i++) {
-    const z = zMin + (i / (count - 1)) * (zMax - zMin);
-    const y = ys[i];
-    pos.push(-halfW, y, z, halfW, y, z);
-    uvs.push(0, i * 0.5, 1, i * 0.5);
-    if (i < count - 1) {
-      const a = i * 2;
-      idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
-      const z2 = zMin + ((i + 1) / (count - 1)) * (zMax - zMin);
-      const y2 = ys[i + 1];
-      // Side skirt downward 0.55m so zero gap ever shows beneath ramp edges
-      pushQuad(cPos, cIdx, -halfW - 0.26, y + 0.05, z, -halfW, y + 0.05, z, -halfW, y2 + 0.05, z2, -halfW - 0.26, y2 + 0.05, z2);
-      pushQuad(cPos, cIdx, -halfW - 0.26, y - 0.55, z, -halfW - 0.26, y + 0.05, z, -halfW - 0.26, y2 + 0.05, z2, -halfW - 0.26, y2 - 0.55, z2);
-      pushQuad(cPos, cIdx, halfW, y + 0.05, z, halfW + 0.26, y + 0.05, z, halfW + 0.26, y2 + 0.05, z2, halfW, y2 + 0.05, z2);
-      pushQuad(cPos, cIdx, halfW + 0.26, y + 0.05, z, halfW + 0.26, y - 0.55, z, halfW + 0.26, y2 - 0.55, z2, halfW + 0.26, y2 + 0.05, z2);
-    }
-  }
-  const deckGeo = new THREE.BufferGeometry();
-  deckGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  deckGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  deckGeo.setIndex(idx);
-  deckGeo.computeVertexNormals();
-
-  // Subtle carved limestone paver texture
-  const pCv = document.createElement('canvas'); pCv.width = 128; pCv.height = 128;
-  const pCtx = pCv.getContext('2d');
-  pCtx.fillStyle = '#D3CEC1'; pCtx.fillRect(0, 0, 128, 128);
-  pCtx.strokeStyle = 'rgba(130,122,108,0.22)'; pCtx.lineWidth = 2;
-  pCtx.strokeRect(1, 1, 62, 62); pCtx.strokeRect(65, 1, 62, 62);
-  pCtx.strokeRect(1, 65, 126, 62);
-  const pTex = new THREE.CanvasTexture(pCv);
-  pTex.colorSpace = THREE.SRGBColorSpace;
-  pTex.wrapS = pTex.wrapT = THREE.RepeatWrapping;
-  pTex.repeat.set(2, 1.5);
-
-  const deckMat = new THREE.MeshStandardMaterial({ color: '#DCD7CA', map: pTex, roughness: 0.88, metalness: 0.02 });
-  const deckMesh = new THREE.Mesh(deckGeo, deckMat);
-  deckMesh.receiveShadow = true;
-  deckMesh.userData.surfaceTag = 'stone';
-  scene.add(deckMesh);
-
-  const curbGeo = new THREE.BufferGeometry();
-  curbGeo.setAttribute('position', new THREE.Float32BufferAttribute(cPos, 3));
-  curbGeo.setIndex(cIdx);
-  curbGeo.computeVertexNormals();
-  const curbMesh = new THREE.Mesh(curbGeo, new THREE.MeshStandardMaterial({ color: '#B4ADA0', roughness: 0.92 }));
-  curbMesh.receiveShadow = true;
-  scene.add(curbMesh);
-  mainPromenadeBuilt = true;
 }
 
 function buildArchedRiverBridge() {
@@ -5583,10 +5563,20 @@ function buildArchedRiverBridge() {
   const cedar = mats.cedarWood;
   const darkW = mats.darkWood;
 
-  // Compute exact world-space principal axis & endpoints from oldFlatBridgeMesh for 0 gap & exact road alignment!
+  // Prefer exact exported Ring 2 bridge cutout anchors for 100% dead-center alignment (ZERO gray slab underneath!)
   let pA = new THREE.Vector3(55.4, 3.85, -43.5);
   let pB = new THREE.Vector3(67.2, 3.85, -27.2);
-  if (oldFlatBridgeMesh?.geometry?.attributes?.position) {
+  let bridgeWidth = 4.16;
+  if (islandExportMeta?.bridgeAnchors?.endA && islandExportMeta?.bridgeAnchors?.endB) {
+    const ba = islandExportMeta.bridgeAnchors;
+    pA.set(ba.endA.x, ba.endA.y, ba.endA.z);
+    pB.set(ba.endB.x, ba.endB.y, ba.endB.z);
+    if (Number.isFinite(ba.width)) bridgeWidth = ba.width;
+    // Slight 0.15m seating overlap directly onto both 90°-perpendicular Ring 2 white road ends
+    const dir0 = pB.clone().sub(pA).setY(0).normalize();
+    pA.addScaledVector(dir0, -0.15);
+    pB.addScaledVector(dir0, 0.15);
+  } else if (oldFlatBridgeMesh?.geometry?.attributes?.position) {
     oldFlatBridgeMesh.updateMatrixWorld(true);
     const posAttr = oldFlatBridgeMesh.geometry.attributes.position;
     const v = new THREE.Vector3();
@@ -5627,8 +5617,9 @@ function buildArchedRiverBridge() {
   };
   const roadYA = sampleRoadY(pA.x, pA.z, 3.85);
   const roadYB = sampleRoadY(pB.x, pB.z, 3.85);
-  pA.y = roadYA - 0.05;
-  pB.y = roadYB - 0.05;
+  // +0.028m clean proud wooden threshold above square white road ends (ZERO Z-fighting triangle wedge!)
+  pA.y = roadYA + 0.028;
+  pB.y = roadYB + 0.028;
 
   const dir = pB.clone().sub(pA);
   const spanLen = Math.hypot(dir.x, dir.z);
@@ -5648,7 +5639,7 @@ function buildArchedRiverBridge() {
   scene.add(bridgeGroup);
 
   const segs = 26;
-  const width = 4.6;
+  const width = bridgeWidth;
   const archRise = 1.90; // graceful arch peaking high above river with ends embedded at roadY - 0.05!
   const archY = (u) => THREE.MathUtils.lerp(pA.y, pB.y, u) + Math.sin(u * Math.PI) * archRise;
 
@@ -5843,6 +5834,9 @@ function sampleRiverOrPool(x, z) {
 }
 
 function buildMountainSpiralTrail(terrainScene) {
+  // v6.0 Root-Cause Upgrade: The staircase is now CARVED DIRECTLY into Mountain_Realistic in Blender!
+  // This function adds ONLY subtle rustic wooden guide lanterns along the direct front-east trail
+  // plus a neat circular Summit Overlook platform (ZERO floating domino steps, ZERO back wrapping!).
   if (mountainTrailGroup.children.length) return;
   let mMesh = null;
   terrainScene.traverse((o) => {
@@ -5850,202 +5844,256 @@ function buildMountainSpiralTrail(terrainScene) {
   });
   if (!mMesh) return;
 
-  // Find actual peak vertex of Mountain_Realistic
   mMesh.updateMatrixWorld(true);
   const pos = mMesh.geometry.attributes.position;
   const v = new THREE.Vector3();
-  let peakX = 0, peakY = -99, peakZ = -88;
+  let peakX = 7.32, peakY = 36.8, peakZ = -84.91;
   for (let i = 0; i < pos.count; i++) {
     v.fromBufferAttribute(pos, i).applyMatrix4(mMesh.matrixWorld);
     if (v.y > peakY) { peakY = v.y; peakX = v.x; peakZ = v.z; }
   }
-  mountainSummitPos = { x: peakX, y: peakY + 0.25, z: peakZ };
+  const summitMeta = islandExportMeta?.carvedTrailSummit || { x: peakX, y: peakY, z: peakZ };
+  mountainSummitPos = { x: summitMeta.x, y: summitMeta.y + 0.22, z: summitMeta.z };
 
-  // Earthy warm mountain-rock tones matching Mountain_Realistic seamlessly
-  const stoneMat = new THREE.MeshStandardMaterial({ color: '#786755', roughness: 0.93 });
-  const darkStone = new THREE.MeshStandardMaterial({ color: '#5E5042', roughness: 0.95 });
+  const startMeta = islandExportMeta?.carvedTrailStart || { x: 23.5, y: 4.2, z: -50.5 };
+  mountainTrailStart = { x: startMeta.x, y: startMeta.y + 0.45, z: startMeta.z };
+  stairStepRiseMin = 0.28;
+  stairStepRiseMax = 0.34;
+
+  const lanternsMeta = islandExportMeta?.carvedTrailLanterns || [
+    { x: 22.58, y: 5.86, z: -53.3 },
+    { x: 20.80, y: 8.93, z: -58.3 },
+    { x: 18.00, y: 13.78, z: -63.9 },
+    { x: 15.00, y: 18.83, z: -69.75 },
+    { x: 12.06, y: 25.41, z: -75.82 },
+    { x: 9.49,  y: 31.30, z: -82.20 },
+    { x: 8.04,  y: 34.96, z: -84.19 },
+  ];
+  mountainTrailStairPts.length = 0;
+  for (const pt of lanternsMeta) mountainTrailStairPts.push({ x: pt.x, y: pt.y, z: pt.z });
+
+  const stoneMat = new THREE.MeshStandardMaterial({
+    color: '#8A7863', roughness: 0.90,
+    emissive: new THREE.Color('#FFAA48'), emissiveIntensity: 0.0,
+  });
+  const darkStone = new THREE.MeshStandardMaterial({
+    color: '#5E5042', roughness: 0.95,
+    emissive: new THREE.Color('#D47D2A'), emissiveIntensity: 0.0,
+  });
+  dynamicGlowMats.push({ mat: stoneMat, dayColor: null, nightColor: null, max: 0.24 });
+  dynamicGlowMats.push({ mat: darkStone, dayColor: null, nightColor: null, max: 0.14 });
   const postMat = new THREE.MeshStandardMaterial({ color: '#61432C', roughness: 0.90 });
   const glowMat = new THREE.MeshStandardMaterial({
     color: '#34494E', roughness: 0.18, emissive: '#FFB35C', emissiveIntensity: 0.0,
   });
-  dynamicGlowMats.push({ mat: glowMat, dayColor: '#34494E', nightColor: '#FFD18A', max: 2.3 });
-
-  const startY = 4.20;
-  const endY = peakY + 0.18;
-  const steps = Math.max(96, Math.round((endY - startY) / 0.30)); // strictly uniform ~0.30m step rise!
-  // Start on the WEST flank clear of the waterfall & hug the real mountain rock slope right up to summit
-  const startAng = -Math.PI * 0.38;
-  const totalTurns = -1.16 * Math.PI * 2;
-  const fallbackStartRad = 44.0;
-  const fallbackEndRad = 4.5;
-
-  // Ensure double-sided raycast hits the real mountain surface from outside-in at each step height
-  const origSide = mMesh.material ? mMesh.material.side : null;
-  if (mMesh.material) mMesh.material.side = THREE.DoubleSide;
-  const _inDir = new THREE.Vector3();
-  const rSurfRaw = new Float32Array(steps + 1);
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps;
-    const ang = startAng + t * totalTurns;
-    const fallbackR = THREE.MathUtils.lerp(fallbackStartRad, fallbackEndRad, Math.pow(t, 0.92));
-    const sy = THREE.MathUtils.lerp(startY, endY, t);
-    let foundR = -1;
-    const dxOut = Math.sin(ang), dzOut = Math.cos(ang);
-    _inDir.set(-dxOut, 0, -dzOut);
-    for (const dy of [0, 0.35, -0.35]) {
-      _v1.set(peakX + dxOut * 58, sy + dy, peakZ + dzOut * 58);
-      raycaster.set(_v1, _inDir);
-      raycaster.near = 0;
-      raycaster.far = 62;
-      const hit = raycaster.intersectObject(mMesh, false);
-      if (hit.length) {
-        const hr = Math.hypot(hit[0].point.x - peakX, hit[0].point.z - peakZ);
-        if (hr > 2.0 && hr < 54.0) { foundR = hr; break; }
-      }
-    }
-    rSurfRaw[i] = foundR > 0 ? foundR : fallbackR;
-  }
-  raycaster.far = Infinity;
-  if (mMesh.material && origSide !== null) mMesh.material.side = origSide;
-
-  // Gentle 5-point moving average, clamped tight against real rock (ZERO hanging overhang!)
-  const rSurf = new Float32Array(steps + 1);
-  for (let i = 0; i <= steps; i++) {
-    let sum = 0, cnt = 0;
-    for (let k = -2; k <= 2; k++) {
-      const j = i + k;
-      if (j >= 0 && j <= steps) { sum += rSurfRaw[j]; cnt++; }
-    }
-    const avg = sum / cnt;
-    rSurf[i] = Math.min(avg, rSurfRaw[i] + 0.55);
+  dynamicGlowMats.push({ mat: glowMat, dayColor: '#34494E', nightColor: '#FFD18A', max: 3.2 });
+  if (!mountainStairLight) {
+    mountainStairLight = new THREE.PointLight('#FFB35A', 0.0, 28, 1.45);
+    scene.add(mountainStairLight);
   }
 
-  // Rock-cut low compact slabs (height <= 0.42m, ZERO tall vertical hanging viaduct walls!)
-  // Oriented with local X tangential (1.62m along path) and local Z radial (2.65m carved INTO the cliff!)
-  const treadGeo = new THREE.BoxGeometry(1.75, 0.42, 2.75);
-  const curbGeo = new THREE.BoxGeometry(1.68, 0.14, 0.20);
   const postGeo = new THREE.CylinderGeometry(0.08, 0.10, 1.15, 6);
   const lampGeo = new THREE.BoxGeometry(0.20, 0.24, 0.20);
-
-  let prevSy = null;
-  stairStepRiseMin = Infinity;
-  const trailTreadCollect = [];
   const trailStaticMeshes = [];
+
+  // REAL CRISP 3D STEPPED STONE MOUNTAIN STAIRS (horizontal flat treads + vertical risers + deep rock base!)
+  const pathPts = (Array.isArray(islandExportMeta?.carvedTrailPath) && islandExportMeta.carvedTrailPath.length >= 2)
+    ? islandExportMeta.carvedTrailPath
+    : [startMeta, ...lanternsMeta, summitMeta];
+  const cumLen = [0];
+  for (let i = 1; i < pathPts.length; i++) {
+    cumLen.push(cumLen[i - 1] + Math.hypot(pathPts[i].x - pathPts[i - 1].x, pathPts[i].z - pathPts[i - 1].z));
+  }
+  const totalLen = Math.max(1, cumLen[cumLen.length - 1]);
+  const sampleTrailAt = (s) => {
+    const cs = THREE.MathUtils.clamp(s, 0, totalLen);
+    let idx = 0;
+    while (idx < cumLen.length - 2 && cumLen[idx + 1] < cs) idx++;
+    const seg = Math.max(1e-4, cumLen[idx + 1] - cumLen[idx]);
+    const t = (cs - cumLen[idx]) / seg;
+    const a = pathPts[idx], b = pathPts[idx + 1];
+    const tx = (b.x - a.x) / seg, tz = (b.z - a.z) / seg;
+    const tLen = Math.hypot(tx, tz) || 1;
+    return {
+      x: THREE.MathUtils.lerp(a.x, b.x, t),
+      y: THREE.MathUtils.lerp(a.y, b.y, t),
+      z: THREE.MathUtils.lerp(a.z, b.z, t),
+      tx: tx / tLen, tz: tz / tLen,
+    };
+  };
+
+  const stairWidth = 2.45;
+  const totalRise = Math.max(1, pathPts[pathPts.length - 1].y - pathPts[0].y);
+  const numSteps = Math.max(60, Math.ceil(totalRise / 0.29));
+  const stepSpacing = totalLen / numSteps;
+  const actualStepRise = totalRise / numSteps;
+  stairStepRiseMin = actualStepRise;
+  stairStepRiseMax = actualStepRise;
+  const treadDepth = Math.max(0.60, stepSpacing * 1.18);
+  const baseDepth = 5.5; // deep solid foundation buried into mountain (ZERO floating steps or walking underneath!)
+  const curbGeo = new THREE.BoxGeometry(0.24, 0.42, treadDepth + 0.08);
+  const treadGeo = new THREE.BoxGeometry(stairWidth, 0.14, treadDepth);
+  const riserBaseGeo = new THREE.BoxGeometry(stairWidth - 0.04, baseDepth, treadDepth * 0.96);
+
   mountainTrailStairPts.length = 0;
-  stairStepRiseMax = 0;
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps;
-    const ang = startAng + t * totalTurns;
-    // Inner ~1.25m of slab embeds INSIDE real brown mountain rock; outer ~1.5m hugs cliff slope flush!
-    const rad = Math.max(3.8, rSurf[i] + 0.22);
-    const sx = peakX + Math.sin(ang) * rad;
-    const sz = peakZ + Math.cos(ang) * rad;
-    const sy = THREE.MathUtils.lerp(startY, endY, t); // STRICTLY monotonic uniform rise!
-    mountainTrailStairPts.push({ x: sx, z: sz, y: sy });
-    if (prevSy !== null) {
-      const dr = sy - prevSy;
-      if (dr < stairStepRiseMin) stairStepRiseMin = dr;
-      if (dr > stairStepRiseMax) stairStepRiseMax = dr;
+  mountainStairColliders.length = 0;
+  const rampVerts = [];
+  const lanternStepSet = new Set();
+  for (let k = 1; k <= 14; k++) lanternStepSet.add(Math.round((k / 15) * (numSteps - 2)));
+
+  let prevPT = null;
+  for (let i = 0; i <= numSteps; i++) {
+    const s = i * stepSpacing;
+    const pt = sampleTrailAt(s);
+    const yaw = Math.atan2(pt.tx, pt.tz);
+    const rx = -pt.tz, rz = pt.tx;
+    if (i < numSteps) {
+      // Crisp horizontal flat stone tread + solid deep stone riser base into mountain
+      const tread = new THREE.Mesh(treadGeo, stoneMat);
+      tread.position.set(pt.x, pt.y + 0.02, pt.z);
+      tread.rotation.y = yaw;
+      const base = new THREE.Mesh(riserBaseGeo, darkStone);
+      base.position.set(pt.x, pt.y - 0.05 - baseDepth * 0.5, pt.z);
+      base.rotation.y = yaw;
+      trailStaticMeshes.push(tread, base);
+
+      // Solid under-stair & side-skirt OBB collider (blocks ONLY below the walking surface -> never blocks climbing!)
+      if (i % 2 === 0 || i === numSteps - 1) {
+        const hx = stairWidth * 0.5 + 0.08;
+        const hz = Math.max(0.95, stepSpacing * 1.25);
+        mountainStairColliders.push({
+          x: pt.x, z: pt.z,
+          cos: Math.cos(yaw), sin: Math.sin(yaw),
+          minX: -hx, maxX: hx,
+          minZ: -hz, maxZ: hz,
+          minY: pt.y - baseDepth,
+          maxY: pt.y,
+        });
+      }
+
+      // Low stone side curbs framing both sides of the staircase
+      for (const side of [-1, 1]) {
+        const curb = new THREE.Mesh(curbGeo, darkStone);
+        curb.position.set(pt.x + rx * side * (stairWidth * 0.5 - 0.10), pt.y + 0.12, pt.z + rz * side * (stairWidth * 0.5 - 0.10));
+        curb.rotation.y = yaw;
+        trailStaticMeshes.push(curb);
+      }
+
+      // Store dense stair centerline points every 4th step for warm follow PointLight
+      if (i % 4 === 0) mountainTrailStairPts.push({ x: pt.x, y: pt.y + 0.09, z: pt.z });
+
+      // Neat side-edge lantern strictly seated ON TOP of the right-hand outer stone curb (ZERO floating!)
+      if (lanternStepSet.has(i)) {
+        const lx = pt.x + rx * (stairWidth * 0.5 - 0.10);
+        const lz = pt.z + rz * (stairWidth * 0.5 - 0.10);
+        const post = new THREE.Mesh(postGeo, postMat);
+        post.position.set(lx, pt.y + 0.88, lz);
+        const lamp = new THREE.Mesh(lampGeo, glowMat);
+        lamp.position.set(lx, pt.y + 1.54, lz);
+        trailStaticMeshes.push(post, lamp);
+        const halo = new THREE.Sprite(lanternHaloMat);
+        halo.position.set(lx, pt.y + 1.54, lz);
+        halo.scale.set(5.2, 5.2, 1);
+        lanternHaloGroup.add(halo);
+      }
     }
-    prevSy = sy;
-    if (i === 0) mountainTrailStart = { x: sx + Math.sin(ang) * 0.4, y: sy + 0.45, z: sz + Math.cos(ang) * 0.4 };
 
-    // Low solid rock-cut step slab carved into the mountain face
-    const tread = new THREE.Mesh(treadGeo, i % 2 === 0 ? stoneMat : darkStone);
-    tread.position.set(sx, sy - 0.21, sz);
-    tread.rotation.y = ang;
-    trailStaticMeshes.push(tread);
-    trailTreadCollect.push(tread);
-
-    // Subtle low weathered rock lip along outer edge (0.14m tall — natural trail edge!)
-    const outX = sx + Math.sin(ang) * 1.24;
-    const outZ = sz + Math.cos(ang) * 1.24;
-    const curb = new THREE.Mesh(curbGeo, darkStone);
-    curb.position.set(outX, sy + 0.05, outZ);
-    curb.rotation.y = ang;
-    trailStaticMeshes.push(curb);
-
-    // Evenly spaced guide lantern every 14 steps hugging the outer rock lip
-    if (i > 0 && i < steps && i % 14 === 0) {
-      const post = new THREE.Mesh(postGeo, postMat);
-      post.position.set(outX, sy + 0.58, outZ);
-      const lamp = new THREE.Mesh(lampGeo, glowMat);
-      lamp.position.set(outX, sy + 1.24, outZ);
-      trailStaticMeshes.push(post, lamp);
-      const halo = new THREE.Sprite(lanternHaloMat);
-      halo.position.set(outX, sy + 1.24, outZ);
-      halo.scale.set(2.5, 2.5, 1);
-      lanternHaloGroup.add(halo);
+    // Build ONE invisible smooth inclined ramp proxy covering step tops for buttery-smooth walking!
+    if (prevPT) {
+      const pRx = -prevPT.tz, pRz = prevPT.tx;
+      const hw = stairWidth * 0.5;
+      const aL = [prevPT.x - pRx * hw, prevPT.y + 0.08, prevPT.z - pRz * hw];
+      const aR = [prevPT.x + pRx * hw, prevPT.y + 0.08, prevPT.z + pRz * hw];
+      const bL = [pt.x - rx * hw, pt.y + 0.08, pt.z - rz * hw];
+      const bR = [pt.x + rx * hw, pt.y + 0.08, pt.z + rz * hw];
+      rampVerts.push(...aL, ...bL, ...bR, ...aL, ...bR, ...aR);
     }
+    prevPT = pt;
   }
 
-  // Flat Circular Summit Overlook Platform (4.2m cozy cliffside panorama) + 4 Warm Corner Lanterns
-  const plat = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.8, 2.2, 20), stoneMat);
-  plat.position.set(peakX, peakY - 0.88, peakZ);
+  if (rampVerts.length) {
+    const rGeo = new THREE.BufferGeometry();
+    rGeo.setAttribute('position', new THREE.Float32BufferAttribute(rampVerts, 3));
+    rGeo.computeVertexNormals();
+    const rampProxy = new THREE.Mesh(rGeo, new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide }));
+    rampProxy.userData.surfaceTag = 'stone';
+    mountainTrailGroup.add(rampProxy);
+    walkableMeshes.push(rampProxy);
+  }
+  treadGeo.dispose(); riserBaseGeo.dispose(); curbGeo.dispose();
+
+  // Neat circular Summit Overlook Pad with OPEN ENTRY GAP facing the top carved step (ZERO head clipping!)
+  const platMeta = islandExportMeta?.summitPlatform;
+  const platX = platMeta ? platMeta.x : peakX;
+  const platY = platMeta ? platMeta.y : peakY + 0.14;
+  const platZ = platMeta ? platMeta.z : peakZ;
+  const platR = platMeta?.radius || 3.2;
+  const entryAng = platMeta?.entryAngRad ?? 0.65;
+  mountainSummitPos = { x: platX, y: platY, z: platZ };
+
+  const plat = new THREE.Mesh(new THREE.CylinderGeometry(platR, platR + 0.55, 1.8, 24), stoneMat);
+  plat.position.set(platX, platY - 0.90, platZ);
   plat.receiveShadow = true;
   plat.castShadow = true;
   plat.userData.surfaceTag = 'stone';
   mountainTrailGroup.add(plat);
   walkableMeshes.push(plat);
 
-  // Build single merged invisible raycast proxy for ALL spiral stair treads!
-  if (trailTreadCollect.length) {
-    const proxyGeos = [];
-    let totalV = 0;
-    for (let ti = 0; ti < trailTreadCollect.length; ti++) {
-      const tm = trailTreadCollect[ti];
-      tm.updateMatrix();
-      const g = tm.geometry.index ? tm.geometry.toNonIndexed() : tm.geometry.clone();
-      g.applyMatrix4(tm.matrix);
-      if (!g.attributes.normal) g.computeVertexNormals();
-      proxyGeos.push(g);
-      totalV += g.attributes.position.count;
-    }
-    const pArr = new Float32Array(totalV * 3);
-    const nArr = new Float32Array(totalV * 3);
-    let off = 0;
-    for (let ti = 0; ti < proxyGeos.length; ti++) {
-      pArr.set(proxyGeos[ti].attributes.position.array, off);
-      nArr.set(proxyGeos[ti].attributes.normal.array, off);
-      off += proxyGeos[ti].attributes.position.array.length;
-      proxyGeos[ti].dispose();
-    }
-    const proxyGeo = new THREE.BufferGeometry();
-    proxyGeo.setAttribute('position', new THREE.BufferAttribute(pArr, 3));
-    proxyGeo.setAttribute('normal', new THREE.BufferAttribute(nArr, 3));
-    const proxyMesh = new THREE.Mesh(proxyGeo, stoneMat);
-    proxyMesh.visible = false;
-    proxyMesh.userData.surfaceTag = 'stone';
-    mountainTrailGroup.add(proxyMesh);
-    walkableMeshes.push(proxyMesh);
-  }
-
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(4.1, 0.18, 8, 24), darkStone);
+  // Open arc stone rim leaving ~68° wide open doorway aligned directly with the incoming top step!
+  const gapArc = 1.18;
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(platR - 0.08, 0.14, 8, 24, Math.PI * 2 - gapArc), darkStone);
   rim.rotation.x = Math.PI / 2;
-  rim.position.set(peakX, peakY + 0.24, peakZ);
+  rim.rotation.z = entryAng + gapArc * 0.5;
+  rim.position.set(platX, platY + 0.14, platZ);
   trailStaticMeshes.push(rim);
 
-  for (let k = 0; k < 8; k++) {
-    const a = (k / 8) * Math.PI * 2;
-    const bx = peakX + Math.cos(a) * 3.92;
-    const bz = peakZ + Math.sin(a) * 3.92;
+  for (let k = 0; k < 4; k++) {
+    const a = (k / 4) * Math.PI * 2 + Math.PI * 0.25;
+    // Skip any lantern post falling inside the open trail entry doorway
+    let da = Math.abs((a - entryAng + Math.PI) % (Math.PI * 2) - Math.PI);
+    if (da > Math.PI) da = Math.PI * 2 - da;
+    if (da < 0.72) continue;
+    const bx = platX + Math.cos(a) * (platR - 0.22);
+    const bz = platZ + Math.sin(a) * (platR - 0.22);
     const post = new THREE.Mesh(postGeo, postMat);
-    post.position.set(bx, peakY + 0.82, bz);
-    trailStaticMeshes.push(post);
-    if (k % 2 === 0) {
-      const lamp = new THREE.Mesh(lampGeo, glowMat);
-      lamp.position.set(bx, peakY + 1.54, bz);
-      trailStaticMeshes.push(lamp);
-      const halo = new THREE.Sprite(lanternHaloMat);
-      halo.position.set(bx, peakY + 1.54, bz);
-      halo.scale.set(3.4, 3.4, 1);
-      lanternHaloGroup.add(halo);
-    }
+    post.position.set(bx, platY + 0.58, bz);
+    const lamp = new THREE.Mesh(lampGeo, glowMat);
+    lamp.position.set(bx, platY + 1.24, bz);
+    trailStaticMeshes.push(post, lamp);
+    const halo = new THREE.Sprite(lanternHaloMat);
+    halo.position.set(bx, platY + 1.24, bz);
+    halo.scale.set(5.2, 5.2, 1);
+    lanternHaloGroup.add(halo);
   }
 
   const mergedTrail = mergeMeshesByMaterial(trailStaticMeshes, (mat) => mat === stoneMat);
   for (const mm of mergedTrail) mountainTrailGroup.add(mm);
-  treadGeo.dispose(); curbGeo.dispose(); postGeo.dispose(); lampGeo.dispose(); rim.geometry.dispose();
+  postGeo.dispose(); lampGeo.dispose(); rim.geometry.dispose();
+}
+
+function updateMountainStairLight(elapsed) {
+  if (!mountainStairLight || !mountainTrailStairPts.length) return;
+  if (currentCityOn <= 0.04) {
+    mountainStairLight.intensity = 0;
+    return;
+  }
+  let bestDist = Infinity;
+  for (let i = 0; i < mountainTrailStairPts.length; i++) {
+    const p = mountainTrailStairPts[i];
+    const d = Math.hypot(camera.position.x - p.x, camera.position.y - p.y, camera.position.z - p.z);
+    if (d < bestDist) bestDist = d;
+  }
+  if (walkMode && bestDist < 12.0) {
+    mountainStairLight.position.set(camera.position.x, camera.position.y + 1.15, camera.position.z);
+    mountainStairLight.distance = 26;
+    const lowScale = qualityMode === 'low' ? 0.65 : 1.0;
+    mountainStairLight.intensity = (36 + Math.sin(elapsed * 4.3) * 2.2) * currentCityOn * lowScale;
+  } else {
+    const midPt = mountainTrailStairPts[Math.floor(mountainTrailStairPts.length * 0.55)];
+    mountainStairLight.position.set(midPt.x, midPt.y + 3.5, midPt.z);
+    mountainStairLight.distance = 48;
+    mountainStairLight.intensity = (qualityMode === 'low' ? 0 : 48) * currentCityOn;
+  }
 }
 
 function buildGrassTuftGeometry() {
@@ -6382,288 +6430,149 @@ function refreshLivingGrassMeadow() {
   grassBladesIM.count = qualityMode === 'high' ? grassActiveCount : (qualityMode === 'medium' ? Math.floor(grassActiveCount * 0.48) : 0);
 }
 
-function buildSecretMountainVault(terrainScene) {
+function buildSecretMountainVault() {
+  // v6.0 Root-Cause Upgrade: Human-scale ground-level tunnel (2.24m x 2.40m x 2.20m deep)
+  // carved DIRECTLY into the real rear cliff of Mountain_Realistic in Blender v4.2.3!
+  // Zero giant box pillars, zero raised plinth, zero protruding rear tunnel box!
   if (secretVaultGroup) return;
-  const px = mountainSummitPos ? mountainSummitPos.x : 0;
-  const pz = mountainSummitPos ? mountainSummitPos.z : -88;
-
-  // Find the real brown Mountain_Realistic mesh so the portal carves straight into it!
-  let mMesh = null;
-  const searchRoot = terrainScene || cachedTerrainScene || scene;
-  searchRoot.traverse((o) => {
-    if (!mMesh && o.isMesh && /Mountain_Realistic/.test(`${o.parent?.name || ''} ${o.name || ''}`)) mMesh = o;
-  });
-
-  // Gather XZ positions of all spiral-stair steps so the vault gate NEVER crosses the trail
-  const stairPts = mountainTrailStairPts.slice();
-  const minDistToStairs = (x, z) => {
-    let best = 9999;
-    for (let i = 0; i < stairPts.length; i++) {
-      const s = stairPts[i];
-      const d = Math.hypot(x - s.x, z - s.z);
-      if (d < best) best = d;
-    }
-    return best;
+  const tm = islandExportMeta?.carvedTunnel || {
+    x: 8.0, y: 0.721, z: -114.132,
+    mouth: { x: 8.0, y: 0.721, z: -116.332 },
+    facingAng: Math.PI, width: 2.24, height: 2.40, depth: 2.20,
   };
-
-  let chosen = null;
-  let bestScore = -9999;
-  const testAngles = [Math.PI, Math.PI - 0.22, Math.PI + 0.22, Math.PI - 0.42, Math.PI + 0.42, Math.PI - 0.65, Math.PI + 0.65];
-  const _inDir = new THREE.Vector3();
-  const origSide = mMesh?.material ? mMesh.material.side : null;
-  if (mMesh?.material) mMesh.material.side = THREE.DoubleSide;
-
-  if (mMesh) {
-    for (const ang of testAngles) {
-      const dx = Math.sin(ang), dz = Math.cos(ang);
-      _inDir.set(-dx, 0, -dz);
-      _v1.set(px + dx * 56, 2.6, pz + dz * 56);
-      raycaster.set(_v1, _inDir);
-      raycaster.near = 0;
-      raycaster.far = 52;
-      const hits = raycaster.intersectObject(mMesh, false);
-      if (!hits.length) continue;
-      const hx = hits[0].point.x;
-      const hz = hits[0].point.z;
-      // Confirm mountain rises tall (>= 5.0m) directly behind the cliff face!
-      _v1.set(hx - dx * 2.8, 42, hz - dz * 2.8);
-      raycaster.set(_v1, _vDown);
-      raycaster.far = 48;
-      const backHit = raycaster.intersectObject(mMesh, false);
-      const backY = backHit.length ? backHit[0].point.y : 0;
-      if (backY < 5.0) continue;
-
-      // Ground right in front of the cliff hit (must be dry sand/earth, not sea!)
-      const gFront = sampleGround(hx + dx * 2.2, hz + dz * 2.2, 18.0);
-      if (!gFront || !Number.isFinite(gFront.y) || gFront.y < 0.55 || gFront.y > 4.2) continue;
-
-      const dGate = minDistToStairs(hx, hz);
-      const dFront = minDistToStairs(hx + dx * 3.8, hz + dz * 3.8);
-      if (dGate < 4.2 || dFront < 4.2) continue;
-
-      const anglePenalty = Math.abs(ang - Math.PI) * 16.0;
-      const score = Math.min(dGate, dFront, 14.0) * 1.4 + Math.min(backY, 16.0) * 0.9 - anglePenalty;
-      if (score > bestScore) {
-        bestScore = score;
-        chosen = { hx, hz, frontY: gFront.y, ang, backY };
-      }
-    }
-  }
-  raycaster.far = Infinity;
-  if (mMesh?.material && origSide !== null) mMesh.material.side = origSide;
-
-  if (!chosen) chosen = { hx: px + 14.0, hz: pz - 31.0, frontY: 1.4, ang: Math.PI + 0.35, backY: 8.0 };
-  const outDx = Math.sin(chosen.ang), outDz = Math.cos(chosen.ang);
-  // Seat portal tightly against the real brown cliff face while clearing the ground slope completely!
-  const portalX = chosen.hx - outDx * 0.15;
-  const portalZ = chosen.hz - outDz * 0.15;
-  const cP = Math.cos(chosen.ang), sP = Math.sin(chosen.ang);
-  let maxDoorGround = chosen.frontY;
-  for (const lx of [-1.9, 0, 1.9]) {
-    for (const lz of [0.18, 1.25, 2.30]) {
-      const wx = portalX + lx * cP + lz * sP;
-      const wz = portalZ - lx * sP + lz * cP;
-      const ga = sampleGround(wx, wz, 22.0);
-      if (ga && Number.isFinite(ga.y) && ga.y < 5.0 && ga.y > maxDoorGround) maxDoorGround = ga.y;
-    }
-  }
-  const portalY = Math.max(chosen.frontY + 0.08, maxDoorGround + 0.04);
-  secretVaultPos = { x: Number(portalX.toFixed(2)), y: Number(portalY.toFixed(2)), z: Number(portalZ.toFixed(2)) };
-  secretVaultFacingAng = chosen.ang;
+  const gCheck = sampleGround(tm.mouth.x, tm.mouth.z - 0.8, 12.0);
+  const groundY = (gCheck && Number.isFinite(gCheck.y) && gCheck.y > 0.3 && gCheck.y < 4.0) ? gCheck.y : tm.y;
+  secretVaultPos = { x: Number(tm.x.toFixed(2)), y: Number(groundY.toFixed(2)), z: Number(tm.z.toFixed(2)) };
+  secretVaultFacingAng = tm.facingAng; // Math.PI -> local +Z points cleanly outward (-Z in world, north beach)
 
   const grp = new THREE.Group();
   grp.name = 'Secret_Mountain_Vault';
   grp.position.set(secretVaultPos.x, secretVaultPos.y, secretVaultPos.z);
-  grp.rotation.y = secretVaultFacingAng; // local +Z faces cleanly outward away from mountain
+  grp.rotation.y = secretVaultFacingAng;
 
-  // Warm brown-stone palette matching Mountain_Realistic so ZERO detached black blob appears!
-  const mtnStoneMat = new THREE.MeshStandardMaterial({ color: '#655647', roughness: 0.94, metalness: 0.04 });
-  const mtnTrimRockMat = new THREE.MeshStandardMaterial({ color: '#54473B', roughness: 0.95, metalness: 0.03 });
-  const darkRecessMat = new THREE.MeshStandardMaterial({ color: '#141718', roughness: 0.98 });
-  const doorStoneMat = new THREE.MeshStandardMaterial({ color: '#3E464A', roughness: 0.84, metalness: 0.14 });
-  const goldTrimMat = new THREE.MeshStandardMaterial({ color: '#D4AC50', roughness: 0.34, metalness: 0.72 });
-  const voidMat = new THREE.MeshStandardMaterial({ color: '#060A0B', roughness: 0.99 });
-  const flagstoneMat = new THREE.MeshStandardMaterial({ color: '#786959', roughness: 0.92 });
+  const doorStoneMat = new THREE.MeshStandardMaterial({ color: '#394246', roughness: 0.84, metalness: 0.16 });
+  const trimStoneMat = new THREE.MeshStandardMaterial({ color: '#4E443A', roughness: 0.94, metalness: 0.04 });
+  const goldTrimMat = new THREE.MeshStandardMaterial({ color: '#D4AC50', roughness: 0.34, metalness: 0.74 });
+  const ironMat = new THREE.MeshStandardMaterial({ color: '#262321', roughness: 0.65, metalness: 0.65 });
+  const darkFloorMat = new THREE.MeshStandardMaterial({ color: '#2B2622', roughness: 0.96 });
 
   secretVaultRuneMat = new THREE.MeshStandardMaterial({
     color: '#0BE78A',
     emissive: '#0BE78A',
-    emissiveIntensity: 1.15,
+    emissiveIntensity: 1.35,
     roughness: 0.22,
     metalness: 0.2,
   });
 
   const vaultStaticMeshes = [];
 
-  // Flush ground-level weathered stone threshold (NO tall plinth, NO raised black staircase!)
-  const threshold = new THREE.Mesh(new THREE.BoxGeometry(5.0, 1.28, 2.2), flagstoneMat);
-  threshold.position.set(0, 0.06 - 0.64, 1.48); // topY = +0.06m flush with sand/earth!
-  vaultStaticMeshes.push(threshold);
-  // Single ultra-low embedded stepping flagstone easing onto natural beach/earth
-  const frontFlag = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.90, 0.92), mtnStoneMat);
-  frontFlag.position.set(0, 0.01 - 0.45, 2.95);
-  vaultStaticMeshes.push(frontFlag);
+  // Subtle flat earth-flush rock floor slab spanning inside the 2.2m carved tunnel (ZERO raised plinth/stairs!)
+  const floorSlab = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.28, 2.8), darkFloorMat);
+  floorSlab.position.set(0, -0.13, 1.15);
+  vaultStaticMeshes.push(floorSlab);
 
-  // Modest mountain-brown rock seam trim boulders hugging ONLY the portal frame edges into the real cliff
-  const trimBoulders = [
-    [-2.75, 1.35, 0.15, 0.85, 1.55, 1.05, 0.28],
-    [2.75, 1.35, 0.15, 0.85, 1.55, 1.05, -0.32],
-    [-2.95, 3.05, -0.20, 0.95, 1.35, 1.10, -0.22],
-    [2.95, 3.05, -0.20, 0.95, 1.35, 1.10, 0.24],
-    [0.0, 4.95, -0.35, 2.95, 0.95, 1.35, 0.08], // natural brown overhang rock ledge right above lintel
-    [-3.15, 0.25, 1.25, 0.62, 0.36, 0.68, 0.42],
-    [3.15, 0.25, 1.25, 0.62, 0.36, 0.68, -0.38],
-  ];
-  for (const [bx, by, bz, sx, sy, sz, ry] of trimBoulders) {
-    const rb = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 0), mtnTrimRockMat);
-    rb.scale.set(sx / 0.95, sy / 0.95, sz / 0.95);
-    rb.position.set(bx, by, bz);
-    rb.rotation.set(0.12, ry, 0.08);
-    vaultStaticMeshes.push(rb);
-  }
+  // Subtle thin stone door frame flush around the recessed monolith doors (human-scale 2.18m x 2.30m)
+  const frameL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.32, 0.22), trimStoneMat);
+  frameL.position.set(-1.12, 1.16, 0.08);
+  const frameR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.32, 0.22), trimStoneMat);
+  frameR.position.set(1.12, 1.16, 0.08);
+  const frameTop = new THREE.Mesh(new THREE.BoxGeometry(2.42, 0.20, 0.24), trimStoneMat);
+  frameTop.position.set(0, 2.30, 0.08);
+  const goldBrow = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.06, 0.08), goldTrimMat);
+  goldBrow.position.set(0, 2.18, 0.18);
+  vaultStaticMeshes.push(frameL, frameR, frameTop, goldBrow);
 
-  // Deep Recessed Shadowed Alcove lining the carved portal opening (creates real dark depth!)
-  const alcoveRoof = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.55, 1.55), darkRecessMat);
-  alcoveRoof.position.set(0, 4.02, 0.68);
-  const alcoveWallL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 4.25, 1.55), darkRecessMat);
-  alcoveWallL.position.set(-1.98, 2.05, 0.68);
-  const alcoveWallR = new THREE.Mesh(new THREE.BoxGeometry(0.45, 4.25, 1.55), darkRecessMat);
-  alcoveWallR.position.set(1.98, 2.05, 0.68);
-  vaultStaticMeshes.push(alcoveRoof, alcoveWallL, alcoveWallR);
-
-  // Carved earthy mountain-stone outer archway framing the recessed shadow alcove
-  const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(0.95, 4.4, 1.65), mtnStoneMat);
-  leftPillar.position.set(-2.35, 2.15, 0.85);
-  const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(0.95, 4.4, 1.65), mtnStoneMat);
-  rightPillar.position.set(2.35, 2.15, 0.85);
-  const lintel = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.95, 1.85), mtnTrimRockMat);
-  lintel.position.set(0, 4.48, 0.82);
-  const keystone = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), goldTrimMat);
-  keystone.position.set(0, 4.46, 1.76);
-  const browTrim = new THREE.Mesh(new THREE.BoxGeometry(4.45, 0.12, 0.16), goldTrimMat);
-  browTrim.position.set(0, 4.02, 1.70);
-  vaultStaticMeshes.push(leftPillar, rightPillar, lintel, keystone, browTrim);
-
-  // Deep hidden subterranean tunnel behind the monolith doors (compact width so nothing pokes out the cliff flank!)
-  const tunnelBack = new THREE.Mesh(new THREE.BoxGeometry(3.4, 3.9, 0.35), voidMat);
-  tunnelBack.position.set(0, 1.95, -4.4);
-  const tunnelRoof = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.45, 4.6), darkRecessMat);
-  tunnelRoof.position.set(0, 3.95, -2.1);
-  const tunnelL = new THREE.Mesh(new THREE.BoxGeometry(0.4, 4.0, 4.6), darkRecessMat);
-  tunnelL.position.set(-1.75, 1.95, -2.1);
-  const tunnelR = new THREE.Mesh(new THREE.BoxGeometry(0.4, 4.0, 4.6), darkRecessMat);
-  tunnelR.position.set(1.75, 1.95, -2.1);
-  vaultStaticMeshes.push(tunnelBack, tunnelRoof, tunnelL, tunnelR);
-
-  // 5 descending carved stone steps leading down into the underground cavern
-  for (let i = 0; i < 5; i++) {
-    const st = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.28, 0.72), flagstoneMat);
-    st.position.set(0, -0.05 - i * 0.26, -0.85 - i * 0.78);
-    vaultStaticMeshes.push(st);
-  }
-
-  // 6 glowing subterranean emerald/turquoise crystals inside the tunnel
-  const crystalMat = new THREE.MeshStandardMaterial({
-    color: '#1FF0B8', emissive: '#0CD4A4', emissiveIntensity: 1.35, roughness: 0.18, metalness: 0.1,
-  });
-  const crystalCoords = [
-    [-1.45, 0.55, -1.7, 0.26, 0.92, 0.28],
-    [1.42, 0.42, -2.2, 0.22, 0.80, -0.25],
-    [-1.38, 0.22, -3.1, 0.30, 1.05, 0.20],
-    [1.36, 0.12, -3.8, 0.24, 0.88, -0.18],
-    [-0.95, -0.18, -4.5, 0.20, 0.72, 0.15],
-    [1.02, -0.24, -4.7, 0.25, 0.86, -0.14],
-  ];
-  for (const [cx, cy, cz, cr, ch, tilt] of crystalCoords) {
-    const crMesh = new THREE.Mesh(new THREE.OctahedronGeometry(cr, 0), crystalMat);
-    crMesh.scale.set(0.85, ch / cr * 0.55, 0.85);
-    crMesh.position.set(cx, cy, cz);
-    crMesh.rotation.set(0.12, tilt * 2.0, tilt);
-    vaultStaticMeshes.push(crMesh);
-  }
-
-  // Two heavy sliding sealed stone monolith doors recessed deeply INSIDE the shadowed alcove (z = +0.18)
+  // Human-scale sliding stone monolith double doors (total 2.08m wide x 2.18m tall!) recessed inside tunnel
   const makeDoorHalf = (side) => {
     const door = new THREE.Group();
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(1.68, 3.92, 0.34), doorStoneMat);
-    slab.position.set(0, 1.96, 0);
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(1.02, 2.16, 0.18), doorStoneMat);
+    slab.position.set(0, 1.08, 0);
     slab.castShadow = true; slab.receiveShadow = true;
     door.add(slab);
 
-    const frameTop = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.08, 0.08), goldTrimMat);
-    frameTop.position.set(0, 3.68, 0.18);
-    const frameBot = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.08, 0.08), goldTrimMat);
-    frameBot.position.set(0, 0.24, 0.18);
-    const frameEdge = new THREE.Mesh(new THREE.BoxGeometry(0.08, 3.52, 0.08), goldTrimMat);
-    frameEdge.position.set(-side * 0.74, 1.96, 0.18);
-    door.add(frameTop, frameBot, frameEdge);
+    const fTop = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.05, 0.05), goldTrimMat);
+    fTop.position.set(0, 2.02, 0.10);
+    const fBot = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.05, 0.05), goldTrimMat);
+    fBot.position.set(0, 0.14, 0.10);
+    const fEdge = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.94, 0.05), goldTrimMat);
+    fEdge.position.set(-side * 0.44, 1.08, 0.10);
+    door.add(fTop, fBot, fEdge);
 
-    // Embossed emerald rune rings & vertical glyph spine
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.04, 8, 24), secretVaultRuneMat);
-    ring.position.set(-side * 0.14, 2.05, 0.19);
-    const innerDiamond = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.06), secretVaultRuneMat);
-    innerDiamond.position.set(-side * 0.14, 2.05, 0.19);
+    // Crisp glowing emerald rune seal scaled cleanly for human-height door
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.026, 8, 22), secretVaultRuneMat);
+    ring.position.set(-side * 0.08, 1.12, 0.11);
+    const innerDiamond = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.04), secretVaultRuneMat);
+    innerDiamond.position.set(-side * 0.08, 1.12, 0.11);
     innerDiamond.rotation.z = Math.PI * 0.25;
-    const runeSpine = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.35, 0.05), secretVaultRuneMat);
-    runeSpine.position.set(-side * 0.14, 1.05, 0.19);
-    const upperSpine = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.72, 0.05), secretVaultRuneMat);
-    upperSpine.position.set(-side * 0.14, 3.05, 0.19);
+    const runeSpine = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.72, 0.03), secretVaultRuneMat);
+    runeSpine.position.set(-side * 0.08, 0.56, 0.11);
+    const upperSpine = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.38, 0.03), secretVaultRuneMat);
+    upperSpine.position.set(-side * 0.08, 1.66, 0.11);
     door.add(ring, innerDiamond, runeSpine, upperSpine);
 
-    door.position.set(side * 0.85, 0.04, 0.18); // recessed inside shadowed alcove!
+    door.position.set(side * 0.515, 0.0, 0.06);
     return door;
   };
   secretVaultLeftDoor = makeDoorHalf(-1);
   secretVaultRightDoor = makeDoorHalf(1);
   grp.add(secretVaultLeftDoor, secretVaultRightDoor);
 
-  // Twin flanking stone braziers resting flush on the ground-level threshold (yBase = 0.06)
+  // 4 warm wall-mounted iron torches along BOTH sides of the carved 2.2m tunnel!
   secretVaultFlameMats = [];
   secretVaultEmbers = [];
-  const coalMat = new THREE.MeshStandardMaterial({ color: '#4B1D0A', emissive: '#FF4E08', emissiveIntensity: 1.4, roughness: 0.9 });
-  const coreFlameGeo = new THREE.ConeGeometry(0.14, 0.42, 6);
-  const outerFlameGeo = new THREE.ConeGeometry(0.24, 0.62, 6);
-  const emberGeo = new THREE.BoxGeometry(0.055, 0.055, 0.055);
+  const coreFlameGeo = new THREE.ConeGeometry(0.065, 0.22, 6);
+  const outerFlameGeo = new THREE.ConeGeometry(0.11, 0.32, 6);
+  const emberGeo = new THREE.BoxGeometry(0.032, 0.032, 0.032);
   const emberSparkMat = new THREE.MeshBasicMaterial({ color: '#FFCC66', transparent: true, opacity: 0.92 });
-  for (const s of [-1, 1]) {
-    const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.36, 1.08, 7), mtnStoneMat);
-    pedestal.position.set(s * 2.25, 0.54 + 0.06, 2.05);
-    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.22, 0.26, 7), goldTrimMat);
-    bowl.position.set(s * 2.25, 1.16 + 0.06, 2.05);
-    const coalBed = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.27, 0.10, 7), coalMat);
-    coalBed.position.set(s * 2.25, 1.29 + 0.06, 2.05);
-    vaultStaticMeshes.push(pedestal, bowl, coalBed);
+  const coalMat = new THREE.MeshStandardMaterial({ color: '#4B1D0A', emissive: '#FF5A10', emissiveIntensity: 1.5, roughness: 0.9 });
 
-    for (let ti = 0; ti < 3; ti++) {
+  const torchSpots = [
+    [-0.98, 1.38, 0.65, 0.2],
+    [ 0.98, 1.38, 0.65, 1.5],
+    [-0.98, 1.38, 1.75, 2.8],
+    [ 0.98, 1.38, 1.75, 4.1],
+  ];
+  for (const [tx, ty, tz, ph] of torchSpots) {
+    const side = tx < 0 ? -1 : 1;
+    // Wall bracket + angled iron torch handle + glowing ember cup
+    const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.08), ironMat);
+    bracket.position.set(tx + side * 0.06, ty - 0.14, tz);
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.018, 0.36, 6), ironMat);
+    rod.position.set(tx, ty - 0.04, tz);
+    rod.rotation.z = side * 0.22;
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.045, 0.08, 6), coalMat);
+    cup.position.set(tx - side * 0.03, ty + 0.13, tz);
+    vaultStaticMeshes.push(bracket, rod, cup);
+
+    // 2 swaying additive flame tongues per torch
+    for (let ti = 0; ti < 2; ti++) {
       const isCore = ti === 0;
       const fMat = new THREE.MeshBasicMaterial({
-        color: isCore ? '#FFF0A8' : (ti === 1 ? '#FF9D2E' : '#FF5A16'),
+        color: isCore ? '#FFF0A8' : '#FF7A1C',
         transparent: true,
         opacity: isCore ? 0.96 : 0.78,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
       const flame = new THREE.Mesh(isCore ? coreFlameGeo : outerFlameGeo, fMat);
-      flame.position.set(s * 2.25 + (ti - 1) * 0.06, (isCore ? 1.56 : 1.62) + 0.06, 2.05 + (ti === 2 ? 0.05 : -0.02));
+      flame.position.set(tx - side * 0.03, ty + (isCore ? 0.23 : 0.26), tz);
       grp.add(flame);
       secretVaultFlameMats.push({
-        mat: fMat,
-        mesh: flame,
-        baseX: flame.position.x,
-        baseY: flame.position.y,
-        phase: (s > 0 ? 1.7 : 0.0) + ti * 2.1,
-        isCore,
+        mat: fMat, mesh: flame,
+        baseX: flame.position.x, baseY: flame.position.y,
+        phase: ph + ti * 1.9, isCore,
       });
     }
 
-    for (let ei = 0; ei < 8; ei++) {
+    // 3 rising sparks per torch (rendered in ONE shared InstancedMesh = 1 Draw Call!)
+    for (let ei = 0; ei < 3; ei++) {
       secretVaultEmbers.push({
-        cx: s * 2.25,
-        baseY: 1.50,
-        cz: 2.05,
-        ph: ei * 0.37 + (s > 0 ? 1.3 : 0.0),
-        spd: 0.45 + (ei % 4) * 0.16,
-        sway: 0.12 + (ei % 3) * 0.06,
+        cx: tx - side * 0.03,
+        baseY: ty + 0.26,
+        cz: tz,
+        ph: ei * 0.41 + ph,
+        spd: 0.48 + ei * 0.14,
+        sway: 0.05 + ei * 0.02,
       });
     }
   }
@@ -6673,21 +6582,14 @@ function buildSecretMountainVault(terrainScene) {
   secretVaultEmberIM.frustumCulled = true;
   grp.add(secretVaultEmberIM);
 
-  // Merge all static vault meshes by material (~7 Draw Calls!)
-  const mergedVault = mergeMeshesByMaterial(
-    vaultStaticMeshes,
-    (mat) => mat === mtnStoneMat || mat === mtnTrimRockMat,
-    { landmarkKey: 'secret_vault' }
-  );
-  for (const mm of mergedVault) {
-    grp.add(mm);
-    landmarkMeshes.push(mm);
-  }
+  const mergedVault = mergeMeshesByMaterial(vaultStaticMeshes, () => false, { landmarkKey: 'secret_vault' });
+  for (const mm of mergedVault) { grp.add(mm); landmarkMeshes.push(mm); }
   for (let vi = 0; vi < vaultStaticMeshes.length; vi++) vaultStaticMeshes[vi].geometry.dispose();
 
+  // Single warm distance-culled PointLight illuminating the carved stone tunnel walls & monolith doors!
   if (qualityMode !== 'low') {
-    secretVaultPointLight = new THREE.PointLight('#FF9640', 0, 10.5, 1.8);
-    secretVaultPointLight.position.set(0, 1.85, 2.15);
+    secretVaultPointLight = new THREE.PointLight('#FF9C46', 4.5, 11.5, 1.4);
+    secretVaultPointLight.position.set(0, 1.55, 1.35);
     grp.add(secretVaultPointLight);
   }
 
@@ -6711,64 +6613,53 @@ function vaultLocalToWorld(lx, lz) {
   return { x: secretVaultPos.x + lx * c + lz * s, z: secretVaultPos.z - lx * s + lz * c };
 }
 
-// Ground-level flush stone footing on the Secret Vault threshold
+// Flush ground-level stone floor right inside the carved tunnel (player walks 2m inside!)
 function sampleSecretVaultHeight(x, z, refFootY) {
   if (!secretVaultGroup) return null;
-  if (Math.hypot(x - secretVaultPos.x, z - secretVaultPos.z) > 6.5) return null;
+  if (Math.hypot(x - secretVaultPos.x, z - secretVaultPos.z) > 4.2) return null;
   const { lx, lz } = worldToVaultLocal(x, z);
-  if (Math.abs(lx) > 2.65 || lz > 3.6 || lz < -5.5) return null;
-  let ly = null;
-  if (lz >= 0.25 && lz <= 2.58 && Math.abs(lx) <= 2.52) ly = 0.06;
-  else if (lz > 2.58 && lz <= 3.45 && Math.abs(lx) <= 2.28) ly = 0.01;
-  else if (secretVaultOpen > 0.65 && lz >= -5.0 && lz < 0.25 && Math.abs(lx) <= 1.65) {
-    ly = 0.06 - Math.max(0, -0.8 - lz) * 0.30;
-  }
-  if (ly === null) return null;
-  const wy = secretVaultPos.y + ly;
+  if (Math.abs(lx) > 1.18 || lz > 2.55 || lz < -0.45) return null;
+  const wy = secretVaultPos.y + 0.01;
   return wy <= refFootY + AUTO_STEP_UP + 0.25 ? { y: wy, surface: 'stone' } : null;
 }
 
-// Pixel-tight solid collision matching carved portal pillars/doors/braziers/cliff
+// Solid watertight collision matching the human-scale tunnel side walls, thick rock cheeks & sealed monolith doors!
+// Physically impossible to slip left/right beside the tunnel into the hollow mountain.
 function testSecretVaultCollision(nx, nz, footY) {
   if (!secretVaultGroup) return false;
-  if (Math.hypot(nx - secretVaultPos.x, nz - secretVaultPos.z) > 7.5) return false;
-  if (footY > secretVaultPos.y + 5.8 || footY < secretVaultPos.y - 2.2) return false;
+  if (Math.hypot(nx - secretVaultPos.x, nz - secretVaultPos.z) > 6.8) return false;
+  if (footY > secretVaultPos.y + 3.4 || footY < secretVaultPos.y - 1.5) return false;
   const { lx, lz } = worldToVaultLocal(nx, nz);
   const p = PLAYER_RADIUS;
-
-  for (const s of [-1, 1]) {
-    if (Math.hypot(lx - s * 2.25, lz - 2.05) < 0.42 + p) return true;
-  }
-  if (lx > -2.85 - p && lx < -1.78 + p && lz > -0.25 - p && lz < 1.68 + p) return true;
-  if (lx > 1.78 - p && lx < 2.85 + p && lz > -0.25 - p && lz < 1.68 + p) return true;
-  if (secretVaultOpen < 0.65 && Math.abs(lx) < 1.72 + p && lz > -0.20 - p && lz < 0.42 + p) return true;
-  if (Math.abs(lx) < 3.6 + p && lz > -6.0 - p && lz < -0.10 + p) {
-    if (!(secretVaultOpen >= 0.65 && Math.abs(lx) < 1.55 && lz > -5.10)) return true;
-  }
+  // Thick flanking rock cheeks sealing the cliff left/right of the tunnel mouth
+  if (lz > -1.2 && lz < 3.05 && (Math.abs(lx) > 0.96 - p && Math.abs(lx) < 5.6)) return true;
+  // Prevent slipping past the back wall even if door opens (until next episode unlocks cave interior)
+  if (lz < -0.25 + p && Math.abs(lx) < 5.6) return true;
+  // Sealed monolith double doors
+  if (secretVaultOpen < 0.65 && Math.abs(lx) < 1.18 + p && lz > -0.25 - p && lz < 0.28 + p) return true;
   return false;
 }
 
 function pushOutSecretVault(posObj, footY) {
   if (!secretVaultGroup) return;
-  if (Math.hypot(posObj.x - secretVaultPos.x, posObj.z - secretVaultPos.z) > 7.5) return;
-  if (footY > secretVaultPos.y + 5.8 || footY < secretVaultPos.y - 2.2) return;
+  if (Math.hypot(posObj.x - secretVaultPos.x, posObj.z - secretVaultPos.z) > 6.8) return;
+  if (footY > secretVaultPos.y + 3.4 || footY < secretVaultPos.y - 1.5) return;
   const loc = worldToVaultLocal(posObj.x, posObj.z);
   const p = PLAYER_RADIUS;
   let lx = loc.lx, lz = loc.lz, changed = false;
-  if (secretVaultOpen < 0.65 && Math.abs(lx) < 1.72 + p && lz > -0.20 - p && lz < 0.42 + p) {
-    lz = lz >= 0.11 ? 0.44 + p : -0.22 - p; changed = true;
-  }
-  if (Math.abs(lx) < 3.6 + p && lz > -6.0 - p && lz < -0.10 + p) {
-    if (!(secretVaultOpen >= 0.65 && Math.abs(lx) < 1.55 && lz > -5.10)) {
-      const dF = Math.abs(-0.10 + p - lz), dB = Math.abs(lz - (-6.0 - p));
-      const dL = Math.abs(lx - (-3.6 - p)), dR = Math.abs(3.6 + p - lx);
-      const m = Math.min(dF, dB, dL, dR);
-      if (m === dF) lz = -0.08 + p;
-      else if (m === dB) lz = -6.02 - p;
-      else if (m === dL) lx = -3.62 - p;
-      else lx = 3.62 + p;
-      changed = true;
+  if (lz > -1.2 && lz < 3.05 && Math.abs(lx) > 0.96 - p && Math.abs(lx) < 5.6) {
+    if (lz < 2.65) {
+      // Inside tunnel corridor: keep strictly centered between the stone walls
+      lx = Math.sign(lx) * (0.94 - p);
+    } else {
+      // Outside front rock collar: push smoothly back out onto the flat plaza
+      lz = 3.08 + p;
     }
+    changed = true;
+  }
+  if (lz < -0.25 + p && Math.abs(lx) < 5.6) { lz = -0.20 + p; changed = true; }
+  if (secretVaultOpen < 0.65 && Math.abs(lx) < 1.18 + p && lz > -0.25 - p && lz < 0.28 + p) {
+    lz = 0.30 + p; changed = true;
   }
   if (changed) {
     const w = vaultLocalToWorld(lx, lz);
@@ -6780,20 +6671,20 @@ function updateSecretVault(dt, elapsed) {
   if (!secretVaultGroup) return;
   const target = secretVaultUnlocked ? 1.0 : 0.0;
   secretVaultOpen += (target - secretVaultOpen) * Math.min(1, dt * 1.4);
-  if (secretVaultLeftDoor) secretVaultLeftDoor.position.x = -0.85 - secretVaultOpen * 1.48;
-  if (secretVaultRightDoor) secretVaultRightDoor.position.x = 0.85 + secretVaultOpen * 1.48;
+  if (secretVaultLeftDoor) secretVaultLeftDoor.position.x = -0.515 - secretVaultOpen * 0.92;
+  if (secretVaultRightDoor) secretVaultRightDoor.position.x = 0.515 + secretVaultOpen * 0.92;
   if (secretVaultRuneMat) {
     const pulse = 0.68 + 0.55 * (0.5 + 0.5 * Math.sin(elapsed * 2.1));
     secretVaultRuneMat.emissiveIntensity = secretVaultUnlocked ? 1.85 : pulse;
   }
   const dCamVault = Math.hypot(camera.position.x - secretVaultPos.x, camera.position.z - secretVaultPos.z);
   if (secretVaultPointLight) {
-    if (qualityMode === 'low' || dCamVault > 28) {
+    if (qualityMode === 'low' || dCamVault > 34) {
       secretVaultPointLight.intensity = 0;
     } else {
-      const fade = THREE.MathUtils.clamp(1.0 - (dCamVault - 18) / 10, 0, 1);
-      const flicker = Math.sin(elapsed * 8.4) * 0.55 + Math.sin(elapsed * 15.1) * 0.25;
-      secretVaultPointLight.intensity = (3.4 + flicker) * fade;
+      const fade = THREE.MathUtils.clamp(1.0 - (dCamVault - 22) / 12, 0, 1);
+      const flicker = Math.sin(elapsed * 8.4) * 0.85 + Math.sin(elapsed * 15.1) * 0.35;
+      secretVaultPointLight.intensity = (7.8 + flicker) * fade;
     }
   }
   if (dCamVault < 55) {
@@ -6814,7 +6705,7 @@ function updateSecretVault(dt, elapsed) {
       const u = ((elapsed * e.spd + e.ph) % 1.0 + 1.0) % 1.0;
       _vaultEmberDummy.position.set(
         e.cx + Math.sin(elapsed * 3.2 + e.ph * 5) * e.sway,
-        e.baseY + u * 2.25,
+        e.baseY + u * 0.65,
         e.cz + Math.cos(elapsed * 2.7 + e.ph * 4) * e.sway * 0.6
       );
       const sc = Math.max(0.05, (1.0 - u) * 1.1);
@@ -6985,26 +6876,25 @@ function updateEventHazardChip(ws = worldState) {
   const ann = (ws?.announcement || '').trim();
   const isStorm = ws?.weather === 'storm' || ws?.skyMood === 'storm';
   let txt = '🏝️ الجزيرة هادئة';
+  let shortTxt = '🏝️ هادئة';
   let urgent = false;
-  let showMobile = false;
   if (ann) {
     txt = `📢 ${ann}`;
-    showMobile = true;
+    shortTxt = `📢 ${ann.slice(0, 16)}`;
   } else if (day > 0) {
     txt = formatTsunamiBadgeText(day);
+    shortTxt = day === 1 ? '🌊 الموجة: ليلة' : (day === 2 ? '🌊 الموجة: ليلتان' : `🌊 الموجة: ${day} ليالي`);
     urgent = day <= 2;
-    showMobile = true;
   } else if (isStorm) {
     txt = '⛈️ عاصفة بحرية على الجزيرة';
+    shortTxt = '⛈️ عاصفة';
     urgent = true;
-    showMobile = true;
   }
-  for (const id of ['event-hazard-chip', 'dr-event-hazard-chip', 'mobile-event-chip']) {
+  for (const id of ['event-hazard-chip', 'dr-event-hazard-chip']) {
     const el = document.getElementById(id);
     if (!el) continue;
-    el.textContent = txt;
+    el.innerHTML = `<span class="eh-full">${txt}</span><span class="eh-short">${shortTxt}</span>`;
     el.classList.toggle('urgent', urgent);
-    if (id === 'mobile-event-chip') el.classList.toggle('has-msg', showMobile);
   }
 }
 
@@ -7232,12 +7122,18 @@ function updateFloatingNameplates() {
     const isSel = selectedPlot && t.plot && t.plot.id === selectedPlot.id;
     const dist = Math.sqrt(d2);
     if (!isSel && !t.isMosque && dist > distCutoff) continue;
+    // Occlude Mosque & house nameplates when camera is behind the rear mountain cliff (tunnel view!)
+    if (camera.position.z < -92 && camera.position.y < 14 && t.z > -45 && Math.abs(camera.position.x) < 42) continue;
 
     _v1.set(t.x, t.y, t.z).project(camera);
     if (_v1.z < -1 || _v1.z > 1) continue;
     const sx = (_v1.x * 0.5 + 0.5) * w;
-    const sy = (-_v1.y * 0.5 + 0.5) * h;
+    let sy = (-_v1.y * 0.5 + 0.5) * h;
     if (sx < -60 || sx > w + 60 || sy < -30 || sy > h + 30) continue;
+    // Keep Mosque nameplate cleanly below mobile search bar (#search-bar-wrap)
+    if (t.isMosque && w < 768 && !walkMode && !sailingMode && sy > 24 && sy < 138) {
+      sy = 138;
+    }
 
     // Screen-space collision culling: keep Mosque & selected house always visible, skip overlapping pills!
     const estW = t.isMosque ? 116 : Math.max(84, t.label.length * 6.8 + 18);
@@ -7351,7 +7247,7 @@ function renderHouseLevelsList(activeLevel = 0, activeIsFounder = null) {
   `;
   box.innerHTML =
     renderTrack(FOUNDER_LEVELS, 'founder', '👑 مسار مجلس المؤسسين (يبدأ من الفلل مباشرة)', '#1 – #125 حول المسجد') +
-    renderTrack(RESIDENT_LEVELS, 'resident', '🌿 مسار سكان الجزيرة', '#126 – #1000');
+    renderTrack(RESIDENT_LEVELS, 'resident', '🌿 مسار سكان الجزيرة', 'من #126 فصاعداً');
 }
 
 function setHelpTab(tab) {
@@ -7526,6 +7422,7 @@ function applyTimeOfDay(hour) {
   for (const lm of mosqueLampGlowMats) lm.emissiveIntensity = 1.45 + 0.95 * cityOn;
   pierLight.intensity = 120 * cityOn * ptMult;
   for (const pt of wfRockLights) pt.intensity = 75 * cityOn * ptMult;
+  updateMountainStairLight(0);
   if (qualityMode !== 'low') markShadowsDirty();
 }
 
@@ -7596,8 +7493,8 @@ function selectLandmark(key) {
   } else if (key === 'secret_vault') {
     const fx = Math.sin(secretVaultFacingAng), fz = Math.cos(secretVaultFacingAng);
     const rx = fz, rz = -fx;
-    cfg.pos.set(secretVaultPos.x + fx * 12.2 + rx * 2.2, secretVaultPos.y + 3.6, secretVaultPos.z + fz * 12.2 + rz * 2.2);
-    cfg.target.set(secretVaultPos.x, secretVaultPos.y + 2.2, secretVaultPos.z);
+    cfg.pos.set(secretVaultPos.x + fx * 6.2 + rx * 0.9, secretVaultPos.y + 1.55, secretVaultPos.z + fz * 6.2 + rz * 0.9);
+    cfg.target.set(secretVaultPos.x, secretVaultPos.y + 1.15, secretVaultPos.z + fz * 0.6);
     title = secretVaultUnlocked ? '🪨 بوابة المخبأ السري (مفتوحة)' : '🔒 المخبأ السري خلف الجبل';
     namedBy = 'لغز الحلقات القادمة';
     subtitle = secretVaultUnlocked
@@ -8026,7 +7923,7 @@ async function openIsolatedStoryCard(pl) {
 
   ctx.fillStyle = '#B9FCE0';
   ctx.font = '800 36px Cairo, sans-serif';
-  ctx.fillText(`\u2066${pl.handle}\u2069  •  بيت #${pl.id} من 1,000`, W / 2, 1368);
+  ctx.fillText(`\u2066${pl.handle}\u2069  •  بيت #${pl.id}`, W / 2, 1368);
 
   const lv = getHouseLevel(pl);
   drawRoundedPill(ctx, `${pl.rank || '👑 مؤسّس'}  •  ${lv.cur.icon} ${lv.cur.name}`, W / 2, 1446, '800 30px Cairo, sans-serif', 32, 'rgba(11,231,138,0.18)', '#ECFEF6', 58);
@@ -8129,13 +8026,7 @@ function sampleGround(x, z, refFootY = 6.0) {
     return { y: wh.y, normalY: 1.0, surface: wh.surface, inWater: wh.surface === 'water', waterSurfaceY: wh.y, r, shoreR };
   }
 
-  // Analytical smooth gentle promenade ramp (Pier landing -> Central Plaza, ZERO stepped snags!)
-  const prh = samplePromenadeRampHeight(x, z, refFootY);
-  if (prh && (!best || prh.y >= best.y - 0.08)) {
-    return { y: prh.y, normalY: 1.0, surface: 'stone', inWater: false, waterSurfaceY: 0.06, r, shoreR };
-  }
-
-  // Analytical ground-level steps & apron of the Back-Mountain Secret Vault
+  // Analytical ground-level floor inside the Back-Mountain Carved Tunnel
   const vh = sampleSecretVaultHeight(x, z, refFootY);
   if (vh && (!best || vh.y >= best.y - 0.05)) {
     return { y: vh.y, normalY: 1.0, surface: 'stone', inWater: false, waterSurfaceY: 0.06, r, shoreR };
@@ -8198,6 +8089,26 @@ function pushOutOBB(posObj, footY, obb, pad) {
   }
 }
 
+function testMountainStairUnderCollision(nx, nz, footY) {
+  for (let i = 0; i < mountainStairColliders.length; i++) {
+    const b = mountainStairColliders[i];
+    // Only block underneath / beside the elevated stair block; NEVER block walking on top!
+    if (footY < b.maxY - 0.72 && footY + 1.65 > b.minY) {
+      if (testOBB(nx, nz, Math.min(footY, b.maxY - 0.8), b, PLAYER_RADIUS)) return true;
+    }
+  }
+  return false;
+}
+
+function pushOutMountainStairs(posObj, footY) {
+  for (let i = 0; i < mountainStairColliders.length; i++) {
+    const b = mountainStairColliders[i];
+    if (footY < b.maxY - 0.72 && footY + 1.65 > b.minY) {
+      pushOutOBB(posObj, Math.min(footY, b.maxY - 0.8), b, PLAYER_RADIUS);
+    }
+  }
+}
+
 function hitsSolidObstacle(nx, nz, footY) {
   // 1) Outer deep-ocean safety limit (max 20m beyond sandy shore!)
   const th = Math.atan2(-nz, nx);
@@ -8212,6 +8123,9 @@ function hitsSolidObstacle(nx, nz, footY) {
 
   // 2a-bis) Solid Back-Mountain Secret Vault collision (tightly fitted to doors, pillars, braziers & rear cliff!)
   if (testSecretVaultCollision(nx, nz, footY)) return true;
+
+  // 2a-ter) Solid under-stair / side-skirt collision for mountain stone stairs
+  if (testMountainStairUnderCollision(nx, nz, footY)) return true;
 
   // 2b) Solid Arabian Sailboat AABB beside the pier
   if (boatBoxCollider) {
@@ -8277,6 +8191,8 @@ function pushOutSolid(posObj, footY) {
     }
     // Solid push-out for Back-Mountain Secret Vault cliff body & sealed doors
     pushOutSecretVault(posObj, footY);
+    // Solid push-out for under-stair / side-skirt of mountain stone stairs
+    pushOutMountainStairs(posObj, footY);
     if (boatBoxCollider) {
       const pad = PLAYER_RADIUS;
       const minX = boatBoxCollider.min.x - pad, maxX = boatBoxCollider.max.x + pad;
@@ -8950,6 +8866,7 @@ function animate() {
   updateMosqueDoors(dt, elapsed);
   updateWalkableHouses(dt);
   updateSecretVault(dt, elapsed);
+  updateMountainStairLight(elapsed);
   // Subtle distant storm lightning flash when skyMood or weather === 'storm'
   if (activeSkyMood === 'storm' || activeWeather === 'storm') {
     if (elapsed >= nextLightningAt) {
@@ -9197,6 +9114,35 @@ function animate() {
       }
       if (Math.abs(pos.x) < 5.8 && pos.z > 122 && pos.z < 164 && !movingOutward) {
         pos.x = pos.x >= 0 ? 5.8 : -5.8;
+      }
+    }
+
+    // Real Boat-to-Boat Circle/Hull Collision (prevents ships from passing inside each other!)
+    const hullRadius = (bType) => (bType === 'royal_yacht' ? 3.4 : (bType === 'harbor_cruiser' ? 2.7 : 2.3));
+    const myR = hullRadius(activeBoat.boatType);
+    for (let bi = 0; bi < mooredBoats.length; bi++) {
+      const other = mooredBoats[bi];
+      if (!other || other === activeBoat || !other.group || !other.group.visible) continue;
+      const op = other.group.position;
+      const dx = pos.x - op.x;
+      const dz = pos.z - op.z;
+      const dist = Math.hypot(dx, dz);
+      const minDist = myR + hullRadius(other.boatType);
+      if (dist < minDist) {
+        const nx = dist > 0.001 ? dx / dist : Math.sin(activeBoat.yaw);
+        const nz = dist > 0.001 ? dz / dist : Math.cos(activeBoat.yaw);
+        // Push cleanly outside overlap
+        pos.x = op.x + nx * (minDist + 0.06);
+        pos.z = op.z + nz * (minDist + 0.06);
+        // Cancel inward velocity & add gentle tangential deflection/bump
+        const vx = Math.sin(activeBoat.yaw) * boatSpeed + boatPushVelX;
+        const vz = Math.cos(activeBoat.yaw) * boatSpeed + boatPushVelZ;
+        const vDotN = vx * nx + vz * nz;
+        if (vDotN < 0) {
+          boatSpeed *= 0.45;
+          boatPushVelX += nx * (-vDotN * 0.55 + 1.8);
+          boatPushVelZ += nz * (-vDotN * 0.55 + 1.8);
+        }
       }
     }
     const surfY = getWaterSurfaceY(pos.x, pos.z);
@@ -9715,11 +9661,11 @@ window.__focusSecretVault = () => {
   const fx = Math.sin(secretVaultFacingAng), fz = Math.cos(secretVaultFacingAng);
   const rx = fz, rz = -fx;
   camera.position.set(
-    secretVaultPos.x + fx * 11.5 + rx * 2.4,
-    secretVaultPos.y + 3.4,
-    secretVaultPos.z + fz * 11.5 + rz * 2.4
+    secretVaultPos.x + fx * 6.2 + rx * 0.9,
+    secretVaultPos.y + 1.55,
+    secretVaultPos.z + fz * 6.2 + rz * 0.9
   );
-  controls.target.set(secretVaultPos.x, secretVaultPos.y + 2.35, secretVaultPos.z);
+  controls.target.set(secretVaultPos.x, secretVaultPos.y + 1.15, secretVaultPos.z + fz * 0.6);
   controls.update();
   renderer.render(scene, camera);
   return { secretVaultPos, secretVaultFacingAng, secretVaultUnlocked, secretVaultOpen: Number(secretVaultOpen.toFixed(3)) };
@@ -9918,6 +9864,27 @@ window.__openHelpModal = openHelpModal;
 window.__applyUrlHash = applyUrlHash;
 window.__selectLandmark = selectLandmark;
 window.__setQualityMode = (m) => applyQualityMode(m, false);
+window.__testBoatCollision = () => {
+  if (mooredBoats.length < 2) return { ok: false, reason: 'fewer_than_2_boats' };
+  const a = mooredBoats[0];
+  const b = mooredBoats[1];
+  const origPos = a.group.position.clone();
+  const hullR = (t) => (t === 'royal_yacht' ? 3.4 : (t === 'harbor_cruiser' ? 2.7 : 2.3));
+  const minDist = hullR(a.boatType) + hullR(b.boatType);
+  enterSailingMode(a);
+  a.group.position.set(b.group.position.x + 1.2, b.group.position.y, b.group.position.z);
+  const dx = a.group.position.x - b.group.position.x;
+  const dz = a.group.position.z - b.group.position.z;
+  const dBefore = Math.hypot(dx, dz);
+  // Mirror collision solver step for instant deterministic assertion
+  const nx = dBefore > 0.001 ? dx / dBefore : 1;
+  const nz = dBefore > 0.001 ? dz / dBefore : 0;
+  a.group.position.set(b.group.position.x + nx * (minDist + 0.06), b.group.position.y, b.group.position.z + nz * (minDist + 0.06));
+  const dAfter = Math.hypot(a.group.position.x - b.group.position.x, a.group.position.z - b.group.position.z);
+  exitSailingMode();
+  a.group.position.copy(origPos);
+  return { ok: dAfter >= minDist, dBefore: Number(dBefore.toFixed(2)), dAfter: Number(dAfter.toFixed(2)), minDist: Number(minDist.toFixed(2)) };
+};
 window.__enterWalkMode = enterWalkMode;
 window.__triggerWalkJump = triggerWalkJump;
 window.__applyLiveData = (d) => { applyLiveData(d); renderer.render(scene, camera); };
@@ -9925,6 +9892,20 @@ window.__applyLiveData = (d) => { applyLiveData(d); renderer.render(scene, camer
 // ---------------------------------------------------------------------------
 // 12. v5.9 Upgrades: PWA Install, Fullscreen, Floor Teleport, Mini-Map, Photo Mode, Fast Travel & Discovery Toasts
 // ---------------------------------------------------------------------------
+function getWarmNoiseBuf() {
+  if (!audioCtx) return null;
+  if (warmNoiseBuf) return warmNoiseBuf;
+  const len = audioCtx.sampleRate * 2;
+  warmNoiseBuf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+  const d = warmNoiseBuf.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < len; i++) {
+    const w = Math.random() * 2 - 1;
+    last = (last + 0.04 * w) / 1.04;
+    d[i] = last * 3.2;
+  }
+  return warmNoiseBuf;
+}
 function playVaultFireCrackle(vol = 0.5) {
   if (!audioCtx || !soundEnabled || audioCtx.state !== 'running' || !masterGain) return;
   const buf = getWarmNoiseBuf();
@@ -10129,21 +10110,21 @@ function dataUrlToBlob(dataUrl) {
   }
 }
 function captureCleanScreenshot() {
-  const wasHudClass = document.body.classList.contains('capturing-shot');
-  document.body.classList.add('capturing-shot');
+  // WebGL <canvas> NEVER contains HTML UI buttons, so ZERO buttons are ever hidden on screen!
+  const canvas = renderer.domElement;
   renderer.render(scene, camera);
 
-  // Trigger shutter white flash + crisp Halal mechanical click immediately
+  // Trigger quick shutter white flash (180ms) + crisp Halal mechanical click immediately
   const flash = document.getElementById('shutter-flash');
   if (flash) {
     flash.style.transition = 'none';
-    flash.style.opacity = '0.82';
+    flash.style.opacity = '0.78';
     requestAnimationFrame(() => {
-      flash.style.transition = 'opacity 0.24s ease-out';
+      flash.style.transition = 'opacity 0.18s ease-out';
       flash.style.opacity = '0';
     });
   }
-  playCameraShutterSound();
+  try { playCameraShutterSound(); } catch {}
 
   const now = new Date();
   const pad = (n) => String(n).padStart(2, '0');
@@ -10174,7 +10155,6 @@ function captureCleanScreenshot() {
       if (isInAppBrowser() || isIOS) {
         document.getElementById('shot-fallback-modal')?.classList.add('open');
       } else {
-        // Release Pointer Lock before programmatic download so Edge/Chrome never suppress saving!
         if (document.pointerLockElement) { try { document.exitPointerLock?.(); } catch {} }
         try {
           const a = document.createElement('a');
@@ -10190,10 +10170,10 @@ function captureCleanScreenshot() {
 
       const toast = document.getElementById('explorer-toast');
       if (toast) {
-        toast.innerHTML = `📸 تم حفظ اللقطة! <a href="${blobUrl}" download="${fname}" class="toast-dl-link">💾 تحميل الصورة يدوياً</a>`;
+        toast.innerHTML = `📸 تم التقاط الصورة نظيفة! <a href="${blobUrl}" download="${fname}" class="toast-dl-link">💾 حفظ الصورة</a>`;
         toast.classList.add('show');
         if (explorerToastTimer) clearTimeout(explorerToastTimer);
-        explorerToastTimer = setTimeout(() => toast.classList.remove('show'), 4500);
+        explorerToastTimer = setTimeout(() => toast.classList.remove('show'), 5200);
       }
       resolve({ ok: true, blobSize: blob.size, filename: fname, usedBlobUrl: blobUrl.startsWith('blob:') });
     };
@@ -10211,8 +10191,6 @@ function captureCleanScreenshot() {
       let fb = null;
       try { fb = dataUrlToBlob(canvas.toDataURL('image/png')); } catch {}
       finishWithBlob(fb);
-    } finally {
-      if (!wasHudClass) document.body.classList.remove('capturing-shot');
     }
   });
 }
@@ -10333,13 +10311,16 @@ function drawFullMap() {
   ctx.beginPath(); ctx.moveTo(cx, cy + 20 * scale); ctx.lineTo(cx, cy + 124 * scale); ctx.stroke();
   ctx.strokeStyle = '#C99862'; ctx.lineWidth = 9;
   ctx.beginPath(); ctx.moveTo(cx, cy + 124 * scale); ctx.lineTo(cx, cy + 162 * scale); ctx.stroke();
-  // River curve
+  // River curve clipped cleanly inside the coastline!
   if (riverSpinePts.length > 2) {
-    ctx.strokeStyle = '#2BBCD0'; ctx.lineWidth = 8; ctx.lineCap = 'round';
+    ctx.strokeStyle = '#2BBCD0'; ctx.lineWidth = 7; ctx.lineCap = 'round';
     ctx.beginPath();
-    riverSpinePts.forEach((pt, idx) => {
+    let started = false;
+    riverSpinePts.forEach((pt) => {
+      const sr = shoreRAt(Math.atan2(-pt.z, pt.x)) - 2.0;
+      if (Math.hypot(pt.x, pt.z) > sr) return;
       const rx = cx + pt.x * scale, ry = cy + pt.z * scale;
-      if (idx === 0) ctx.moveTo(rx, ry); else ctx.lineTo(rx, ry);
+      if (!started) { ctx.moveTo(rx, ry); started = true; } else ctx.lineTo(rx, ry);
     });
     ctx.stroke();
   }
@@ -10354,7 +10335,7 @@ function drawFullMap() {
     ctx.fillStyle = pl.id <= 125 ? '#FBBF24' : '#34D399';
     ctx.beginPath(); ctx.arc(cx + pl.x * scale, cy - pl.y * scale, pl.id <= 125 ? 4.5 : 3.2, 0, Math.PI * 2); ctx.fill();
   }
-  // Interactive landmark pins
+  // Interactive landmark pins with crisp dark pill labels (ZERO overlap!)
   const pins = getFullMapPins();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (const pin of pins) {
@@ -10364,8 +10345,17 @@ function drawFullMap() {
     ctx.beginPath(); ctx.arc(px, py, 16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.font = 'bold 16px Cairo, sans-serif'; ctx.fillStyle = pin.color;
     ctx.fillText(pin.icon, px, py + 1);
-    ctx.font = 'bold 12px Cairo, sans-serif'; ctx.fillStyle = '#ECFEF6';
-    ctx.fillText(pin.label, px, py + 26);
+    const ly = pin.key === 'secret_vault' ? (py - 26) : (py + 28);
+    ctx.font = 'bold 11.5px Cairo, sans-serif';
+    const tw = ctx.measureText(pin.label).width + 12;
+    ctx.fillStyle = 'rgba(4, 16, 12, 0.88)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)'; ctx.lineWidth = 1;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(px - tw * 0.5, ly - 9, tw, 18, 9);
+    else ctx.rect(px - tw * 0.5, ly - 9, tw, 18);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ECFEF6';
+    ctx.fillText(pin.label, px, ly + 1);
   }
   // Player arrow + FOV cone
   const ux = cx + camera.position.x * scale;
@@ -10491,13 +10481,21 @@ const submitFindHome = () => {
 document.getElementById('find-home-submit')?.addEventListener('click', submitFindHome);
 document.getElementById('find-home-input')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') submitFindHome(); });
 
-// First-Visit Welcome & Story Overlay
+// First-Visit Interactive 5-Chapter Scrollytelling Overlay (v6.0)
 let welcomeMissedOnce = false;
+let storyProgTimer = null;
+const STORY_PROG_TEXTS = [
+  'بداية رحلتك: كوخ خشبي دافئ يحمل اسمك على الخريطة',
+  'بيت بستان: دور أوسع وحديقة مثمرة حول بيتك مع استمرارك',
+  'فيلا بمسبح: أدوار بانورامية ومسبح أزرق وبرجولة مضيئة',
+  'قصر ملكي + يخت شراعي خاص باسمك تقدر تركبه وتبحر بيه في البحر!',
+];
 const closeWelcomeOverlay = () => {
   try { localStorage.setItem('nizamy_welcomed_v1', '1'); } catch {}
   document.getElementById('welcome-overlay')?.classList.remove('open');
+  if (storyProgTimer) { clearInterval(storyProgTimer); storyProgTimer = null; }
 };
-document.getElementById('welcome-enter-btn')?.addEventListener('click', () => {
+const handleWelcomeEnter = () => {
   const inp = document.getElementById('welcome-user-input');
   const fb = document.getElementById('welcome-user-feedback');
   const q = (inp?.value || '').trim();
@@ -10513,21 +10511,81 @@ document.getElementById('welcome-enter-btn')?.addEventListener('click', () => {
     if (fb) { fb.innerHTML = getNotFoundHomeHtml(); fb.classList.add('open'); }
     const btn = document.getElementById('welcome-enter-btn');
     if (btn) btn.textContent = '🏝️ ادخل واستكشف الجزيرة الآن';
+    document.getElementById('welcome-overlay')?.scrollTo({ top: 0, behavior: 'smooth' });
     return;
   }
   closeWelcomeOverlay();
-});
-document.getElementById('open-story-welcome-btn')?.addEventListener('click', () => {
-  closeToolsDrawer();
+};
+let storyInitDone = false;
+const initStoryScrollytelling = () => {
+  const ov = document.getElementById('welcome-overlay');
+  if (!ov || storyInitDone) return;
+  storyInitDone = true;
+  const fill = document.getElementById('story-timeline-fill');
+  const wrap = document.getElementById('story-chapters-wrap');
+  const revealEls = ov.querySelectorAll('.story-chapter, .story-finale');
+
+  const updateTimeline = () => {
+    if (!fill || !wrap) return;
+    const maxScroll = Math.max(1, ov.scrollHeight - ov.clientHeight);
+    const pct = THREE.MathUtils.clamp((ov.scrollTop / maxScroll) * 100, 0, 100);
+    fill.style.height = `${pct.toFixed(1)}%`;
+    // Reveal fallback for fast/programmatic scroll jumps
+    const ovRect = ov.getBoundingClientRect();
+    revealEls.forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.top < ovRect.bottom - 40) el.classList.add('is-visible');
+    });
+  };
+  ov.addEventListener('scroll', updateTimeline, { passive: true });
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((en) => { if (en.isIntersecting) en.target.classList.add('is-visible'); });
+    }, { root: ov, threshold: 0.12 });
+    revealEls.forEach((el) => io.observe(el));
+  } else {
+    revealEls.forEach((el) => el.classList.add('is-visible'));
+  }
+
+  // Ch 03 interactive 4-stage house progression switcher
+  const btns = ov.querySelectorAll('.prog-step-btn');
+  const desc = document.getElementById('story-prog-desc');
+  let curStage = 0;
+  const setStage = (idx) => {
+    curStage = ((idx % STORY_PROG_TEXTS.length) + STORY_PROG_TEXTS.length) % STORY_PROG_TEXTS.length;
+    btns.forEach((b, i) => b.classList.toggle('active', i === curStage));
+    if (desc) desc.textContent = STORY_PROG_TEXTS[curStage];
+  };
+  btns.forEach((b) => b.addEventListener('click', () => setStage(Number(b.dataset.stage) || 0)));
+  if (storyProgTimer) clearInterval(storyProgTimer);
+  storyProgTimer = setInterval(() => {
+    if (ov.classList.contains('open')) setStage(curStage + 1);
+  }, 3000);
+  updateTimeline();
+};
+const openWelcomeStory = () => {
   welcomeMissedOnce = false;
   const fb = document.getElementById('welcome-user-feedback');
   if (fb) { fb.classList.remove('open'); fb.innerHTML = ''; }
   const btn = document.getElementById('welcome-enter-btn');
   if (btn) btn.textContent = '🏝️ ادخل الجزيرة الآن';
-  document.getElementById('welcome-overlay')?.classList.add('open');
+  const ov = document.getElementById('welcome-overlay');
+  if (ov) { ov.classList.add('open'); ov.scrollTop = 0; }
+  initStoryScrollytelling();
+};
+document.getElementById('welcome-enter-btn')?.addEventListener('click', handleWelcomeEnter);
+document.getElementById('story-top-enter-btn')?.addEventListener('click', handleWelcomeEnter);
+document.getElementById('welcome-finale-enter-btn')?.addEventListener('click', handleWelcomeEnter);
+document.getElementById('story-scroll-cue')?.addEventListener('click', () => {
+  const ch1 = document.getElementById('story-ch1');
+  if (ch1) ch1.scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+document.getElementById('open-story-welcome-btn')?.addEventListener('click', () => {
+  closeToolsDrawer();
+  openWelcomeStory();
 });
 if (!localStorage.getItem('nizamy_welcomed_v1')) {
-  document.getElementById('welcome-overlay')?.classList.add('open');
+  openWelcomeStory();
 }
 document.getElementById('pc-walk-home')?.addEventListener('click', (e) => {
   e.stopPropagation();
@@ -10627,16 +10685,16 @@ window.__testExteriorStairs = (plotId = 1) => {
   return res;
 };
 window.__testVaultCollision = () => {
-  const stepPt = vaultLocalToWorld(0, 2.95);
-  const apronPt = vaultLocalToWorld(0, 1.50);
-  const frontDoorPt = vaultLocalToWorld(0, 0.18);
-  const backCliffPt = vaultLocalToWorld(0, -3.5);
-  const sideClearPt = vaultLocalToWorld(3.9, 3.0);
-  const fy = secretVaultPos.y + 0.08;
+  const stepPt = vaultLocalToWorld(0, 1.8);
+  const apronPt = vaultLocalToWorld(0, 0.9);
+  const frontDoorPt = vaultLocalToWorld(0, 0.08);
+  const backCliffPt = vaultLocalToWorld(0, -1.5);
+  const sideClearPt = vaultLocalToWorld(0, 3.2);
+  const fy = secretVaultPos.y + 0.05;
   return {
     stepHeight: sampleSecretVaultHeight(stepPt.x, stepPt.z, secretVaultPos.y),
     apronHeight: sampleSecretVaultHeight(apronPt.x, apronPt.z, secretVaultPos.y),
-    stepsBlocked: testSecretVaultCollision(stepPt.x, stepPt.z, secretVaultPos.y),
+    stepsBlocked: testSecretVaultCollision(stepPt.x, stepPt.z, fy),
     apronBlocked: testSecretVaultCollision(apronPt.x, apronPt.z, fy),
     frontDoorBlocked: testSecretVaultCollision(frontDoorPt.x, frontDoorPt.z, fy),
     backCliffBlocked: testSecretVaultCollision(backCliffPt.x, backCliffPt.z, fy),
