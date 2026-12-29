@@ -1072,8 +1072,9 @@
       transition: transform 0.14s ease, border-color 0.14s ease;
     }
     #minimap-wrap:hover { transform: scale(1.04); border-color: rgba(250, 190, 35, 0.85); }
-    body.walk-mode #minimap-wrap { display: block; }
-    body.walk-mode.fullmap-open #minimap-wrap { display: none !important; }
+    body.walk-mode #minimap-wrap,
+    body.minimap-visible #minimap-wrap { display: block; }
+    body.fullmap-open #minimap-wrap { display: none !important; }
     @media (max-width: 768px) {
       #minimap-wrap { width: 76px; height: 76px; top: calc(10px + var(--sat)); left: calc(10px + var(--sal)); padding: 2px; }
       .minimap-n { font-size: 8px; top: 2px; }
@@ -1175,106 +1176,202 @@
     }
     .pc-set-home.is-home { border-color: rgba(11, 231, 138, 0.65); background: rgba(11, 231, 138, 0.16); color: #B9FCE0; }
 
-    /* First-Visit Interactive 5-Chapter Scrollytelling Overlay (v6.0, solid #061410, z-index 150 > loader 90) */
+    /* First-Visit Interactive 5-Chapter Scrollytelling Overlay (v6.0, GPU-only zero backdrop-filter lag!) */
     #welcome-overlay {
       position: fixed; inset: 0; z-index: 150;
       display: none; overflow-y: auto; overflow-x: hidden;
       -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
-      background:
-        radial-gradient(ellipse 80% 50% at 50% 0%, rgba(11, 231, 138, 0.14) 0%, transparent 60%),
-        radial-gradient(ellipse 60% 45% at 15% 40%, rgba(250, 190, 35, 0.06) 0%, transparent 55%),
-        linear-gradient(180deg, #061410 0%, #051611 42%, #04120E 78%, #030D0A 100%);
+      background: linear-gradient(180deg, #061410 0%, #071E17 42%, #051611 78%, #030D0A 100%);
       color: #ECFEF6;
       scroll-behavior: smooth;
+      transition: background-color 0.25s ease, color 0.25s ease;
     }
     #welcome-overlay.open { display: block; }
-    #welcome-overlay::before {
-      content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0;
-      background-image:
-        radial-gradient(1.4px 1.4px at 12% 18%, rgba(255,244,200,0.65) 50%, transparent 100%),
-        radial-gradient(1.2px 1.2px at 28% 8%, rgba(200,255,232,0.55) 50%, transparent 100%),
-        radial-gradient(1.5px 1.5px at 48% 24%, rgba(255,248,220,0.5) 50%, transparent 100%),
-        radial-gradient(1px 1px at 72% 12%, rgba(180,255,224,0.6) 50%, transparent 100%),
-        radial-gradient(1.4px 1.4px at 88% 28%, rgba(255,232,163,0.6) 50%, transparent 100%),
-        radial-gradient(1.2px 1.2px at 8% 62%, rgba(220,255,240,0.45) 50%, transparent 100%),
-        radial-gradient(1.5px 1.5px at 92% 72%, rgba(255,238,180,0.45) 50%, transparent 100%),
-        radial-gradient(1px 1px at 64% 84%, rgba(180,255,224,0.4) 50%, transparent 100%);
-      animation: storyTwinkle 5.5s ease-in-out infinite alternate;
+    #welcome-overlay[data-theme="day"] {
+      background: linear-gradient(180deg, #ECFDF5 0%, #D7F3E6 44%, #EAF7F0 80%, #F8F4E8 100%);
+      color: #0B2D20;
     }
-    @keyframes storyTwinkle { 0% { opacity: 0.45; } 100% { opacity: 0.92; } }
 
     .story-topbar {
-      position: sticky; top: 0; z-index: 20;
-      display: flex; align-items: center; justify-content: space-between; gap: 10px;
-      padding: calc(10px + var(--sat)) calc(18px + var(--sar)) 10px calc(18px + var(--sal));
-      background: rgba(6, 20, 16, 0.90);
-      border-bottom: 1px solid rgba(250, 190, 35, 0.22);
-      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      position: sticky; top: 0; z-index: 25;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: nowrap;
+      padding: calc(9px + var(--sat)) calc(14px + var(--sar)) 9px calc(14px + var(--sal));
+      background: #061410;
+      border-bottom: 1px solid rgba(250, 190, 35, 0.28);
     }
-    .story-brand { display: flex; align-items: center; gap: 9px; text-decoration: none; color: #ECFEF6; }
-    .story-brand img { width: 32px; height: 32px; object-fit: contain; filter: drop-shadow(0 2px 8px rgba(11,231,138,0.3)); }
-    .story-brand span { font-size: 15px; font-weight: 900; color: #FFE8A3; }
-    .story-top-actions { display: flex; align-items: center; gap: 8px; }
+    #welcome-overlay[data-theme="day"] .story-topbar {
+      background: #F4FBF7;
+      border-bottom-color: rgba(16, 120, 82, 0.24);
+    }
+    .story-top-progress {
+      position: sticky; top: 51px; z-index: 24;
+      height: 3px; width: 100%; background: rgba(255,255,255,0.08);
+      pointer-events: none;
+    }
+    #welcome-overlay[data-theme="day"] .story-top-progress { background: rgba(10, 60, 40, 0.12); }
+    .story-top-progress-fill {
+      height: 100%; width: 100%; transform-origin: right center; transform: scaleX(0);
+      background: linear-gradient(90deg, #FABE23 0%, #0BE78A 100%);
+      will-change: transform;
+    }
+    .story-brand { display: flex; align-items: center; gap: 8px; text-decoration: none; color: #ECFEF6; }
+    #welcome-overlay[data-theme="day"] .story-brand { color: #0B2D20; }
+    .story-brand img { width: 30px; height: 30px; object-fit: contain; }
+    .story-brand span { font-size: 14.5px; font-weight: 900; color: #FFE8A3; white-space: nowrap; }
+    #welcome-overlay[data-theme="day"] .story-brand span { color: #0F5C3D; }
+    .story-top-actions { display: flex; align-items: center; gap: 6px; }
+    .story-theme-btn {
+      padding: 6px 10px; border-radius: 999px; cursor: pointer;
+      border: 1px solid rgba(250, 190, 35, 0.45); background: rgba(250, 190, 35, 0.12);
+      color: #FFF2C2; font-family: inherit; font-size: 11.5px; font-weight: 800; white-space: nowrap;
+      transition: transform 0.15s ease;
+    }
+    #welcome-overlay[data-theme="day"] .story-theme-btn {
+      border-color: rgba(15, 92, 61, 0.35); background: rgba(15, 92, 61, 0.10); color: #0F5C3D;
+    }
     .story-ig-btn {
-      display: inline-flex; align-items: center; gap: 7px;
-      padding: 7px 13px; border-radius: 999px; text-decoration: none;
-      background: linear-gradient(135deg, rgba(225,48,108,0.22), rgba(250,190,35,0.18));
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 11px; border-radius: 999px; text-decoration: none;
+      background: rgba(225, 48, 108, 0.22);
       border: 1px solid rgba(250, 190, 35, 0.48);
-      color: #FFF4CC; font-size: 12px; font-weight: 800; white-space: nowrap;
-      transition: transform 0.16s ease, filter 0.16s ease;
+      color: #FFF4CC; font-size: 11.5px; font-weight: 800; white-space: nowrap;
+      transition: transform 0.16s ease;
     }
-    .story-ig-btn:hover { transform: translateY(-1px); filter: brightness(1.12); }
-    .story-ig-btn svg { width: 15px; height: 15px; flex: none; }
+    #welcome-overlay[data-theme="day"] .story-ig-btn {
+      background: rgba(225, 48, 108, 0.12); color: #9D174D; border-color: rgba(190, 24, 93, 0.35);
+    }
+    .story-ig-btn:hover { transform: translateY(-1px); }
+    .story-ig-btn svg { width: 14px; height: 14px; flex: none; }
     .story-top-enter {
-      padding: 7px 14px; border-radius: 999px; border: none; cursor: pointer;
+      padding: 6px 12px; border-radius: 999px; border: none; cursor: pointer;
       background: linear-gradient(135deg, #0BE78A, #08B86E);
-      color: #041C12; font-family: inherit; font-size: 12px; font-weight: 900; white-space: nowrap;
+      color: #041C12; font-family: inherit; font-size: 11.5px; font-weight: 900; white-space: nowrap;
     }
     @media (max-width: 600px) {
-      .story-topbar { padding: calc(8px + var(--sat)) 10px 8px; gap: 6px; }
-      .story-brand span { font-size: 13px; }
-      .story-ig-btn { padding: 6px 9px; font-size: 10.5px; }
+      .story-topbar { padding: calc(8px + var(--sat)) 8px 8px; gap: 5px; }
+      .story-brand span { font-size: 12.5px; }
+      .story-ig-btn { padding: 5px 8px; font-size: 10px; }
       .story-ig-btn .ig-label-long { display: none; }
-      .story-top-enter { padding: 6px 10px; font-size: 11px; }
+      .story-theme-btn { padding: 5px 8px; font-size: 10.5px; }
+      .story-top-enter { padding: 5px 9px; font-size: 10.5px; }
+      .story-top-progress { top: 47px; }
     }
+
+    /* Interactive Chapter Dots */
+    .story-chapter-dots {
+      position: fixed; left: 10px; top: 50%; transform: translateY(-50%);
+      z-index: 26; display: flex; flex-direction: column; gap: 9px;
+      padding: 8px 5px; border-radius: 999px;
+      background: rgba(4, 16, 12, 0.86); border: 1px solid rgba(250, 190, 35, 0.32);
+    }
+    #welcome-overlay[data-theme="day"] .story-chapter-dots {
+      background: rgba(255, 255, 255, 0.90); border-color: rgba(15, 92, 61, 0.25);
+    }
+    .story-dot {
+      width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid rgba(250, 190, 35, 0.65);
+      background: transparent; cursor: pointer; padding: 0;
+      transition: transform 0.18s ease, background-color 0.18s ease;
+    }
+    .story-dot.active { background: #0BE78A; border-color: #0BE78A; transform: scale(1.3); }
+    @media (max-width: 600px) {
+      .story-chapter-dots {
+        left: 50%; top: auto; bottom: calc(64px + var(--sab)); transform: translateX(-50%);
+        flex-direction: row; gap: 10px; padding: 6px 12px;
+      }
+    }
+
+    /* Always-reachable floating enter button once scrolled past hero */
+    .welcome-floating-enter {
+      position: fixed; bottom: calc(14px + var(--sab)); left: 50%;
+      transform: translate(-50%, 140%); opacity: 0; z-index: 27;
+      padding: 11px 22px; border-radius: 999px; border: 1.5px solid rgba(250,190,35,0.65); cursor: pointer;
+      background: linear-gradient(135deg, #0BE78A, #08B86E); color: #031A10;
+      font-family: inherit; font-size: 13.5px; font-weight: 900; white-space: nowrap;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.42);
+      transition: transform 0.22s ease, opacity 0.22s ease;
+    }
+    .welcome-floating-enter.show { transform: translate(-50%, 0); opacity: 1; }
 
     .welcome-hero {
       position: relative; z-index: 2;
-      min-height: calc(100dvh - 56px);
-      padding: 28px 18px calc(30px + var(--sab));
+      min-height: calc(100dvh - 54px);
+      padding: 20px 16px calc(30px + var(--sab));
       display: flex; flex-direction: column; align-items: center; justify-content: center;
-      text-align: center; gap: 14px; max-width: 640px; margin-inline: auto;
+      text-align: center; gap: 12px; max-width: 640px; margin-inline: auto;
     }
     .welcome-logo {
-      width: clamp(92px, 18vw, 128px); height: clamp(92px, 18vw, 128px); object-fit: contain;
-      filter: drop-shadow(0 12px 32px rgba(11, 231, 138, 0.36));
+      width: clamp(84px, 16vw, 118px); height: clamp(84px, 16vw, 118px); object-fit: contain;
       animation: storyFloat 4.2s ease-in-out infinite;
     }
-    @keyframes storyFloat { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
+    @keyframes storyFloat { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
     .welcome-hero h1 {
-      font-size: clamp(32px, 6.8vw, 52px); font-weight: 900;
-      background: linear-gradient(180deg, #FFF7D6 0%, #FFE28C 55%, #0BE78A 100%);
-      -webkit-background-clip: text; background-clip: text; color: transparent;
-      line-height: 1.2; letter-spacing: -0.01em;
+      font-size: clamp(30px, 6.4vw, 48px); font-weight: 900;
+      color: #FFE8A3; line-height: 1.18; letter-spacing: -0.01em;
     }
+    #welcome-overlay[data-theme="day"] .welcome-hero h1 { color: #0A4A30; }
     .welcome-hero .hero-sub {
-      font-size: clamp(14.5px, 2.9vw, 18px); color: #D8F5E9; font-weight: 700;
-      max-width: 510px; line-height: 1.75;
+      font-size: clamp(14px, 2.8vw, 17px); color: #D8F5E9; font-weight: 700;
+      max-width: 500px; line-height: 1.68;
+    }
+    #welcome-overlay[data-theme="day"] .welcome-hero .hero-sub { color: #194A37; }
+    .welcome-live-stats {
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
+    }
+    .wstat-pill {
+      padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 800;
+      background: rgba(11, 231, 138, 0.12); border: 1px solid rgba(11, 231, 138, 0.42);
+      color: #DDFCEB;
+    }
+    .wstat-pill.gold {
+      background: rgba(250, 190, 35, 0.14); border-color: rgba(250, 190, 35, 0.48); color: #FFE8A3;
+    }
+    #welcome-overlay[data-theme="day"] .wstat-pill {
+      background: #FFFFFF; border-color: rgba(15, 118, 78, 0.35); color: #0B462E;
+    }
+    #welcome-overlay[data-theme="day"] .wstat-pill.gold {
+      background: #FFF9E6; border-color: rgba(196, 136, 12, 0.45); color: #784F00;
     }
     .welcome-quick-box {
-      width: min(410px, 92vw); display: flex; flex-direction: column; gap: 10px; margin-top: 6px;
+      width: min(410px, 92vw); display: flex; flex-direction: column; gap: 9px; margin-top: 4px;
     }
+    #welcome-overlay[data-theme="day"] .find-home-input {
+      background: #FFFFFF; color: #0B2D20; border-color: rgba(15, 118, 78, 0.38);
+    }
+    .welcome-nameplate-preview {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 12px; border-radius: 14px;
+      background: rgba(9, 32, 24, 0.92); border: 1px solid rgba(250, 190, 35, 0.36);
+    }
+    #welcome-overlay[data-theme="day"] .welcome-nameplate-preview {
+      background: #FFFFFF; border-color: rgba(196, 136, 12, 0.42);
+    }
+    .wnp-sign {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 12px; border-radius: 999px;
+      background: linear-gradient(135deg, #2B2108, #1A1405);
+      border: 1.5px solid #FABE23; color: #FFE8A3;
+      direction: ltr; unicode-bidi: isolate;
+      font-size: 13px; font-weight: 900; max-width: 65%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .wnp-status { font-size: 11px; font-weight: 800; color: #8EF5CA; white-space: nowrap; }
+    #welcome-overlay[data-theme="day"] .wnp-status { color: #0F6E47; }
     .welcome-enter-btn {
-      width: 100%; padding: 14px 22px; border-radius: 14px; cursor: pointer; border: none;
+      width: 100%; padding: 13px 20px; border-radius: 14px; cursor: pointer; border: none;
       background: linear-gradient(135deg, #0BE78A, #0AB86E);
-      color: #031910; font-family: inherit; font-size: 16px; font-weight: 900;
-      box-shadow: 0 0 0 1px rgba(255,255,255,0.22) inset, 0 12px 34px rgba(11, 231, 138, 0.38);
-      transition: transform 0.16s ease, box-shadow 0.2s ease;
+      color: #031910; font-family: inherit; font-size: 15.5px; font-weight: 900;
+      box-shadow: 0 8px 22px rgba(11, 231, 138, 0.30);
+      transition: transform 0.16s ease;
     }
-    .welcome-enter-btn:hover { transform: translateY(-2px); box-shadow: 0 16px 40px rgba(11, 231, 138, 0.52); }
+    .welcome-enter-btn:hover { transform: translateY(-2px); }
     .welcome-scroll-cue {
-      margin-top: 14px; font-size: 12.5px; font-weight: 800; color: #FABE23;
-      opacity: 0.92; animation: wBounce 2.2s ease-in-out infinite; cursor: pointer;
+      margin-top: 8px; display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 14px; border-radius: 999px;
+      background: rgba(250, 190, 35, 0.12); border: 1px solid rgba(250, 190, 35, 0.38);
+      font-size: 12px; font-weight: 800; color: #FFE394;
+      animation: wBounce 1.9s ease-in-out infinite; cursor: pointer;
+    }
+    #welcome-overlay[data-theme="day"] .welcome-scroll-cue {
+      background: #FFF7DC; color: #7C5200; border-color: rgba(196, 136, 12, 0.45);
     }
     @keyframes wBounce { 0%,100% { transform: translateY(0); } 50% { transform: translateY(6px); } }
 
@@ -1291,10 +1388,10 @@
       pointer-events: none; z-index: 1;
     }
     .story-timeline-fill {
-      width: 100%; height: 0%;
+      width: 100%; height: 100%; transform-origin: top center; transform: scaleY(0);
       background: linear-gradient(180deg, #0BE78A 0%, #FABE23 65%, #FFE8A3 100%);
       border-radius: 99px; box-shadow: 0 0 14px rgba(250, 190, 35, 0.55);
-      transition: height 0.12s linear;
+      will-change: transform;
     }
     @media (max-width: 860px) {
       .story-timeline-track { right: 12px; transform: none; }
@@ -1306,6 +1403,7 @@
       padding: 58px 0;
       opacity: 0; transform: translateY(28px);
       transition: opacity 0.65s ease, transform 0.65s cubic-bezier(0.22,1,0.36,1);
+      contain: layout style paint;
     }
     .story-chapter.is-visible { opacity: 1; transform: translateY(0); }
     .story-chapter.rev .story-media-col { order: 2; }
@@ -1351,6 +1449,7 @@
       background: #04100C;
       box-shadow: 0 22px 54px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(11, 231, 138, 0.14) inset;
       transition: transform 0.28s ease, border-color 0.28s ease, box-shadow 0.28s ease;
+      contain: layout style paint;
     }
     .story-img-frame:hover {
       transform: perspective(900px) rotateY(-2.5deg) rotateX(2deg) translateY(-3px);
@@ -1361,13 +1460,43 @@
     .story-img-cap {
       position: absolute; bottom: 8px; right: 10px;
       padding: 3px 10px; border-radius: 999px;
-      background: rgba(4, 16, 12, 0.80); border: 1px solid rgba(250, 190, 35, 0.42);
-      color: #FFE8A3; font-size: 11px; font-weight: 800; backdrop-filter: blur(6px);
+      background: rgba(4, 16, 12, 0.88); border: 1px solid rgba(250, 190, 35, 0.42);
+      color: #FFE8A3; font-size: 11px; font-weight: 800;
+    }
+    #welcome-overlay[data-theme="day"] .story-text-col h2 { color: #0B4A30; }
+    #welcome-overlay[data-theme="day"] .story-text-col p { color: #194433; }
+    #welcome-overlay[data-theme="day"] .story-text-col strong { color: #8A5A00; }
+    #welcome-overlay[data-theme="day"] .story-badge {
+      background: #FFF6D6; border-color: rgba(196, 136, 12, 0.50); color: #7A4F00;
+    }
+    #welcome-overlay[data-theme="day"] .story-bullets {
+      background: rgba(255,255,255,0.85); border-color: rgba(15, 118, 78, 0.25);
+    }
+    #welcome-overlay[data-theme="day"] .story-bullets li { color: #133E2D; }
+    #welcome-overlay[data-theme="day"] .story-inset-card,
+    #welcome-overlay[data-theme="day"] .story-mini-card,
+    #welcome-overlay[data-theme="day"] .prog-switcher {
+      background: rgba(255, 255, 255, 0.92); border-color: rgba(15, 118, 78, 0.24);
+    }
+    #welcome-overlay[data-theme="day"] .story-inset-card .si-t,
+    #welcome-overlay[data-theme="day"] .story-mini-card b { color: #0B4A30; }
+    #welcome-overlay[data-theme="day"] .story-inset-card .si-s,
+    #welcome-overlay[data-theme="day"] .story-mini-card span,
+    #welcome-overlay[data-theme="day"] .prog-step-desc { color: #245743; }
+    #welcome-overlay[data-theme="day"] .prog-step-btn { color: #164935; border-color: rgba(15, 118, 78, 0.22); background: rgba(15, 118, 78, 0.06); }
+    #welcome-overlay[data-theme="day"] .prog-step-btn.active { color: #0B4A30; border-color: #C4880C; background: #FFF4CE; }
+    #welcome-overlay[data-theme="day"] .story-finale-inner { background: rgba(244, 251, 247, 0.90); }
+    #welcome-overlay[data-theme="day"] .story-finale-inner h2 { color: #0B4A30; }
+    #welcome-overlay[data-theme="day"] .story-finale-inner p { color: #1D4B38; }
+    .story-finale-bg {
+      position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+      opacity: 0.24;
     }
     .story-inset-card {
       display: grid; grid-template-columns: 120px 1fr; gap: 10px; align-items: center;
       padding: 8px; border-radius: 15px;
       background: rgba(9, 32, 24, 0.85); border: 1px solid rgba(11, 231, 138, 0.28);
+      contain: layout style paint;
     }
     .story-inset-card img { width: 120px; height: 70px; object-fit: cover; border-radius: 10px; display: block; }
     .story-inset-card .si-t { font-size: 12.5px; font-weight: 900; color: #FFE8A3; }
@@ -1410,6 +1539,7 @@
       padding: 10px 11px; border-radius: 14px;
       background: rgba(10, 32, 24, 0.86); border: 1px solid rgba(250, 190, 35, 0.28);
       display: flex; flex-direction: column; gap: 3px; text-align: right;
+      contain: layout style paint;
     }
     .story-mini-card .sm-ico { font-size: 20px; }
     .story-mini-card b { font-size: 12px; color: #FFE8A3; font-weight: 900; }
@@ -1463,11 +1593,12 @@
       box-shadow: 0 28px 72px rgba(0, 0, 0, 0.65), 0 0 42px rgba(11, 231, 138, 0.18);
       opacity: 0; transform: translateY(28px);
       transition: opacity 0.65s ease, transform 0.65s ease;
+      contain: layout style paint;
     }
     .story-finale.is-visible { opacity: 1; transform: translateY(0); }
     .story-finale-bg {
       position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
-      opacity: 0.28; filter: blur(1px);
+      opacity: 0.22;
     }
     .story-finale-inner {
       position: relative; z-index: 2; padding: 44px 28px; text-align: center;
@@ -1577,6 +1708,242 @@
     }
     .shot-fb-row { display: flex; gap: 8px; }
     .shot-fb-row > * { flex: 1; text-decoration: none; text-align: center; }
+
+    /* === Unified 3D Summit Observatory Overlay (ZERO second WebGL context!) === */
+    body.observatory-active #top-bar,
+    body.observatory-active #search-bar-wrap,
+    body.observatory-active #landmarks-menu,
+    body.observatory-active #walk-hud,
+    body.observatory-active #sail-hud,
+    body.observatory-active #minimap-wrap,
+    body.observatory-active #drone-minimap-btn,
+    body.observatory-active #observatory-prompt-btn,
+    body.observatory-active #board-prompt-btn,
+    body.observatory-active #autotour-pill,
+    body.observatory-active #desktop-time-dock,
+    body.observatory-active #desktop-cta,
+    body.observatory-active #help-btn,
+    body.observatory-active #quality-toast,
+    body.observatory-active .nameplates-layer,
+    body.observatory-active #nameplates-layer,
+    body.observatory-active .nameplate,
+    body.observatory-active #house-labels,
+    body.observatory-active .floating-label,
+    body.observatory-active .house-label {
+      opacity: 0 !important; pointer-events: none !important; visibility: hidden !important;
+    }
+    #observatory-modal {
+      position: fixed; inset: 0; z-index: 145;
+      display: none; overflow: hidden; background: transparent;
+      color: #ECFEF6; touch-action: none;
+    }
+    #observatory-modal.open { display: block; }
+    #obs-touch-layer {
+      position: fixed; inset: 0; z-index: 1; cursor: grab; touch-action: none;
+    }
+    #obs-touch-layer:active { cursor: grabbing; }
+    #obs-overlay-canvas {
+      position: fixed; inset: 0; width: 100%; height: 100%;
+      pointer-events: none; z-index: 2;
+    }
+    .obs-topbar {
+      position: fixed; top: calc(10px + var(--sat)); left: calc(14px + var(--sal)); right: calc(14px + var(--sar));
+      z-index: 8; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      pointer-events: none;
+    }
+    .obs-topbar > * { pointer-events: auto; }
+    .obs-title-wrap {
+      display: flex; flex-direction: column; gap: 1px;
+      padding: 6px 13px; border-radius: 14px;
+      background: rgba(4, 16, 12, 0.84); border: 1px solid rgba(250, 190, 35, 0.34);
+    }
+    .obs-title { font-size: 15px; font-weight: 900; color: #FFE8A3; }
+    .obs-datetime { font-size: 11px; font-weight: 700; color: #9EEFD0; }
+
+    /* Prominent top-left Guide Toggle button beside the circular eyepiece (well clear of X!) */
+    #obs-guide-btn {
+      position: fixed; top: calc(68px + var(--sat)); left: calc(16px + var(--sal));
+      z-index: 9; padding: 8px 14px; border-radius: 999px; cursor: pointer;
+      background: rgba(6, 22, 17, 0.90); border: 1.5px solid rgba(11, 231, 138, 0.56);
+      color: #DDFCEB; font-family: inherit; font-size: 12.5px; font-weight: 900; white-space: nowrap;
+      box-shadow: 0 8px 22px rgba(0,0,0,0.45);
+    }
+    #obs-guide-btn.active {
+      background: rgba(11, 231, 138, 0.24); border-color: #0BE78A; color: #FFFFFF;
+    }
+    .obs-readout {
+      position: fixed; left: 50%; transform: translateX(-50%); top: 75%;
+      z-index: 6; padding: 4px 12px; border-radius: 999px; font-size: 11px; font-weight: 800;
+      background: rgba(4, 16, 12, 0.90); border: 1px solid rgba(11, 231, 138, 0.44);
+      color: #CCFBF1; pointer-events: none; white-space: nowrap;
+    }
+
+    /* Info card positioned cleanly OUTSIDE the circular eyepiece on desktop, compact bottom sheet on mobile */
+    .obs-info-card {
+      position: fixed; top: calc(76px + var(--sat)); right: calc(16px + var(--sar));
+      width: min(275px, 26vw); min-width: 220px;
+      padding: 12px 14px; border-radius: 16px; display: none; flex-direction: column; gap: 5px;
+      background: rgba(5, 19, 15, 0.95); border: 1.5px solid rgba(250, 190, 35, 0.62);
+      text-align: right; z-index: 9; box-shadow: 0 14px 36px rgba(0,0,0,0.58);
+    }
+    .obs-info-card.open { display: flex; }
+    .obs-info-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .obs-info-ar { font-size: 15px; font-weight: 900; color: #FFE8A3; }
+    .obs-info-en { font-size: 11px; font-weight: 700; color: #7DD3FC; direction: ltr; }
+    .obs-info-meta { font-size: 11.5px; font-weight: 800; color: #8EF5CA; }
+    .obs-info-tip { font-size: 12px; line-height: 1.55; color: #E2F8EE; font-weight: 600; }
+    .obs-info-pos { font-size: 10.5px; color: #94A3B8; font-weight: 700; }
+
+    /* Ultra-clean minimalist Bottom Bar */
+    .obs-controls {
+      position: fixed; left: 50%; transform: translateX(-50%);
+      bottom: calc(12px + var(--sab)); z-index: 9;
+      width: min(920px, calc(100vw - 24px));
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 9px 12px;
+      padding: 9px 14px; border-radius: 18px;
+      background: rgba(5, 20, 16, 0.93); border: 1.2px solid rgba(250, 190, 35, 0.36);
+      box-shadow: 0 12px 32px rgba(0,0,0,0.55);
+    }
+    .obs-chip {
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      padding: 7px 12px; border-radius: 999px; cursor: pointer;
+      border: 1px solid rgba(255,255,255,0.22); background: rgba(255,255,255,0.07);
+      color: #E2F8EE; font-family: inherit; font-size: 12px; font-weight: 800; white-space: nowrap;
+    }
+    .obs-chip.active { background: rgba(11, 231, 138, 0.22); border-color: #0BE78A; color: #DDFCEB; }
+    .obs-chip.gold {
+      background: linear-gradient(135deg, rgba(250,190,35,0.22), rgba(11,231,138,0.16));
+      border-color: rgba(250, 190, 35, 0.72); color: #FFE8A3;
+    }
+    .obs-chip.night-btn {
+      background: linear-gradient(135deg, #1E293B, #0F172A);
+      border-color: rgba(125, 211, 252, 0.65); color: #E0F2FE;
+    }
+    .obs-slider-wrap { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 800; color: #B9FCE0; white-space: nowrap; }
+    .obs-slider-wrap input[type="range"] { width: 108px; accent-color: #0BE78A; }
+    .obs-zoom-val { min-width: 34px; text-align: center; color: #FFE8A3; font-weight: 900; font-size: 11.5px; direction: ltr; }
+
+    /* Comprehensive 4-Section Space Guide Drawer (Side Drawer Desktop / Smooth Bottom Sheet Mobile) */
+    #obs-space-guide {
+      position: fixed; top: calc(14px + var(--sat)); bottom: calc(14px + var(--sab)); right: calc(14px + var(--sar));
+      width: min(350px, 92vw); z-index: 15; display: none; flex-direction: column;
+      border-radius: 20px; overflow: hidden;
+      background: #05130F; border: 1.5px solid rgba(250, 190, 35, 0.56);
+      box-shadow: 0 22px 60px rgba(0,0,0,0.72);
+    }
+    #obs-space-guide.open { display: flex; }
+    .sg-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 12px 14px; border-bottom: 1px solid rgba(255,255,255,0.10);
+      background: rgba(8, 28, 22, 0.92);
+    }
+    .sg-head b { font-size: 15px; font-weight: 900; color: #FFE8A3; }
+    .sg-body {
+      flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 10px 12px 18px;
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    .sg-section { display: flex; flex-direction: column; gap: 6px; }
+    .sg-sec-title {
+      font-size: 12.5px; font-weight: 900; color: #7EEFB9;
+      padding: 4px 2px; border-bottom: 1px solid rgba(11, 231, 138, 0.25);
+    }
+    .sg-sub-title { font-size: 11.5px; font-weight: 800; color: #FFE8A3; margin-top: 6px; }
+    .sg-item {
+      display: flex; flex-direction: column; gap: 5px;
+      padding: 6px 8px; border-radius: 13px;
+      background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+    }
+    .sg-item.below { border-color: rgba(251, 191, 36, 0.26); background: rgba(251, 191, 36, 0.05); }
+    .sg-main {
+      display: flex; align-items: center; gap: 9px; width: 100%; cursor: pointer;
+      background: transparent; border: none; color: inherit; font-family: inherit; text-align: right; padding: 0;
+    }
+    .sg-thumb {
+      width: 38px; height: 38px; border-radius: 10px; overflow: hidden; flex: none;
+      display: flex; align-items: center; justify-content: center;
+      background: #020810; border: 1px solid rgba(255,255,255,0.14); font-size: 19px;
+    }
+    .sg-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .sg-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+    .sg-txt b { font-size: 12.5px; font-weight: 900; color: #F2FDF8; }
+    .sg-txt small { font-size: 10.5px; font-weight: 600; color: #9ED6C0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sg-badge {
+      flex: none; padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 800; white-space: nowrap;
+    }
+    .sg-badge.ok { background: rgba(11, 231, 138, 0.16); color: #8EF5CA; border: 1px solid rgba(11,231,138,0.34); }
+    .sg-badge.warn { background: rgba(251, 191, 36, 0.16); color: #FDE68A; border: 1px solid rgba(251,191,36,0.38); }
+    .sg-jump {
+      align-self: flex-start; padding: 4px 10px; border-radius: 999px; cursor: pointer;
+      border: 1px solid rgba(250, 190, 35, 0.55); background: rgba(250, 190, 35, 0.14);
+      color: #FFE8A3; font-family: inherit; font-size: 10.5px; font-weight: 900;
+    }
+
+    @media (max-width: 899px) {
+      .obs-info-card {
+        top: auto; bottom: calc(114px + var(--sab)); right: 50%; transform: translateX(50%);
+        width: min(350px, 94vw); padding: 9px 12px;
+      }
+      #obs-space-guide {
+        top: auto; left: 0; right: 0; bottom: 0; width: 100%; height: 68dvh;
+        border-radius: 22px 22px 0 0; border-bottom: none;
+      }
+      #obs-guide-btn { top: calc(66px + var(--sat)); left: calc(10px + var(--sal)); padding: 6px 11px; font-size: 11.5px; }
+      .obs-controls { padding: 8px 10px; gap: 7px 9px; }
+      .obs-slider-wrap input[type="range"] { width: 80px; }
+      .obs-chip { padding: 6px 10px; font-size: 11px; }
+    }
+
+    #observatory-prompt-btn {
+      position: fixed; bottom: calc(86px + var(--sab)); left: 50%; transform: translateX(-50%);
+      z-index: 44; display: none; padding: 10px 18px; border-radius: 999px; cursor: pointer;
+      background: linear-gradient(135deg, #0D3C2C, #08241C);
+      border: 1.5px solid #FABE23; color: #FFE8A3;
+      font-family: inherit; font-size: 13px; font-weight: 900; white-space: nowrap;
+      box-shadow: 0 10px 26px rgba(0,0,0,0.45);
+    }
+    #observatory-prompt-btn.open { display: inline-flex; align-items: center; gap: 6px; }
+
+    #autotour-pill {
+      position: fixed; top: calc(68px + var(--sat)); left: 50%; transform: translateX(-50%);
+      z-index: 46; display: none; align-items: center; gap: 10px;
+      padding: 8px 16px; border-radius: 999px;
+      background: rgba(6, 22, 17, 0.94); border: 1.5px solid rgba(250, 190, 35, 0.72);
+      color: #FFE8A3; font-size: 13px; font-weight: 900; white-space: nowrap;
+    }
+    #autotour-pill.open { display: inline-flex; }
+    #autotour-stop-btn {
+      padding: 3px 10px; border-radius: 999px; border: 1px solid rgba(248,113,113,0.65);
+      background: rgba(239,68,68,0.22); color: #FECACA; font-family: inherit; font-size: 11px; font-weight: 900; cursor: pointer;
+    }
+    .explorer-badge-box {
+      padding: 7px 12px; border-radius: 12px;
+      background: rgba(250, 190, 35, 0.12); border: 1px solid rgba(250, 190, 35, 0.42);
+      color: #FFE8A3; font-size: 12.5px; font-weight: 900; text-align: center;
+    }
+    .lm-extra {
+      margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.12);
+      font-size: 12px; font-weight: 700; color: #9EEFD0; line-height: 1.65;
+    }
+    .pc-ep-pill {
+      padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 800;
+      background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.44);
+      color: #BAE6FD; white-space: nowrap;
+    }
+    .pc-copy-btn {
+      padding: 8px 10px; border-radius: 11px; cursor: pointer;
+      border: 1px solid rgba(11,231,138,0.45); background: rgba(11,231,138,0.12);
+      color: #B9FCE0; font-family: inherit; font-size: 12px; font-weight: 800; white-space: nowrap;
+    }
+    #drone-minimap-btn {
+      position: fixed; left: calc(14px + var(--sal)); bottom: calc(18px + var(--sab));
+      z-index: 36; width: 44px; height: 44px; border-radius: 50%; cursor: pointer;
+      background: rgba(6, 22, 17, 0.90); border: 1.5px solid rgba(11,231,138,0.52);
+      color: #ECFEF6; font-size: 19px; display: inline-flex; align-items: center; justify-content: center;
+    }
+    body.walk-mode #drone-minimap-btn, body.sail-mode #drone-minimap-btn { display: none; }
+    @media (max-width: 767px) {
+      #drone-minimap-btn { left: auto; right: calc(12px + var(--sar)); bottom: calc(74px + var(--sab)); }
+    }
   </style>
 </head>
 <body>
@@ -1650,6 +2017,7 @@
   <div class="landmarks-menu glass" id="landmarks-menu">
     <button class="lm-opt" type="button" data-landmark="mosque">🕌 المسجد</button>
     <button class="lm-opt" type="button" data-landmark="mountain">⛰️ الجبل</button>
+    <button class="lm-opt" type="button" data-landmark="observatory">🔭 المرصد الفلكي</button>
     <button class="lm-opt" type="button" data-landmark="waterfall">💧 الشلال</button>
     <button class="lm-opt" type="button" data-landmark="pier">⚓ الرصيف</button>
     <button class="lm-opt" type="button" data-landmark="secret_vault">🔒 المخبأ السري</button>
@@ -1683,8 +2051,11 @@
         <button class="dr-app-btn" id="fullscreen-btn" type="button">⛶ ملء الشاشة <kbd class="kb-hint">Z</kbd></button>
         <button class="dr-app-btn" id="fast-travel-home-btn" type="button">🏠 روح لبيتي</button>
         <button class="dr-app-btn" id="change-home-btn" type="button">🔄 تغيير بيتي</button>
+        <button class="dr-app-btn" id="open-observatory-btn" type="button">🔭 المرصد الفلكي</button>
+        <button class="dr-app-btn" id="start-autotour-btn" type="button">🎬 جولة سينمائية</button>
         <button class="dr-app-btn full" id="open-story-welcome-btn" type="button">📖 قصة الجزيرة</button>
       </div>
+      <div class="explorer-badge-box" id="explorer-badge-box" style="margin-top:8px;">🧭 مستكشف الجزيرة (0/4)</div>
     </div>
 
     <div class="dr-section">
@@ -1752,6 +2123,7 @@
     </div>
     <div class="mc-named" id="lm-named-by">🏷️ التسمية / المسؤول: @ahmed_dev</div>
     <div class="mc-sub" id="lm-sub">قلب الجزيرة — أوّل معلم مبني</div>
+    <div class="lm-extra" id="lm-extra"></div>
   </section>
 
   <!-- Boat Info Card (Drone Mode click) -->
@@ -1778,6 +2150,7 @@
         <div class="pc-name-row">
           <div class="pc-name" id="pc-name">أحمد المنصوري</div>
           <span class="pc-id-pill" id="pc-id">بيت #1</span>
+          <span class="pc-ep-pill" id="pc-episode">🎬 الحلقة 1</span>
         </div>
         <div class="pc-handle" id="pc-handle">@ahmed_dev</div>
       </div>
@@ -1800,7 +2173,8 @@
     <button class="pc-walk-home" id="pc-walk-home" type="button">🚶 انزل قدام بيتك</button>
     <button class="pc-set-home" id="pc-set-home-btn" type="button">⭐ اجعل هذا بيتي</button>
     <div class="pc-compact-row">
-      <button class="pc-story" id="pc-story" type="button">صوّر بيتك للستوري 📸</button>
+      <button class="pc-story" id="pc-story" type="button">📸 كارت ستوري</button>
+      <button class="pc-copy-btn" id="pc-copy-link" type="button">🔗 رابط</button>
       <button class="pc-details-toggle" id="pc-details-toggle" type="button">تفاصيل ▾</button>
       <button class="pc-nav" id="pc-prev" type="button" title="السابق">→</button>
       <button class="pc-nav" id="pc-next" type="button" title="التالي">←</button>
@@ -1936,15 +2310,17 @@
       <button class="walk-util-btn" id="walk-home-btn" type="button" title="روح لبيتي / ابحث عن بيتك [H]">🏠<kbd class="kb-hint util-k">H</kbd></button>
       <button class="walk-util-btn" id="walk-fs-btn" type="button" title="ملء الشاشة [Z]">⛶<kbd class="kb-hint util-k">Z</kbd></button>
     </div>
-    <div id="minimap-wrap" role="button" tabindex="0" title="اضغط لفتح الخريطة الكبيرة [M]" aria-label="خريطة مصغّرة">
-      <canvas id="minimap-canvas" width="200" height="200"></canvas>
-      <span class="minimap-n">ش</span>
-      <span class="minimap-hint">M تكبير</span>
-    </div>
     <div class="walk-mobile-btns">
       <button class="walk-act-btn" id="walk-jump-btn" type="button">قفز ↑</button>
       <button class="walk-act-btn sprint" id="walk-sprint-btn" type="button">🏃 جري</button>
     </div>
+  </div>
+
+  <!-- Interactive Radar Mini-Map (visible in Walk Mode OR toggled in Drone Mode!) -->
+  <div id="minimap-wrap" role="button" tabindex="0" title="اضغط لفتح الخريطة الكبيرة [M]" aria-label="خريطة مصغّرة">
+    <canvas id="minimap-canvas" width="200" height="200"></canvas>
+    <span class="minimap-n">ش</span>
+    <span class="minimap-hint">M تكبير</span>
   </div>
 
   <!-- Shared Multi-Touch Joystick (Walk Mode & Sailing Mode) -->
@@ -2013,6 +2389,7 @@
         <button class="fullmap-pin-btn" type="button" data-map-jump="mosque">🕌 المسجد الكبير</button>
         <button class="fullmap-pin-btn" type="button" data-map-jump="pier">⚓ المرسى</button>
         <button class="fullmap-pin-btn" type="button" data-map-jump="mountain">⛰️ قمة الجبل</button>
+        <button class="fullmap-pin-btn gold" type="button" data-map-jump="observatory">🔭 المرصد الفلكي</button>
         <button class="fullmap-pin-btn gold" type="button" data-map-jump="secret_vault">🔒 المخبأ السري (؟)</button>
         <button class="fullmap-pin-btn" type="button" data-map-jump="home">🏠 بيتي</button>
       </div>
@@ -2034,28 +2411,96 @@
     </div>
   </div>
 
+  <!-- Drone Mode Mini-Map Toggle, Observatory Prompt & Auto-Tour Live Pill -->
+  <button id="drone-minimap-btn" type="button" title="إظهار / إخفاء الخريطة المصغرة">🗺️</button>
+  <button id="observatory-prompt-btn" type="button">🔭 افتح المرصد الفلكي <kbd class="kb-hint">F</kbd></button>
+  <div id="autotour-pill" role="status" aria-live="polite">
+    <span id="autotour-label">🎬 جولة سينمائية...</span>
+    <button id="autotour-stop-btn" type="button">⏹ إيقاف</button>
+  </div>
+
+  <!-- Unified 3D Summit Astronomical Observatory Overlay (ZERO second WebGL context!) -->
+  <div id="observatory-modal" role="dialog" aria-modal="true" aria-label="المرصد الفلكي الحي في جزيرة نظامي">
+    <div id="obs-touch-layer"></div>
+    <canvas id="obs-overlay-canvas"></canvas>
+    <div class="obs-topbar">
+      <div class="obs-title-wrap">
+        <div class="obs-title">🔭 المرصد الفلكي — قمة جزيرة نظامي</div>
+        <div class="obs-datetime" id="obs-datetime">🔴 لايف • جاري حساب مواقع النجوم والكواكب...</div>
+      </div>
+      <button class="dr-close" id="obs-close-btn" type="button" aria-label="إغلاق">×</button>
+    </div>
+    <button class="obs-chip active" id="obs-guide-btn" type="button">🗺️ إخفاء الدليل</button>
+    <div class="obs-readout" id="obs-readout">السمت 0° • الارتفاع 0° • 1.0×</div>
+    <div class="obs-info-card" id="obs-info-card">
+      <div class="obs-info-head">
+        <div>
+          <div class="obs-info-ar" id="obs-info-ar">الجبّار</div>
+          <div class="obs-info-en" id="obs-info-en">Orion</div>
+        </div>
+        <button class="dr-close" id="obs-info-close" type="button" style="width:24px;height:24px;font-size:15px;">×</button>
+      </div>
+      <div class="obs-info-meta"><span id="obs-info-type">مجموعة شتوية</span> • <span id="obs-info-dist">—</span></div>
+      <div class="obs-info-tip" id="obs-info-tip"></div>
+      <div class="obs-info-pos" id="obs-info-pos"></div>
+    </div>
+    <div class="obs-controls">
+      <button class="obs-chip gold" id="obs-space-guide-btn" type="button">📖 دليل الفضاء</button>
+      <label class="obs-slider-wrap">🔎 تكبير <input id="obs-zoom-slider" type="range" min="1" max="12" step="0.1" value="1" /><span class="obs-zoom-val" id="obs-zoom-val">1.0×</span></label>
+      <label class="obs-slider-wrap">⏱️ توقيت السماء <input id="obs-hour-slider" type="range" min="-12" max="12" step="0.25" value="0" /></label>
+      <button class="obs-chip active" id="obs-now-btn" type="button">العودة للآن</button>
+      <button class="obs-chip night-btn" id="obs-night-btn" type="button" style="display:none;">🌙 وضع الليل للرصد</button>
+    </div>
+    <aside id="obs-space-guide" aria-label="دليل الفضاء الشامل">
+      <div class="sg-head">
+        <b>📖 دليل الفضاء الشامل</b>
+        <button class="dr-close" id="obs-guide-close" type="button" style="width:28px;height:28px;font-size:16px;">×</button>
+      </div>
+      <div class="sg-body" id="obs-guide-body"></div>
+    </aside>
+  </div>
+
   <!-- First-Visit Interactive 5-Chapter Scrollytelling Overlay (v6.0) -->
-  <div id="welcome-overlay" role="dialog" aria-modal="true" aria-label="قصة جزيرة نظامي">
+  <div id="welcome-overlay" data-theme="night" role="dialog" aria-modal="true" aria-label="قصة جزيرة نظامي">
     <nav class="story-topbar" aria-label="شريط صفحة القصة">
       <div class="story-brand">
-        <img src="./assets/nizamy_island_logo.png" alt="شعار جزيرة نظامي" />
+        <img src="./assets/nizamy_island_logo.png" alt="شعار جزيرة نظامي" decoding="async" />
         <span>جزيرة نظامي</span>
       </div>
       <div class="story-top-actions">
+        <button class="story-theme-btn" id="welcome-theme-toggle" type="button" aria-label="تبديل نهار أو ليل">🌙 ليل</button>
         <a class="story-ig-btn" href="https://www.instagram.com/nizamy.app/" target="_blank" rel="noopener">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.5" cy="6.5" r="1.1" fill="currentColor" stroke="none"/></svg>
           <span class="ig-label-long">انضم للجزيرة (</span><span dir="ltr">@nizamy.app</span><span class="ig-label-long">)</span>
         </a>
-        <button class="story-top-enter" id="story-top-enter-btn" type="button">🏝️ ادخل الجزيرة</button>
+        <button class="story-top-enter" id="story-top-enter-btn" type="button">🏝️ ادخل</button>
       </div>
     </nav>
+    <div class="story-top-progress" aria-hidden="true"><div class="story-top-progress-fill" id="story-top-progress-fill"></div></div>
+    <div class="story-chapter-dots" id="story-chapter-dots" aria-label="فصول القصة">
+      <button class="story-dot active" type="button" data-scroll-target="story-hero" title="البداية"></button>
+      <button class="story-dot" type="button" data-scroll-target="story-ch1" title="الفصل 01"></button>
+      <button class="story-dot" type="button" data-scroll-target="story-ch2" title="الفصل 02"></button>
+      <button class="story-dot" type="button" data-scroll-target="story-ch3" title="الفصل 03"></button>
+      <button class="story-dot" type="button" data-scroll-target="story-ch4" title="الفصل 04"></button>
+      <button class="story-dot" type="button" data-scroll-target="story-ch5" title="الفصل 05"></button>
+    </div>
+    <button class="welcome-floating-enter" id="welcome-floating-enter" type="button">🏝️ ادخل الجزيرة الآن</button>
 
     <section class="welcome-hero" id="story-hero">
-      <img class="welcome-logo" src="./assets/nizamy_island_logo.png" alt="شعار جزيرة نظامي" />
+      <img class="welcome-logo" src="./assets/nizamy_island_logo.png" alt="شعار جزيرة نظامي" decoding="async" />
       <h1>جزيرة نظامي</h1>
       <p class="hero-sub">عالم ثلاثي الأبعاد حيّ يكبر مع كل حلقة — يبدأ من هنا، ويتوسّع لجزر ومدن جديدة مع المتابعين.</p>
+      <div class="welcome-live-stats" id="welcome-live-stats">
+        <span class="wstat-pill">🏡 <b id="welcome-stat-houses">12</b> بيت مبني</span>
+        <span class="wstat-pill gold" id="welcome-stat-wave">🌊 الموجة الكبيرة: متبقي 7 ليالي</span>
+      </div>
       <div class="welcome-quick-box">
-        <input class="find-home-input" id="welcome-user-input" type="text" placeholder="عندك بيت بالفعل؟ اكتب يوزر إنستجرام (@username)" autocomplete="off" />
+        <input class="find-home-input" id="welcome-user-input" type="text" placeholder="اكتب اسمك أو يوزرك وشوف لافتة بيتك (@username)" autocomplete="off" />
+        <div class="welcome-nameplate-preview" id="welcome-nameplate-preview">
+          <span class="wnp-sign" id="wnp-sign">🏡 @اسمك_هنا</span>
+          <span class="wnp-status" id="wnp-status">معاينة حية قبل الدخول</span>
+        </div>
         <div class="find-home-msg" id="welcome-user-feedback"></div>
         <button class="welcome-enter-btn" id="welcome-enter-btn" type="button">🏝️ ادخل الجزيرة الآن</button>
       </div>
@@ -2069,7 +2514,7 @@
       <article class="story-chapter" id="story-ch1">
         <div class="story-media-col">
           <div class="story-img-frame">
-            <img src="./assets/story/story_ch1_night.jpg" alt="الجزيرة ليلاً وسط العاصفة والمحيط" loading="eager" />
+            <img id="story-ch1-main-img" src="./assets/story/story_ch1_night.webp" alt="الجزيرة ليلاً وسط العاصفة والمحيط" loading="eager" decoding="async" />
             <svg class="story-meteor-svg" viewBox="0 0 640 360" preserveAspectRatio="none" aria-hidden="true">
               <defs>
                 <linearGradient id="meteorGrad" x1="0" y1="0" x2="1" y2="1">
@@ -2081,10 +2526,10 @@
               <line class="meteor-streak" x1="65" y1="10" x2="310" y2="165" stroke="url(#meteorGrad)" stroke-width="3.2" stroke-linecap="round"/>
             </svg>
             <div class="story-wave-bar"></div>
-            <span class="story-img-cap">ليلة العاصفة والنيزك</span>
+            <span class="story-img-cap" id="story-ch1-main-cap">ليلة العاصفة والنيزك</span>
           </div>
           <div class="story-inset-card">
-            <img src="./assets/story/story_ch1_day.jpg" alt="البقعة الخضراء الصامدة صباحاً" loading="lazy" />
+            <img src="./assets/story/story_ch1_day.webp" alt="البقعة الخضراء الصامدة صباحاً" loading="lazy" decoding="async" />
             <div>
               <div class="si-t">☀️ الصمود وسط المحيط</div>
               <div class="si-s">صباح مشرق فوق الجبل والشلال والنهر الهادئ المتجه نحو البحر.</div>
@@ -2104,7 +2549,7 @@
       <article class="story-chapter rev" id="story-ch2">
         <div class="story-media-col">
           <div class="story-img-frame mosque-glow-frame">
-            <img src="./assets/story/story_ch2_mosque_day.jpg" alt="المسجد الكبير ومجلس المؤسسين في قلب الجزيرة" loading="lazy" />
+            <img src="./assets/story/story_ch2_mosque_day.webp" alt="المسجد الكبير ومجلس المؤسسين في قلب الجزيرة" loading="lazy" decoding="async" />
             <span class="story-img-cap">المسجد الكبير • صباح ذهبي</span>
           </div>
         </div>
@@ -2125,7 +2570,7 @@
       <article class="story-chapter" id="story-ch3">
         <div class="story-media-col">
           <div class="story-img-frame">
-            <img src="./assets/story/story_ch3_houses_day.jpg" alt="فلل ومساكن وممرات جزيرة نظامي نهاراً" loading="lazy" />
+            <img src="./assets/story/story_ch3_houses_day.webp" alt="فلل ومساكن وممرات جزيرة نظامي نهاراً" loading="lazy" decoding="async" />
             <span class="story-img-cap">حي الفلل والممرات • نهار واضح</span>
           </div>
           <div class="prog-switcher" id="story-prog-switcher">
@@ -2160,11 +2605,11 @@
       <article class="story-chapter rev" id="story-ch4">
         <div class="story-media-col">
           <div class="story-img-frame vault-torch-frame">
-            <img src="./assets/story/story_ch4_vault_night.jpg" alt="النفق الصخري المحفور بالمشاعل ليلاً" loading="lazy" />
+            <img src="./assets/story/story_ch4_vault_night.webp" alt="النفق الصخري المحفور بالمشاعل ليلاً" loading="lazy" decoding="async" />
             <span class="story-img-cap">النفق المختوم • إضاءة المشاعل</span>
           </div>
           <div class="story-inset-card">
-            <img src="./assets/story/story_ch4_wave_night.jpg" alt="الموجة الكبيرة على الأفق" loading="lazy" />
+            <img src="./assets/story/story_ch4_wave_night.webp" alt="الموجة الكبيرة على الأفق" loading="lazy" decoding="async" />
             <div>
               <div class="si-t">🌊 تحدي التصويت الحي</div>
               <div class="vote-preview-pills">
@@ -2186,7 +2631,7 @@
 
       <!-- الفصل 05 (الخاتمة) -->
       <section class="story-finale" id="story-ch5">
-        <img class="story-finale-bg" src="./assets/story/story_ch5_finale_night.jpg" alt="" loading="lazy" aria-hidden="true" />
+        <img class="story-finale-bg" src="./assets/story/story_ch5_finale_night.webp" alt="" loading="lazy" decoding="async" aria-hidden="true" />
         <div class="story-finale-inner">
           <span class="story-badge" style="align-self:center;">الفصل 05 • دورك الآن</span>
           <h2>القصة لسه بتتكتب… واسمك ممكن يكون في الفصل الجاي!</h2>
@@ -2203,6 +2648,7 @@
     </div>
   </div>
 
+  <script defer src="./vendor/astronomy.browser.min.js?v=60"></script>
   <script type="module" src="./island_app.js?v=60"></script>
 </body>
 </html>

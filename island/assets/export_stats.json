@@ -1,9 +1,9 @@
 {
-  "terrain_glb_bytes": 396148,
+  "terrain_glb_bytes": 478232,
   "terrain_tris": 92653,
   "archetypes_glb_bytes": 104560,
   "archetypes_tris": 8108,
-  "total_glb_bytes": 500708,
+  "total_glb_bytes": 582792,
   "carvedTrailStart": {
     "x": 34.0,
     "y": 2.932,

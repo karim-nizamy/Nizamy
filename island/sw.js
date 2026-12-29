@@ -46,6 +46,7 @@ self.addEventListener('fetch', (event) => {
     p.endsWith('.html') ||
     p.endsWith('/') ||
     p.endsWith('island_app.js') ||
+    p.endsWith('observatory.js') ||
     p.endsWith('live_island.json') ||
     p.endsWith('sw.js');
 
@@ -73,7 +74,9 @@ self.addEventListener('fetch', (event) => {
     p.endsWith('.css') ||
     p.endsWith('.png') ||
     p.endsWith('.jpg') ||
+    p.endsWith('.webp') ||
     p.endsWith('plots_data.json') ||
+    p.endsWith('sky_catalog.json') ||
     p.includes('/vendor/') ||
     p.includes('/assets/fonts/') ||
     p.includes('/assets/sfx/') ||

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { createObservatory } from './observatory.js?v=60';
 
 const BOAT_TYPES = {
   classic_wood: { id: 'classic_wood', label: 'قارب خشبي كلاسيكي', icon: '🚣', maxSpeed: 20, turnRate: 1.55, length: 5.6 },
@@ -293,6 +294,7 @@ const starGeo = new THREE.BufferGeometry();
 starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
 const starMat = new THREE.PointsMaterial({ color: '#EAF2FF', size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0.0, depthWrite: false });
 const starField = new THREE.Points(starGeo, starMat);
+starField.visible = false; // Replaced by Unified 3D Real Astronomical Sky (observatory.js)
 scene.add(starField);
 
 const phaseRad = lunarInfo.frac * Math.PI * 2.0;
@@ -342,6 +344,7 @@ const moonMesh = new THREE.Mesh(
   })
 );
 moonMesh.position.set(105, 155, -960);
+moonMesh.visible = false; // Replaced by Real NASA LRO 3D Moon (observatory.js)
 scene.add(moonMesh);
 
 // Sun with crisp 2048x2048 PCFSoftShadowMap covering the whole island
@@ -506,10 +509,14 @@ const lanternHaloGroup = new THREE.Group();
 lanternHaloGroup.visible = false;
 scene.add(lanternHaloGroup);
 
-// 8 Stylized 3D Seagulls with Articulated Flapping Wings (Day/Dusk)
+// 12 Stylized 3D Seagulls (shared materials!) with Articulated Flapping Wings + 8 Perched Startling Birds
 const gullGroup = new THREE.Group();
 const gullBodyMat = new THREE.MeshStandardMaterial({ color: '#F6F9FC', roughness: 0.55 });
 const gullTipMat = new THREE.MeshStandardMaterial({ color: '#4B5E6B', roughness: 0.65 });
+const gullWingBodyMat = gullBodyMat.clone();
+gullWingBodyMat.side = THREE.DoubleSide;
+const gullWingTipMat = gullTipMat.clone();
+gullWingTipMat.side = THREE.DoubleSide;
 const gullBodyGeo = new THREE.ConeGeometry(0.18, 1.05, 6);
 gullBodyGeo.rotateX(Math.PI / 2);
 const gullWingGeo = new THREE.BufferGeometry();
@@ -523,47 +530,160 @@ gullTipGeo.setAttribute('position', new THREE.Float32BufferAttribute([
   1.25, 0.16, -0.05,  2.22, -0.06, -0.36,  1.65, 0.05, -0.26,
 ], 3));
 gullTipGeo.computeVertexNormals();
-const gulls = [];
-for (let i = 0; i < 8; i++) {
+function createArticulatedGull(scale = 1.0) {
   const g = new THREE.Group();
   const body = new THREE.Mesh(gullBodyGeo, gullBodyMat);
   g.add(body);
   const leftWing = new THREE.Group();
   leftWing.position.set(-0.08, 0.04, 0.0);
-  const lwInner = new THREE.Mesh(gullWingGeo, gullBodyMat);
+  const lwInner = new THREE.Mesh(gullWingGeo, gullWingBodyMat);
   lwInner.scale.x = -1;
-  lwInner.material = gullBodyMat;
-  const lwMat = gullBodyMat.clone();
-  lwMat.side = THREE.DoubleSide;
-  lwInner.material = lwMat;
-  const lwTip = new THREE.Mesh(gullTipGeo, gullTipMat.clone());
-  lwTip.material.side = THREE.DoubleSide;
+  const lwTip = new THREE.Mesh(gullTipGeo, gullWingTipMat);
   lwTip.scale.x = -1;
   leftWing.add(lwInner, lwTip);
 
   const rightWing = new THREE.Group();
   rightWing.position.set(0.08, 0.04, 0.0);
-  const rwInner = new THREE.Mesh(gullWingGeo, lwMat);
-  const rwTip = new THREE.Mesh(gullTipGeo, lwTip.material);
+  const rwInner = new THREE.Mesh(gullWingGeo, gullWingBodyMat);
+  const rwTip = new THREE.Mesh(gullTipGeo, gullWingTipMat);
   rightWing.add(rwInner, rwTip);
 
   g.add(leftWing, rightWing);
-  const sc = 0.88 + (i % 3) * 0.2;
-  g.scale.setScalar(sc);
-  g.userData = {
-    rad: 44 + (i * 12) % 62,
-    alt: 27 + (i * 6.5) % 22,
-    ph: i * (Math.PI * 2 / 8),
-    spd: (i % 2 === 0 ? 1 : -1) * (0.14 + (i % 3) * 0.035),
-    cy: -42 + (i % 4) * 14,
-    flapSpd: 4.8 + (i % 3) * 0.8,
-    leftWing,
-    rightWing,
-  };
+  g.scale.setScalar(scale);
+  return { g, leftWing, rightWing };
+}
+const gulls = [];
+for (let i = 0; i < 12; i++) {
+  const isPeak = i < 7;
+  const sc = isPeak ? (0.86 + (i % 3) * 0.16) : (0.94 + (i % 3) * 0.18);
+  const { g, leftWing, rightWing } = createArticulatedGull(sc);
+  g.userData = isPeak
+    ? {
+      rad: 22 + (i * 5.2) % 24,
+      alt: 36 + (i * 4.5) % 20,
+      ph: i * (Math.PI * 2 / 7),
+      spd: (i % 2 === 0 ? 1 : -1) * (0.20 + (i % 3) * 0.045),
+      cx: (i % 2 === 0 ? 2 : -4),
+      cy: -72 + (i % 3) * -6,
+      flapSpd: 4.5 + (i % 3) * 0.7,
+      leftWing,
+      rightWing,
+    }
+    : {
+      rad: 56 + ((i - 7) * 11) % 44,
+      alt: 24 + ((i - 7) * 4.5) % 16,
+      ph: (i - 7) * (Math.PI * 2 / 5),
+      spd: (i % 2 === 0 ? 1 : -1) * (0.14 + (i % 3) * 0.03),
+      cx: 0,
+      cy: -12 + ((i - 7) % 3) * 28,
+      flapSpd: 4.9 + (i % 3) * 0.65,
+      leftWing,
+      rightWing,
+    };
   gullGroup.add(g);
   gulls.push(g);
 }
 scene.add(gullGroup);
+
+// 8 Perched Birds (pier, arched bridge railings, coastal/waterfall boulders) with startle -> circle -> land AI
+const perchedBirdGroup = new THREE.Group();
+const perchedBirds = [];
+scene.add(perchedBirdGroup);
+let perchedBirdsBuilt = false;
+function buildPerchedBirds(terrainScene) {
+  if (perchedBirdsBuilt) return;
+  perchedBirdsBuilt = true;
+  const rockTargets = [];
+  if (terrainScene) {
+    terrainScene.traverse((o) => {
+      if (o.isMesh && /Coastal_Boulder|Cliff_Boulder/.test(`${o.parent?.name || ''} ${o.name || ''}`)) {
+        rockTargets.push(o);
+      }
+    });
+  }
+  const placements = [];
+  // 2 on the south wooden pier edge/posts
+  const gPier = sampleGround(0, 144.0, 6.0);
+  const pierDeckY = (gPier.y > 0.3 && gPier.y < 3.5) ? gPier.y : 1.45;
+  placements.push({ label: 'pier_left', x: -1.85, y: pierDeckY + 0.10, z: 141.5, yaw: 0.72 });
+  placements.push({ label: 'pier_right', x: 1.85, y: pierDeckY + 0.10, z: 150.2, yaw: -0.95 });
+
+  // 2 on the arched wooden bridge handrails (computed directly from live bridgeEnds)
+  if (bridgeEnds?.endA && bridgeEnds?.endB) {
+    const pA = new THREE.Vector3(bridgeEnds.endA.x, bridgeEnds.endA.y, bridgeEnds.endA.z);
+    const pB = new THREE.Vector3(bridgeEnds.endB.x, bridgeEnds.endB.y, bridgeEnds.endB.z);
+    const mid = pA.clone().add(pB).multiplyScalar(0.5);
+    const dir = pB.clone().sub(pA).setY(0).normalize();
+    const right = new THREE.Vector3(-dir.z, 0, dir.x);
+    const span = pA.distanceTo(pB);
+    const hw = (islandExportMeta?.bridgeAnchors?.width || 4.16) * 0.5 - 0.15;
+    const archYAt = (u) => THREE.MathUtils.lerp(pA.y, pB.y, u) + Math.sin(u * Math.PI) * 1.90;
+    const b1 = mid.clone().addScaledVector(dir, (0.34 - 0.5) * span).addScaledVector(right, hw);
+    const b2 = mid.clone().addScaledVector(dir, (0.66 - 0.5) * span).addScaledVector(right, -hw);
+    placements.push({ label: 'bridge_rail_a', x: b1.x, y: archYAt(0.34) + 1.00, z: b1.z, yaw: Math.atan2(dir.x, dir.z) + 0.8 });
+    placements.push({ label: 'bridge_rail_b', x: b2.x, y: archYAt(0.66) + 1.00, z: b2.z, yaw: Math.atan2(dir.x, dir.z) - 2.1 });
+  } else {
+    placements.push({ label: 'bridge_rail_a', x: 60.5, y: 5.9, z: -34.2, yaw: 0.4 });
+    placements.push({ label: 'bridge_rail_b', x: 62.1, y: 5.9, z: -37.0, yaw: -1.6 });
+  }
+
+  // 4 on coastal & waterfall-area rocks (raycast down onto real rock tops)
+  const rockCandidates = [];
+  for (const rObj of rockTargets) {
+    const bb = new THREE.Box3().setFromObject(rObj);
+    const ctr = new THREE.Vector3();
+    bb.getCenter(ctr);
+    if (bb.max.y > 1.2 && bb.max.y < 14.0 && Math.hypot(ctr.x, ctr.z) < 138) {
+      rockCandidates.push({ obj: rObj, cx: ctr.x, cz: ctr.z, topY: bb.max.y, dWf: Math.hypot(ctr.x, ctr.z + 50) });
+    }
+  }
+  const picked = [];
+  const nearWf = rockCandidates.filter((r) => r.dWf < 38).sort((a, b) => a.dWf - b.dWf);
+  const nearShore = rockCandidates.filter((r) => r.dWf >= 38 && r.cz > 30).sort((a, b) => Math.abs(a.cx) - Math.abs(b.cx));
+  for (const r of [...nearWf.slice(0, 2), ...nearShore.slice(0, 2)]) {
+    if (picked.length < 4 && !picked.some((p) => Math.hypot(p.cx - r.cx, p.cz - r.cz) < 6)) picked.push(r);
+  }
+  for (const r of rockCandidates) {
+    if (picked.length >= 4) break;
+    if (!picked.some((p) => Math.hypot(p.cx - r.cx, p.cz - r.cz) < 10)) picked.push(r);
+  }
+  picked.forEach((r, idx) => {
+    _v1.set(r.cx, r.topY + 6.0, r.cz);
+    raycaster.set(_v1, _vDown);
+    const hit = raycaster.intersectObject(r.obj, false);
+    const py = hit.length ? hit[0].point.y : r.topY;
+    placements.push({ label: `rock_${idx + 1}`, x: r.cx, y: py + 0.10, z: r.cz, yaw: idx * 1.45 });
+  });
+
+  placements.slice(0, 8).forEach((pl, i) => {
+    const { g, leftWing, rightWing } = createArticulatedGull(0.48 + (i % 3) * 0.05);
+    const home = new THREE.Vector3(pl.x, pl.y, pl.z);
+    g.position.copy(home);
+    g.rotation.set(0, pl.yaw, 0);
+    // Snugly tucked folded wings when perched (zero rail clipping!)
+    leftWing.scale.set(0.32, 0.45, 0.85);
+    rightWing.scale.set(0.32, 0.45, 0.85);
+    leftWing.rotation.set(0.12, 0, 1.18);
+    rightWing.rotation.set(0.12, 0, -1.18);
+    perchedBirdGroup.add(g);
+    perchedBirds.push({
+      label: pl.label,
+      group: g,
+      leftWing,
+      rightWing,
+      home,
+      homeYaw: pl.yaw,
+      state: 'perched', // 'perched' | 'circling' | 'landing'
+      flightTimer: 0,
+      circleDuration: 9.5 + (i % 4) * 1.4,
+      orbitAng: i * 0.9,
+      orbitRad: 11 + (i % 3) * 3.5,
+      orbitAlt: 11 + (i % 3) * 2.8,
+      orbitDir: i % 2 === 0 ? 1 : -1,
+      ph: i * 1.37,
+    });
+  });
+}
 
 // ---------------------------------------------------------------------------
 // 4b. Giant Living Horizon Tsunami (NE Horizon — scales with worldState.tsunamiDay)
@@ -821,6 +941,12 @@ let lastAppliedWeather = null;
 let hasAppliedInitialWorld = false;
 let stormFlash = 0;
 let nextLightningAt = 5.5;
+let pendingThunderAt = -1;
+let nextAmbientGullAt = 9.0;
+const stormBaseMidCol = new THREE.Color('#1C314F');
+const stormBaseHorCol = new THREE.Color('#334D6B');
+let stormBaseHemi = 0.46;
+const wetSurfaceMats = []; // [{ mat, dryRough, wetScale }]
 let waterfallOverlayRemoved = true;
 let waterfallFlowTime = { value: 0.0 };
 let riverFlowTime = { value: 0.0 };
@@ -830,6 +956,11 @@ let riverSpinePts = []; // [{ x, y, z, hw }]
 let wfImpactZone = { cx: 0, minZ: -58.5, maxZ: -49.0, maxY: 7.4 };
 let underWaterfallIntensity = 0;
 let mountainSummitPos = { x: 0, y: 36.8, z: -88 };
+let summitTelescopeGroup = null;
+let currentNightMix = 0.0;
+let animRafId = null;
+let renderLoopPaused = false;
+let renderFrameCount = 0;
 let mountainTrailStart = { x: -22, y: 4.3, z: -48 };
 const wfRockLights = [];
 const mosqueWallMeshes = [];
@@ -846,15 +977,15 @@ cloudLayerGroup.visible = false;
     const sp = new THREE.Sprite(cMat.clone());
     const ang = (i / 14) * Math.PI * 2;
     const rad = 35 + (i * 29) % 135;
-    sp.position.set(Math.cos(ang) * rad, 138 + (i % 4) * 16, Math.sin(ang) * rad - 18);
-    sp.scale.set(160 + (i % 3) * 45, 58 + (i % 3) * 16, 1);
+    sp.position.set(Math.cos(ang) * rad, 88 + (i % 4) * 14, Math.sin(ang) * rad - 22);
+    sp.scale.set(175 + (i % 3) * 52, 62 + (i % 3) * 18, 1);
     sp.userData = { baseX: sp.position.x, spd: 2.2 + (i % 4) * 0.7, ph: i * 1.1 };
     cloudLayerGroup.add(sp);
   }
 })();
 scene.add(cloudLayerGroup);
 
-const RAIN_COUNT = 420;
+const RAIN_COUNT = 520;
 const rainOffsets = new Float32Array(RAIN_COUNT * 3);
 const rainPosArr = new Float32Array(RAIN_COUNT * 6);
 for (let i = 0; i < RAIN_COUNT; i++) {
@@ -869,6 +1000,36 @@ const rainSystem = new THREE.LineSegments(rainGeo, rainMat);
 rainSystem.frustumCulled = false;
 rainSystem.visible = false;
 scene.add(rainSystem);
+
+// Subtle low-lying coastal/morning horizon mist ribbons (zero obscuring of island!)
+const coastalMistGroup = new THREE.Group();
+const coastalMistSprites = [];
+(function buildCoastalMistRibbons() {
+  const mTex = makeHaloTexture();
+  const configs = [
+    { x: -118, y: 5.5, z: -72, sx: 92, sy: 16, ph: 0.0 },
+    { x: 112, y: 5.0, z: -84, sx: 88, sy: 15, ph: 1.2 },
+    { x: 0, y: 6.2, z: -138, sx: 110, sy: 18, ph: 2.4 },
+    { x: -124, y: 4.5, z: 68, sx: 82, sy: 14, ph: 3.6 },
+    { x: 118, y: 4.8, z: 54, sx: 86, sy: 14, ph: 4.8 },
+    { x: 0, y: 4.2, z: 162, sx: 96, sy: 14, ph: 5.9 },
+  ];
+  for (const cfg of configs) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: mTex,
+      color: '#DCEAE8',
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+    }));
+    sp.position.set(cfg.x, cfg.y, cfg.z);
+    sp.scale.set(cfg.sx, cfg.sy, 1);
+    sp.userData = { baseX: cfg.x, baseY: cfg.y, ph: cfg.ph };
+    coastalMistGroup.add(sp);
+    coastalMistSprites.push(sp);
+  }
+})();
+scene.add(coastalMistGroup);
 
 // Under-waterfall lens droplet overlay state (Canvas 2D)
 const wfImmersionEl = document.getElementById('wf-immersion');
@@ -4137,6 +4298,15 @@ async function loadWorld() {
         m.roughness = 0.11;
       }
       if (m.name === 'Mat_Island_Terrain_Web' || m.name === 'Mat_Mountain_Web') m.vertexColors = true;
+      if (['Mat_Road_Stone_v3', 'Mat_Road_Curb_v3', 'Mat_Plaza_Stone_v3', 'Mat_Mountain_Web'].includes(m.name)) {
+        if (!wetSurfaceMats.some((e) => e.mat === m)) {
+          wetSurfaceMats.push({
+            mat: m,
+            dryRough: Number.isFinite(m.roughness) ? m.roughness : 0.72,
+            wetScale: m.name === 'Mat_Mountain_Web' ? 0.70 : 0.46,
+          });
+        }
+      }
       if (m.name === 'Mat_Island_Terrain_Web') {
         m.roughness = 0.91;
         m.metalness = 0.0;
@@ -4190,7 +4360,9 @@ float mzNoise(vec2 p) {
       oldBoatHidden = true;
     }
     if (obj.name.includes('Pier_Flag')) flagObjs.push(obj);
-    if (obj.name.includes('Coastal_Palm') || obj.name.includes('Organic_Tree')) palmObjs.push({ obj, baseZ: obj.rotation.z, ph: palmObjs.length * 0.7 });
+    if (obj.name.includes('Coastal_Palm') || obj.name.includes('Organic_Tree')) {
+      palmObjs.push({ obj, baseX: obj.rotation.x, baseZ: obj.rotation.z, ph: palmObjs.length * 0.7 });
+    }
   });
   scene.add(terrainGltf.scene);
   terrainGltf.scene.updateMatrixWorld(true);
@@ -4224,6 +4396,7 @@ float mzNoise(vec2 p) {
   buildContinuousRiver(terrainGltf.scene);
   buildMountainSpiralTrail(terrainGltf.scene);
   buildSecretMountainVault(terrainGltf.scene);
+  buildPerchedBirds(terrainGltf.scene);
   try {
     await Promise.race([
       document.fonts.load("700 46px 'AmiriCalligraphy'"),
@@ -4543,6 +4716,8 @@ function applyLiveData(live) {
   }
 
   document.getElementById('built-counter').textContent = `اتبنَى ${active.toLocaleString('en-US')} بيت`;
+  const wStatHouses = document.getElementById('welcome-stat-houses');
+  if (wStatHouses) wStatHouses.textContent = active.toLocaleString('en-US');
   if (live.waveTargetIso) {
     const parsed = Date.parse(live.waveTargetIso);
     if (!Number.isNaN(parsed)) { waveTargetMs = parsed; updateCountdowns(); }
@@ -4808,9 +4983,12 @@ function applyQualityMode(mode, isManual = true) {
     grassBladesIM.visible = !isLow;
     grassBladesIM.count = qualityMode === 'high' ? grassActiveCount : (qualityMode === 'medium' ? Math.floor(grassActiveCount * 0.48) : 0);
   }
-  const rainFrac = qualityMode === 'high' ? 1.0 : (qualityMode === 'medium' ? 0.6 : 0.25);
+  const rainFrac = qualityMode === 'high' ? 1.0 : (qualityMode === 'medium' ? 0.62 : 0.35);
   rainGeo.setDrawRange(0, Math.floor(RAIN_COUNT * rainFrac) * 2);
   cloudLayerGroup.children.forEach((sp, idx) => {
+    sp.visible = qualityMode === 'low' ? (idx % 2 === 0) : true;
+  });
+  waterfallMistSprites.forEach((sp, idx) => {
     sp.visible = qualityMode === 'low' ? (idx % 2 === 0) : true;
   });
 
@@ -5230,20 +5408,62 @@ function buildWaterfallFlowAndMist(terrainScene) {
     : WATERFALL_POS.clone().add(new THREE.Vector3(0, -6, 4));
   const wfW = wfBox ? Math.max(4, Math.min(11, wfBox.max.x - wfBox.min.x)) : 6.2;
 
-  // Low plunge-pool base mist ONLY (hugging the water surface — zero floating front overlay!)
+  // Layered animated waterfall mist (14 rising plunge-pool puffs + 4 upper-lip wisps — zero flat front overlay!)
   const mistTex = makeHaloTexture();
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 14; i++) {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({
       map: mistTex,
-      color: '#E6F8FF',
+      color: '#E8F8FF',
       transparent: true,
-      opacity: 0.26,
+      opacity: 0.22,
       depthWrite: false,
     }));
-    const ox = (i / 7 - 0.5) * wfW * 1.1;
-    sp.position.set(basePos.x + ox, 4.35 + (i % 3) * 0.35, basePos.z - 0.6 + (i % 2) * 1.1);
-    sp.scale.set(4.2, 2.3, 1);
-    sp.userData = { baseY: sp.position.y, ph: i * 0.85, baseOp: 0.18 + (i % 3) * 0.05 };
+    const ox = (((i * 0.73) % 1) - 0.5) * wfW * 1.35;
+    const oz = (((i * 0.37) % 1) - 0.3) * 3.4;
+    sp.position.set(basePos.x + ox, 4.15, basePos.z - 0.8 + oz);
+    sp.scale.set(3.2, 2.2, 1);
+    sp.userData = {
+      isLip: false,
+      baseX: basePos.x + ox,
+      baseY: 4.05 + (i % 3) * 0.22,
+      baseZ: basePos.z - 0.8 + oz,
+      ph: i / 14,
+      spd: 0.16 + (i % 4) * 0.032,
+      driftX: ((i % 2 === 0 ? 1 : -1) * (1.2 + (i % 3) * 0.55)),
+      riseH: 3.8 + (i % 3) * 1.1,
+      s0: 3.2 + (i % 3) * 0.5,
+      s1: 7.4 + (i % 3) * 1.0,
+      baseOp: 0.34 + (i % 3) * 0.06,
+    };
+    waterfallFxGroup.add(sp);
+    waterfallMistSprites.push(sp);
+  }
+  const lipY = wfBox ? Math.max(12.0, wfBox.max.y - 0.6) : 20.5;
+  const lipZ = wfBox ? (wfBox.min.z + 1.2) : (WATERFALL_POS.z - 6.0);
+  for (let i = 0; i < 4; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: mistTex,
+      color: '#EAF9FF',
+      transparent: true,
+      opacity: 0.14,
+      depthWrite: false,
+    }));
+    const ox = ((i / 3) - 0.5) * wfW * 0.72;
+    sp.position.set(basePos.x + ox, lipY, lipZ);
+    sp.scale.set(2.8, 1.8, 1);
+    sp.userData = {
+      isLip: true,
+      baseX: basePos.x + ox,
+      baseY: lipY - 0.3,
+      baseZ: lipZ,
+      ph: i * 0.25 + 0.1,
+      spd: 0.20 + (i % 2) * 0.04,
+      driftX: (i % 2 === 0 ? 0.6 : -0.6),
+      riseH: 1.8,
+      s0: 2.1,
+      s1: 4.5,
+      baseOp: 0.14 + (i % 2) * 0.03,
+    };
     waterfallFxGroup.add(sp);
     waterfallMistSprites.push(sp);
   }
@@ -6069,6 +6289,59 @@ function buildMountainSpiralTrail(terrainScene) {
   const mergedTrail = mergeMeshesByMaterial(trailStaticMeshes, (mat) => mat === stoneMat);
   for (const mm of mergedTrail) mountainTrailGroup.add(mm);
   postGeo.dispose(); lampGeo.dispose(); rim.geometry.dispose();
+
+  // Real 3D Astronomical Observatory Telescope mounted on the summit platform!
+  {
+    const teleGroup = new THREE.Group();
+    const oppAng = entryAng + Math.PI;
+    const tx = platX + Math.cos(oppAng) * 0.65;
+    const tz = platZ + Math.sin(oppAng) * 0.65;
+    teleGroup.position.set(tx, platY, tz);
+    teleGroup.rotation.y = Math.PI - 0.42; // facing NNE toward open sky & tsunami horizon!
+
+    const brassMat = new THREE.MeshStandardMaterial({ color: '#E3B84E', roughness: 0.24, metalness: 0.85 });
+    const tubeMat = new THREE.MeshStandardMaterial({ color: '#0E3B2E', roughness: 0.34, metalness: 0.42 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: '#7DD3FC', emissive: '#38BDF8', emissiveIntensity: 0.35, roughness: 0.08, metalness: 0.2 });
+
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.42, 0.32, 12), darkStone);
+    ped.position.y = 0.16;
+    const tripodHub = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.16, 1.12, 10), brassMat);
+    tripodHub.position.y = 0.86;
+    for (let li = 0; li < 3; li++) {
+      const a = (li / 3) * Math.PI * 2;
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 1.28, 6), darkStone);
+      leg.position.set(Math.cos(a) * 0.36, 0.56, Math.sin(a) * 0.36);
+      leg.rotation.z = -Math.cos(a) * 0.38;
+      leg.rotation.x = Math.sin(a) * 0.38;
+      teleGroup.add(leg);
+    }
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.12, 1.48, 12), tubeMat);
+    tube.position.set(0, 1.56, 0.16);
+    tube.rotation.x = Math.PI * 0.5 - 0.48;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.024, 8, 16), brassMat);
+    ring.position.set(0, 1.88, 0.78);
+    ring.rotation.x = -0.48;
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.145, 14), glassMat);
+    lens.position.set(0, 1.89, 0.80);
+    lens.rotation.x = -0.48;
+    teleGroup.add(ped, tripodHub, tube, ring, lens);
+    teleGroup.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+        o.userData.landmarkKey = 'observatory';
+        landmarkMeshes.push(o);
+      }
+    });
+    mountainTrailGroup.add(teleGroup);
+    summitTelescopeGroup = teleGroup;
+    LANDMARKS.observatory = {
+      pos: new THREE.Vector3(tx + 5.2, platY + 3.4, tz + 6.4),
+      target: new THREE.Vector3(tx, platY + 1.45, tz),
+      icon: '🔭',
+    };
+  }
+  buildEasterEggs();
 }
 
 function updateMountainStairLight(elapsed) {
@@ -6896,6 +7169,8 @@ function updateEventHazardChip(ws = worldState) {
     el.innerHTML = `<span class="eh-full">${txt}</span><span class="eh-short">${shortTxt}</span>`;
     el.classList.toggle('urgent', urgent);
   }
+  const wWave = document.getElementById('welcome-stat-wave');
+  if (wWave) wWave.textContent = txt;
 }
 
 function updateTsunamiForDay(day) {
@@ -6919,47 +7194,89 @@ function applyWeatherModifier() {
   const isRain = w === 'rain' || w === 'storm';
   const isStorm = w === 'storm' || activeSkyMood === 'storm';
   const isFog = w === 'fog';
+  const isDawnHaze = !isFog && !isRain && !isStorm && currentHour >= 5.2 && currentHour <= 8.6;
 
   cloudLayerGroup.visible = isCloudy;
   cloudLayerGroup.children.forEach((sp) => {
-    sp.material.color.set(isStorm ? '#3F4E62' : (w === 'rain' ? '#6D7D91' : '#C8D3E0'));
-    sp.material.opacity = isStorm ? 0.56 : (w === 'rain' ? 0.44 : 0.34);
+    sp.material.color.set(isStorm ? '#2E3C4E' : (w === 'rain' ? '#63758B' : '#C8D3E0'));
+    sp.material.opacity = isStorm ? 0.68 : (w === 'rain' ? 0.48 : 0.34);
   });
 
   rainSystem.visible = isRain;
-  rainMat.opacity = isStorm ? 0.60 : 0.40;
+  rainMat.opacity = isStorm ? 0.68 : 0.46;
   rainMat.color.set(currentCityOn > 0.5 ? '#A7C3E0' : '#DCEEFF');
 
-  // Atmospheric fog modulation (V3 opening white-sage mist in fog mode!)
+  // Wetness sheen on stone roads, plaza, curbs & mountain rock during rain/storm
+  for (const e of wetSurfaceMats) {
+    const targetR = isRain ? (e.dryRough * e.wetScale) : e.dryRough;
+    e.mat.roughness = targetR;
+  }
+
+  // Balanced atmospheric fog (lush morning haze, dramatic coastal fog, zero blind white-out!)
   if (isFog) {
-    scene.fog.density = 0.0056;
-    const fogCol = currentCityOn > 0.55 ? '#1D2D44' : (currentHour > 16.5 && currentHour < 18.8 ? '#9DA4B2' : '#D6E4E2');
+    scene.fog.density = currentCityOn > 0.55 ? 0.0048 : 0.0056;
+    const fogCol = currentCityOn > 0.55 ? '#1B2D45' : (isDawnHaze ? '#E2D8CD' : (currentHour > 16.5 && currentHour < 18.8 ? '#A4ACB8' : '#D4E4E2'));
     scene.fog.color.set(fogCol);
     scene.background.set(fogCol);
     skyUniforms.uHorizonColor.value.set(fogCol);
     oceanUniforms.uFogColor.value.set(fogCol);
     tsunamiUniforms.uFogColor.value.set(fogCol);
   } else {
-    scene.fog.density = isStorm ? 0.0016 : (isRain ? 0.0013 : 0.0009);
+    scene.fog.density = isStorm ? 0.0018 : (isRain ? 0.0014 : (isDawnHaze ? 0.00145 : 0.0009));
   }
 
-  // Soften sunlight during cloudy/rain/storm
+  // Low-lying coastal horizon mist ribbons (dawn haze + fog mode)
+  const ribbonTargetOp = isFog
+    ? (currentCityOn > 0.55 ? 0.16 : 0.26)
+    : (isDawnHaze ? 0.11 : (isStorm ? 0.08 : 0.0));
+  const ribbonTint = currentCityOn > 0.55 ? '#3E5B7D' : (isDawnHaze ? '#F0DFCE' : '#DCEAE8');
+  for (const sp of coastalMistSprites) {
+    sp.visible = ribbonTargetOp > 0.005;
+    sp.material.opacity = ribbonTargetOp;
+    sp.material.color.set(ribbonTint);
+  }
+
+  // Boost night lantern halo glow dramatically inside fog so every lantern pops!
+  if (currentCityOn > 0.02) {
+    lanternHaloMat.opacity = isFog ? Math.min(0.88, currentCityOn * 0.84) : (currentCityOn * 0.55);
+    const haloScaleMult = isFog ? 1.28 : 1.0;
+    for (const sp of lanternHaloGroup.children) {
+      if (sp.userData.baseScale === undefined) sp.userData.baseScale = sp.scale.x || 3.4;
+      const bs = sp.userData.baseScale * haloScaleMult;
+      sp.scale.set(bs, bs, 1);
+    }
+  }
+
+  // Soften sunlight during cloudy/rain/storm + preserve sky base colors for day/night-safe lightning flashes
   if (isStorm) {
-    sunLight.intensity = Math.min(sunLight.intensity, 0.72);
-    hemiLight.intensity = Math.max(hemiLight.intensity, 0.40);
+    sunLight.intensity = Math.min(sunLight.intensity, 0.58);
+    hemiLight.intensity = Math.max(hemiLight.intensity, currentCityOn > 0.55 ? 0.36 : 0.52);
+    skyUniforms.uTopColor.value.lerp(_c2.set('#182436'), currentCityOn > 0.55 ? 0.45 : 0.62);
+    skyUniforms.uMidColor.value.lerp(_c2.set('#283A52'), currentCityOn > 0.55 ? 0.45 : 0.58);
+    skyUniforms.uHorizonColor.value.lerp(_c2.set('#3E536B'), currentCityOn > 0.55 ? 0.40 : 0.52);
     oceanUniforms.uStormMix.value = 1.0;
     tsunamiUniforms.uStormMix.value = 1.0;
     gullGroup.visible = false;
+    perchedBirdGroup.visible = false;
   } else if (w === 'rain') {
     sunLight.intensity *= 0.48;
     oceanUniforms.uStormMix.value = 0.45;
     tsunamiUniforms.uStormMix.value = 0.45;
     gullGroup.visible = false;
+    perchedBirdGroup.visible = false;
   } else if (w === 'cloudy') {
     sunLight.intensity *= 0.66;
     oceanUniforms.uStormMix.value = 0.15;
     tsunamiUniforms.uStormMix.value = 0.15;
+    gullGroup.visible = currentCityOn < 0.72;
+    perchedBirdGroup.visible = currentCityOn < 0.78;
+  } else {
+    gullGroup.visible = currentCityOn < 0.72;
+    perchedBirdGroup.visible = currentCityOn < 0.78;
   }
+  stormBaseMidCol.copy(skyUniforms.uMidColor.value);
+  stormBaseHorCol.copy(skyUniforms.uHorizonColor.value);
+  stormBaseHemi = hemiLight.intensity;
 
   // Update physical mountain rock PointLights (0 by day or in low quality)
   const ptMult = qualityMode === 'low' ? 0.0 : 1.0;
@@ -6998,6 +7315,7 @@ function applySkyMood(mood) {
     moonLight.intensity = 0.22;
     starMat.opacity = 0.0;
     moonMesh.visible = false;
+    currentNightMix = 0.0;
     renderer.toneMappingExposure = 0.90;
     currentCityOn = 0.58;
     mosqueLight.intensity = 155;
@@ -7366,11 +7684,12 @@ function applyTimeOfDay(hour) {
   sunLight.castShadow = sunLight.intensity > 0.08;
 
   const nightMix = THREE.MathUtils.lerp(k0.night, k1.night, u);
+  currentNightMix = nightMix;
   const horCol = lerpColorInto(_c1, k0.hor, k1.hor, u);
   skyUniforms.uTopColor.value.copy(lerpColorInto(_c2, k0.top, k1.top, u));
   skyUniforms.uMidColor.value.copy(lerpColorInto(_c2, k0.mid, k1.mid, u));
   skyUniforms.uHorizonColor.value.copy(horCol);
-  starMat.opacity = smoothstep(0.35, 0.95, nightMix) * 0.85;
+  starMat.opacity = 0.0; // Real 4,300 vector stars managed by observatory.js
 
   scene.background.copy(horCol);
   scene.fog.color.copy(horCol);
@@ -7394,7 +7713,7 @@ function applyTimeOfDay(hour) {
 
   const moonVis = currentHour >= 12 ? smoothstep(17.9, 19.2, currentHour) : (1.0 - smoothstep(5.4, 6.6, currentHour));
   moonUniforms.uVis.value = moonVis;
-  moonMesh.visible = moonVis > 0.03;
+  moonMesh.visible = false; // Real NASA LRO Moon managed by observatory.js
 
   // STRICT DAYTIME OFF: 06:00 -> 18:00 completely unlit dark reflective glass #1C3538!
   const cityOn = currentHour >= 12 ? smoothstep(18.0, 19.2, currentHour) : (1.0 - smoothstep(5.2, 6.0, currentHour));
@@ -7476,7 +7795,39 @@ const LANDMARKS = {
   secret_vault: { pos: new THREE.Vector3(26, 5.5, -135), target: new THREE.Vector3(21.7, 3.0, -124.4), icon: '🔒' },
 };
 
+function getApproxNextPrayerInfo(now = new Date()) {
+  // Lightweight approximate solar prayer schedule around ~30°N (local device time, zero external API!)
+  const start = new Date(now.getFullYear(), 0, 0);
+  const doy = Math.floor((now - start) / 86400000);
+  const season = Math.sin(((doy - 80) / 365) * Math.PI * 2); // -1 winter .. +1 summer
+  const schedule = [
+    { name: 'الفجر',   mins: Math.round((4.85 - season * 0.65) * 60) },
+    { name: 'الظهر',   mins: Math.round((12.08 - season * 0.08) * 60) },
+    { name: 'العصر',   mins: Math.round((15.35 + season * 0.35) * 60) },
+    { name: 'المغرب',  mins: Math.round((17.85 + season * 0.95) * 60) },
+    { name: 'العشاء',  mins: Math.round((19.15 + season * 1.05) * 60) },
+  ];
+  const curMins = now.getHours() * 60 + now.getMinutes();
+  let next = schedule.find((s) => s.mins > curMins);
+  let diff = next ? (next.mins - curMins) : (schedule[0].mins + 1440 - curMins);
+  if (!next) next = schedule[0];
+  const hh = Math.floor(((next.mins % 1440) + 1440) % 1440 / 60);
+  const mm = ((next.mins % 60) + 60) % 60;
+  const ampm = hh >= 12 ? 'م' : 'ص';
+  const h12 = hh % 12 || 12;
+  const rh = Math.floor(diff / 60), rm = diff % 60;
+  return {
+    name: next.name,
+    timeStr: `${h12}:${String(mm).padStart(2, '0')} ${ampm}`,
+    remainingStr: rh > 0 ? `${rh}س ${rm}د` : `${rm} دقيقة`,
+  };
+}
+
 function selectLandmark(key) {
+  if (key === 'observatory') {
+    observatory?.open();
+    return;
+  }
   const cfg = LANDMARKS[key];
   if (!cfg) return;
   const info = (liveState.landmarks && liveState.landmarks[key]) || {};
@@ -7486,10 +7837,16 @@ function selectLandmark(key) {
   let title = `${cfg.icon} ${info.name || key}`;
   let namedBy = info.namedBy || 'متاح للتسمية';
   let subtitle = info.subtitle || '';
-  if (key === 'mosque' && !liveState.mosqueBuilt) {
-    title = '🕌 ساحة المسجد';
-    namedBy = 'متاح للتسمية';
-    subtitle = 'مستنية أوّل مؤسّس يبني المسجد باسمه';
+  let extraHtml = '';
+  if (key === 'mosque') {
+    if (!liveState.mosqueBuilt) {
+      title = '🕌 ساحة المسجد';
+      namedBy = 'متاح للتسمية';
+      subtitle = 'مستنية أوّل مؤسّس يبني المسجد باسمه';
+    } else {
+      const pr = getApproxNextPrayerInfo(new Date());
+      extraHtml = `📅 تأسّس في الحلقة 1 • أول معلم بُني على الجزيرة<br/>🕌 الصلاة القادمة (تقريبياً): <b>${pr.name}</b> بعد ${pr.remainingStr} <span style="white-space:nowrap;">(${pr.timeStr})</span>`;
+    }
   } else if (key === 'secret_vault') {
     const fx = Math.sin(secretVaultFacingAng), fz = Math.cos(secretVaultFacingAng);
     const rx = fz, rz = -fx;
@@ -7511,6 +7868,8 @@ function selectLandmark(key) {
   document.getElementById('lm-title').textContent = title;
   document.getElementById('lm-named-by').innerHTML = `🏷️ التسمية / المسؤول:&nbsp;${safeNamedBy}`;
   document.getElementById('lm-sub').textContent = subtitle;
+  const exEl = document.getElementById('lm-extra');
+  if (exEl) { exEl.innerHTML = extraHtml; exEl.style.display = extraHtml ? 'block' : 'none'; }
   document.getElementById('landmark-card').classList.add('open');
   flyTo(cfg.pos, cfg.target, 950);
 }
@@ -7543,6 +7902,8 @@ function showPlotCard(pl, focusedExtra = null, updateHash = true) {
   document.getElementById('pc-name').textContent = pl.name;
   document.getElementById('pc-handle').textContent = pl.handle;
   document.getElementById('pc-id').textContent = `بيت #${pl.id}`;
+  const epEl = document.getElementById('pc-episode');
+  if (epEl) epEl.textContent = `🎬 الحلقة ${Number(pl.episode || pl.joinedEp || 1)}`;
   document.getElementById('pc-role').textContent = `🛠️ ${pl.role || getDefaultRole(pl.id)}`;
   const lvInfo = getHouseLevel(pl);
   document.getElementById('pc-rank').textContent = lvInfo.trackLabel;
@@ -7656,16 +8017,28 @@ function flyToFrontOfPlot(pl) {
   flyTo(camP, tgt);
 }
 
+function getDirectHouseUrl(pl) {
+  if (!pl) return location.href;
+  const cleanU = (pl.handle || '').replace(/^@/, '').trim();
+  const base = `${location.origin}${location.pathname}`;
+  return cleanU ? `${base}?user=${encodeURIComponent(cleanU)}` : `${base}?house=${pl.id}`;
+}
+
 function applyUrlHash() {
-  const h = new URLSearchParams((location.hash || '').slice(1));
-  const u = (h.get('u') || '').trim().toLowerCase().replace(/^@/, '');
-  const n = Number(h.get('n') || 0);
+  const qs = new URLSearchParams(location.search || '');
+  const hs = new URLSearchParams((location.hash || '').slice(1));
+  const u = (qs.get('user') || qs.get('u') || hs.get('u') || '').trim().toLowerCase().replace(/^@/, '');
+  const n = Number(qs.get('house') || qs.get('n') || hs.get('n') || 0);
+  let target = null;
   if (u) {
-    const found = plotsData.find((p) => visiblePlotIds.has(p.id) && !extraOwnerByPlotId.has(p.id) && (p.handle || '').toLowerCase().replace(/^@/, '') === u);
-    if (found) showPlotCard(found, null, false);
+    target = plotsData.find((p) => visiblePlotIds.has(p.id) && !extraOwnerByPlotId.has(p.id) && (p.handle || '').toLowerCase().replace(/^@/, '') === u);
   } else if (n > 0) {
     const pl = basePlotsById.get(n);
-    if (pl && visiblePlotIds.has(pl.id)) showPlotCard(pl, null, false);
+    if (pl && visiblePlotIds.has(pl.id)) target = pl;
+  }
+  if (target) {
+    closeWelcomeOverlay?.();
+    showPlotCard(target, null, false);
   }
 }
 window.addEventListener('hashchange', applyUrlHash);
@@ -7682,18 +8055,22 @@ document.getElementById('pc-close').addEventListener('click', () => {
   markerMesh.visible = false;
   history.replaceState(null, '', location.pathname + location.search);
 });
-document.getElementById('pc-share')?.addEventListener('click', async () => {
+const copyHouseLinkHandler = async (btnEl) => {
   if (!selectedPlot) return;
-  const url = location.href;
+  const url = getDirectHouseUrl(selectedPlot);
   try {
-    if (navigator.share) await navigator.share({ title: `بيت ${selectedPlot.name} في جزيرة نظامي`, url });
-    else {
-      await navigator.clipboard.writeText(url);
-      const b = document.getElementById('pc-share');
-      if (b) { b.textContent = '✅ تم نسخ رابط بيتك'; setTimeout(() => { b.textContent = '🔗 شارك البيت'; }, 2200); }
+    await navigator.clipboard.writeText(url);
+    if (btnEl) {
+      const prev = btnEl.textContent;
+      btnEl.textContent = '✅ تم النسخ';
+      setTimeout(() => { btnEl.textContent = prev; }, 2200);
     }
-  } catch {}
-});
+  } catch {
+    if (navigator.share) { try { await navigator.share({ title: `بيتي رقم #${selectedPlot.id} في جزيرة نظامي`, url }); } catch {} }
+  }
+};
+document.getElementById('pc-copy-link')?.addEventListener('click', (e) => copyHouseLinkHandler(e.currentTarget));
+document.getElementById('pc-share')?.addEventListener('click', (e) => copyHouseLinkHandler(e.currentTarget));
 document.getElementById('pc-prev').addEventListener('click', () => {
   if (!selectedPlot) return;
   const ids = [...visiblePlotIds].filter((id) => !extraOwnerByPlotId.has(id)).sort((a, b) => a - b);
@@ -7908,8 +8285,8 @@ async function openIsolatedStoryCard(pl) {
   ctx.fillStyle = glow; ctx.fillRect(0, 270, W, 1020);
 
   ctx.fillStyle = '#FFE8A3';
-  ctx.font = '900 56px Cairo, sans-serif';
-  ctx.fillText('جزيرة نظامي', W / 2, 315);
+  ctx.font = '900 48px Cairo, sans-serif';
+  ctx.fillText(`بيتي رقم #${pl.id} في جزيرة نظامي`, W / 2, 315);
 
   // Offscreen 3D Pedestal Render (880×880)
   const pic = renderIsolatedHousePedestal(pl, 880);
@@ -7935,29 +8312,30 @@ async function openIsolatedStoryCard(pl) {
   ctx.font = '800 26px Cairo, sans-serif';
   ctx.fillText('karim-nizamy.github.io/Nizamy/island', W / 2, 1568);
 
-  const dataUrl = cv.toDataURL('image/jpeg', 0.92);
+  const dataUrl = cv.toDataURL('image/png');
   img.src = dataUrl;
   loadingEl.style.display = 'none';
   storyImgReady = true;
 
-  const fname = `nizamy_island_${pl.id}.jpg`;
+  const fname = `nizamy_house_${pl.id}_story.png`;
   const dlLink = document.getElementById('story-download');
   if (dlLink) { dlLink.href = dataUrl; dlLink.download = fname; }
 
   document.getElementById('story-share').onclick = async () => {
     try {
       const blob = await (await fetch(dataUrl)).blob();
-      const file = new File([blob], fname, { type: 'image/jpeg' });
+      const file = new File([blob], fname, { type: 'image/png' });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: `بيتي في جزيرة نظامي #${pl.id}` });
+        await navigator.share({ files: [file], title: `بيتي رقم #${pl.id} في جزيرة نظامي` });
       } else if (navigator.share) {
-        await navigator.share({ title: `بيتي في جزيرة نظامي #${pl.id}`, url: location.href });
+        await navigator.share({ title: `بيتي رقم #${pl.id} في جزيرة نظامي`, url: getDirectHouseUrl(pl) });
       } else {
-        await navigator.clipboard.writeText(location.href);
+        await navigator.clipboard.writeText(getDirectHouseUrl(pl));
         document.getElementById('story-share').textContent = '✅ تم نسخ الرابط';
       }
     } catch {}
   };
+  return dataUrl;
 }
 
 document.getElementById('pc-story').addEventListener('click', () => openIsolatedStoryCard(selectedPlot));
@@ -8495,7 +8873,8 @@ canvas.addEventListener('pointerup', (e) => {
     const ex = extraOwnerByPlotId.get(bestBuilding.pl.id);
     showPlotCard(ex ? ex.ownerPlot : bestBuilding.pl, ex ? ex.extra : null);
   } else if (bestLandmark?.key) {
-    selectLandmark(bestLandmark.key);
+    if (bestLandmark.key.startsWith('egg_')) discoverEasterEgg(bestLandmark.key);
+    else selectLandmark(bestLandmark.key);
   }
 });
 window.addEventListener('pointermove', (e) => {
@@ -8557,6 +8936,8 @@ joy.addEventListener('pointercancel', releaseJoy);
 // ---------------------------------------------------------------------------
 let audioCtx = null, soundEnabled = true;
 let masterGain = null, oceanGain = null, wfGain = null, rainGain = null;
+let seagullAudioBuf = null;
+let lastBirdStartleAudioAt = -10;
 const stepBuffers = { stone: [], grass: [], wood: [], rock: [], water: [] };
 const lastStepIdx = {};
 
@@ -8584,7 +8965,83 @@ async function loadFootstepBuffers() {
       } catch {}
     })());
   }
+  if (!seagullAudioBuf) {
+    tasks.push((async () => {
+      try {
+        const resp = await fetch('./assets/sfx/seagull_distant.ogg');
+        if (resp.ok) seagullAudioBuf = await audioCtx.decodeAudioData(await resp.arrayBuffer());
+      } catch {}
+    })());
+  }
   await Promise.all(tasks);
+}
+
+// Calm distant REAL recorded seagull call (0% music, ZERO OscillatorNode!)
+function playDistantSeagull(vol = 0.048) {
+  if (!audioCtx || !soundEnabled || audioCtx.state !== 'running' || !masterGain || !seagullAudioBuf) return;
+  const src = audioCtx.createBufferSource();
+  src.buffer = seagullAudioBuf;
+  src.playbackRate.value = 0.94 + Math.random() * 0.12;
+  const lp = audioCtx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = 2500;
+  const g = audioCtx.createGain();
+  g.gain.value = vol;
+  src.connect(lp).connect(g).connect(masterGain);
+  src.start();
+}
+
+// Soft wing-flutter burst (filtered warm noise ONLY, 0% music)
+function playWingFlutter() {
+  if (!audioCtx || !soundEnabled || audioCtx.state !== 'running' || !masterGain) return;
+  const buf = ensureWarmNoiseBuffer();
+  if (!buf) return;
+  const now = audioCtx.currentTime;
+  for (let i = 0; i < 2; i++) {
+    const t = now + i * 0.085;
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+    const bp = audioCtx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(520 + i * 90, t);
+    bp.Q.setValueAtTime(1.1, t);
+    const g = audioCtx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.036, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+    src.connect(bp).connect(g).connect(masterGain);
+    src.start(t, 0.01, 0.12);
+  }
+}
+
+// Natural distant thunder rumble (filtered brown noise sweep — 0% music!)
+function playThunderRumble() {
+  if (!audioCtx || !soundEnabled || audioCtx.state !== 'running' || !masterGain) return;
+  const len = Math.floor(audioCtx.sampleRate * 3.4);
+  const tBuf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+  const td = tBuf.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < len; i++) {
+    const w = Math.random() * 2 - 1;
+    last = (last + 0.022 * w) / 1.022;
+    td[i] = last * 3.6;
+  }
+  const now = audioCtx.currentTime;
+  const src = audioCtx.createBufferSource();
+  src.buffer = tBuf;
+  const lp = audioCtx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.setValueAtTime(145, now);
+  lp.frequency.exponentialRampToValueAtTime(48, now + 3.0);
+  const g = audioCtx.createGain();
+  g.gain.setValueAtTime(0.0001, now);
+  g.gain.linearRampToValueAtTime(0.24, now + 0.16);
+  g.gain.exponentialRampToValueAtTime(0.075, now + 0.85);
+  g.gain.linearRampToValueAtTime(0.14, now + 1.15);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 3.25);
+  src.connect(lp).connect(g).connect(masterGain);
+  src.start(now);
+  src.stop(now + 3.35);
 }
 
 function playWaterSplash() {
@@ -8783,9 +9240,22 @@ document.getElementById('audio-btn').addEventListener('click', async (e) => {
 // 11. Main Animation Loop
 // ---------------------------------------------------------------------------
 const clock = new THREE.Clock();
+function pauseRenderLoop() {
+  renderLoopPaused = true;
+  if (animRafId !== null) { cancelAnimationFrame(animRafId); animRafId = null; }
+}
+function resumeRenderLoop() {
+  if (!renderLoopPaused && animRafId !== null) return;
+  renderLoopPaused = false;
+  clock.getDelta();
+  animRafId = requestAnimationFrame(animate);
+}
 function animate() {
-  requestAnimationFrame(animate);
+  animRafId = null;
+  if (renderLoopPaused) return;
+  animRafId = requestAnimationFrame(animate);
   if (isTabHidden) return;
+  renderFrameCount++;
   const dt = Math.min(0.05, clock.getDelta());
   const elapsed = clock.elapsedTime;
   oceanUniforms.uTime.value = elapsed;
@@ -8818,10 +9288,24 @@ function animate() {
     }
   }
   flagObjs.forEach((fl, i) => { fl.rotation.y = Math.sin(elapsed * 3.8 * windMult + i) * 0.22 * Math.min(1.8, windMult); });
-  palmObjs.forEach((p) => { p.obj.rotation.z = p.baseZ + Math.sin(elapsed * 1.2 * windMult + p.ph) * 0.028 * Math.min(2.0, windMult); });
+  const swayAmp = (activeWeather === 'storm' || activeSkyMood === 'storm') ? 0.062 : (activeWeather === 'rain' ? 0.042 : 0.028);
+  palmObjs.forEach((p) => {
+    const gust = Math.sin(elapsed * 1.15 * windMult + p.ph) + 0.42 * Math.sin(elapsed * 2.55 * windMult + p.ph * 1.7);
+    p.obj.rotation.z = p.baseZ + gust * swayAmp;
+    p.obj.rotation.x = (p.baseX || 0) + gust * swayAmp * 0.62;
+  });
   for (let i = 0; i < breezeFoliageObjs.length; i++) {
     const bf = breezeFoliageObjs[i];
-    bf.obj.rotation.z = bf.baseZ + Math.sin(elapsed * 1.45 * windMult + bf.ph) * bf.amp * Math.min(2.0, windMult);
+    if (bf.baseX === undefined) bf.baseX = bf.obj.rotation.x;
+    const gust = Math.sin(elapsed * 1.45 * windMult + bf.ph) + 0.35 * Math.sin(elapsed * 2.8 * windMult + bf.ph * 1.4);
+    bf.obj.rotation.z = bf.baseZ + gust * bf.amp * Math.min(2.4, windMult);
+    bf.obj.rotation.x = bf.baseX + gust * bf.amp * 0.55 * Math.min(2.4, windMult);
+  }
+  for (let i = 0; i < coastalMistSprites.length; i++) {
+    const sp = coastalMistSprites[i];
+    if (!sp.visible) continue;
+    sp.position.x = sp.userData.baseX + Math.sin(elapsed * 0.045 + sp.userData.ph) * 14.0;
+    sp.position.y = sp.userData.baseY + Math.cos(elapsed * 0.08 + sp.userData.ph) * 0.45;
   }
   if (cloudLayerGroup.visible) {
     for (let i = 0; i < cloudLayerGroup.children.length; i++) {
@@ -8854,11 +9338,23 @@ function animate() {
       else if (Math.hypot(rx, rz) > shoreRAt(Math.atan2(-rz, rx)) + 1.5) spawnRipple(rx, rz, 0.06, 2.6);
     }
   }
+  const mistNightTint = currentCityOn > 0.45 ? '#617F96' : '#E8F8FF';
+  const mistDayMult = 1.0 - currentCityOn * 0.48;
   for (let i = 0; i < waterfallMistSprites.length; i++) {
     const sp = waterfallMistSprites[i];
+    if (!sp.visible) continue;
     const u = sp.userData;
-    sp.position.y = u.baseY + Math.sin(elapsed * 1.1 + u.ph) * 0.35;
-    sp.material.opacity = u.baseOp * (0.78 + 0.28 * Math.sin(elapsed * 1.8 + u.ph));
+    const life = (elapsed * u.spd + u.ph) % 1.0;
+    const env = Math.sin(life * Math.PI);
+    sp.position.set(
+      u.baseX + u.driftX * life + Math.sin(elapsed * 0.7 + u.ph * 6.2) * 0.35,
+      u.baseY + u.riseH * life,
+      u.baseZ + Math.cos(elapsed * 0.6 + u.ph * 4.5) * 0.28
+    );
+    const sc = THREE.MathUtils.lerp(u.s0, u.s1, life);
+    sp.scale.set(sc * 1.25, sc * 0.85, 1);
+    sp.material.color.set(mistNightTint);
+    sp.material.opacity = u.baseOp * env * mistDayMult;
   }
   if (lighthouseBeamGroup && voteStructs.lighthouse.visible) {
     lighthouseBeamGroup.rotation.y = elapsed * 0.55;
@@ -8867,18 +9363,26 @@ function animate() {
   updateWalkableHouses(dt);
   updateSecretVault(dt, elapsed);
   updateMountainStairLight(elapsed);
-  // Subtle distant storm lightning flash when skyMood or weather === 'storm'
+  updateEasterEggsAndSummitPrompt(elapsed);
+  // Day/night-safe distant storm lightning flash + delayed natural thunder rumble
   if (activeSkyMood === 'storm' || activeWeather === 'storm') {
     if (elapsed >= nextLightningAt) {
-      stormFlash = 0.85;
-      nextLightningAt = elapsed + 5.2 + Math.random() * 4.0;
+      stormFlash = 0.90;
+      nextLightningAt = elapsed + 5.8 + Math.random() * 4.4;
+      pendingThunderAt = elapsed + 0.35 + Math.random() * 0.55;
+    }
+    if (pendingThunderAt > 0 && elapsed >= pendingThunderAt) {
+      pendingThunderAt = -1;
+      playThunderRumble();
     }
     if (stormFlash > 0.01) {
-      stormFlash = Math.max(0, stormFlash - dt * 3.4);
-      hemiLight.intensity = 0.46 + stormFlash * 0.65;
-      skyUniforms.uMidColor.value.set('#1C314F').lerp(_c2.set('#7AA2D6'), stormFlash * 0.55);
-      skyUniforms.uHorizonColor.value.set('#334D6B').lerp(_c2.set('#96B8E0'), stormFlash * 0.48);
+      stormFlash = Math.max(0, stormFlash - dt * 3.2);
+      hemiLight.intensity = stormBaseHemi + stormFlash * 0.75;
+      skyUniforms.uMidColor.value.copy(stormBaseMidCol).lerp(_c2.set('#89B0DE'), stormFlash * 0.55);
+      skyUniforms.uHorizonColor.value.copy(stormBaseHorCol).lerp(_c2.set('#A8C8EC'), stormFlash * 0.48);
     }
+  } else {
+    pendingThunderAt = -1;
   }
 
   // Continuous parabolic fountain water streams + expanding basin ripples (visible fountains only)
@@ -8921,7 +9425,11 @@ function animate() {
   if (gullGroup.visible) {
     gulls.forEach((g) => {
       const u = g.userData, a = u.ph + elapsed * u.spd;
-      g.position.set(Math.cos(a) * u.rad, u.alt + Math.sin(elapsed * 1.5 + u.ph) * 2.1, u.cy + Math.sin(a) * u.rad * 0.78);
+      g.position.set(
+        (u.cx || 0) + Math.cos(a) * u.rad,
+        u.alt + Math.sin(elapsed * 1.5 + u.ph) * 2.1,
+        u.cy + Math.sin(a) * u.rad * 0.78
+      );
       g.rotation.y = Math.atan2(-Math.sin(a) * u.spd, Math.cos(a) * 0.78 * u.spd);
       g.rotation.z = u.spd > 0 ? 0.18 : -0.18;
       // Smooth periodic flap mixed with gentle glides
@@ -8930,6 +9438,76 @@ function animate() {
       u.leftWing.rotation.z = -flap;
       u.rightWing.rotation.z = flap;
     });
+    if (soundEnabled && audioCtx?.state === 'running' && activeWeather !== 'rain' && activeWeather !== 'storm' && currentCityOn < 0.55 && elapsed >= nextAmbientGullAt) {
+      nextAmbientGullAt = elapsed + 16.0 + Math.random() * 12.0;
+      playDistantSeagull(0.045);
+    }
+  }
+
+  // Perched birds: idle head sway -> startle on proximity -> circle overhead -> descend & re-perch
+  if (perchedBirdGroup.visible && perchedBirds.length) {
+    const checkNear = walkMode || sailingMode || camera.position.y < 24.0;
+    for (let i = 0; i < perchedBirds.length; i++) {
+      const b = perchedBirds[i];
+      const dCam = Math.hypot(camera.position.x - b.home.x, camera.position.z - b.home.z);
+      if (b.state === 'perched') {
+        b.group.position.copy(b.home);
+        b.group.rotation.set(0, b.homeYaw + Math.sin(elapsed * 0.9 + b.ph) * 0.12, 0);
+        b.leftWing.scale.set(0.32, 0.45, 0.85);
+        b.rightWing.scale.set(0.32, 0.45, 0.85);
+        b.leftWing.rotation.set(0.12, 0, 1.18);
+        b.rightWing.rotation.set(0.12, 0, -1.18);
+        if (checkNear && dCam < 11.5) {
+          b.state = 'circling';
+          b.flightTimer = 0;
+          b.orbitAng = Math.atan2(b.group.position.z - b.home.z, b.group.position.x - b.home.x);
+          if (elapsed - lastBirdStartleAudioAt > 2.2) {
+            lastBirdStartleAudioAt = elapsed;
+            playWingFlutter();
+            playDistantSeagull(0.052);
+          }
+        }
+      } else if (b.state === 'circling') {
+        b.flightTimer += dt;
+        b.orbitAng += dt * 0.85 * b.orbitDir;
+        const riseT = Math.min(1, b.flightTimer / 2.2);
+        const rad = THREE.MathUtils.lerp(0.8, b.orbitRad, riseT);
+        const tx = b.home.x + Math.cos(b.orbitAng) * rad;
+        const tz = b.home.z + Math.sin(b.orbitAng) * rad;
+        const ty = b.home.y + b.orbitAlt * (1 - Math.pow(1 - riseT, 2)) + Math.sin(elapsed * 2.2 + b.ph) * 0.85;
+        const prevX = b.group.position.x, prevZ = b.group.position.z;
+        b.group.position.lerp(_v1.set(tx, ty, tz), Math.min(1, dt * 4.0));
+        const dx = b.group.position.x - prevX, dz = b.group.position.z - prevZ;
+        if (dx * dx + dz * dz > 1e-5) b.group.rotation.y = Math.atan2(dx, dz);
+        b.group.rotation.z = b.orbitDir * 0.22;
+        const wingOpen = Math.min(1, b.flightTimer / 0.35);
+        const ws = THREE.MathUtils.lerp(0.32, 1.35, wingOpen);
+        b.leftWing.scale.set(ws, 1, 1);
+        b.rightWing.scale.set(ws, 1, 1);
+        const flap = Math.sin(elapsed * (riseT < 0.7 ? 10.5 : 5.6) + b.ph) * 0.56;
+        b.leftWing.rotation.set(0, 0, -flap);
+        b.rightWing.rotation.set(0, 0, flap);
+        if (b.flightTimer > b.circleDuration && dCam > 14.0) {
+          b.state = 'landing';
+        }
+      } else if (b.state === 'landing') {
+        const distHome = b.group.position.distanceTo(b.home);
+        b.group.position.lerp(b.home, Math.min(1, dt * 1.4));
+        const dx = b.home.x - b.group.position.x, dz = b.home.z - b.group.position.z;
+        if (dx * dx + dz * dz > 1e-4) b.group.rotation.y = Math.atan2(dx, dz);
+        b.group.rotation.z = THREE.MathUtils.lerp(b.group.rotation.z, 0, Math.min(1, dt * 3));
+        const ws = THREE.MathUtils.lerp(0.32, 1.35, Math.min(1, distHome / 3.0));
+        b.leftWing.scale.set(ws, 1, 1);
+        b.rightWing.scale.set(ws, 1, 1);
+        const flap = Math.sin(elapsed * 6.8 + b.ph) * 0.34 * Math.min(1, distHome / 6.0);
+        b.leftWing.rotation.set(0, 0, -flap);
+        b.rightWing.rotation.set(0, 0, flap);
+        if (distHome < 0.28) {
+          b.state = 'perched';
+          b.group.position.copy(b.home);
+        }
+      }
+    }
   }
 
   // Update shallow-water ripples (sea, river, pool & rain)
@@ -8956,7 +9534,9 @@ function animate() {
     if (t >= 1) camAnim = null;
   }
 
-  if (walkMode) {
+  if (observatory?.isOpen()) {
+    // Real 3D Summit Telescope owns camera orientation & FOV zoom!
+  } else if (walkMode) {
     _vFwd.set(-Math.sin(walkYaw), 0, -Math.cos(walkYaw));
     _vRight.set(Math.cos(walkYaw), 0, -Math.sin(walkYaw));
     const mvF = (walkKeys.KeyW || walkKeys.ArrowUp ? 1 : 0) - (walkKeys.KeyS || walkKeys.ArrowDown ? 1 : 0) - joyVec.y;
@@ -9416,7 +9996,7 @@ function animate() {
     const waterBoost = (walkMode && playerInWater) ? 1.85 : 1.0;
     oceanGain.gain.setTargetAtTime((0.06 + 0.06 * (1 - Math.min(1, distShore / 180))) * swell * waterBoost, audioCtx.currentTime, 0.2);
     if (rainGain) {
-      const rTgt = (activeWeather === 'storm' || activeSkyMood === 'storm') ? 0.135 : (activeWeather === 'rain' ? 0.075 : 0.0);
+      const rTgt = (activeWeather === 'storm' || activeSkyMood === 'storm') ? 0.088 : (activeWeather === 'rain' ? 0.055 : 0.0);
       rainGain.gain.setTargetAtTime(rTgt, audioCtx.currentTime, 0.35);
     }
     if (boatWakeGain) {
@@ -9429,13 +10009,14 @@ function animate() {
     }
   }
 
+  observatory?.update(dt, elapsed, currentNightMix, activeSkyMood === 'storm' || activeWeather === 'storm');
   renderer.render(scene, camera);
   nameplateFrameCounter++;
   const npSkip = qualityMode === 'low' ? 2 : (isTouchDevice() ? 2 : 1);
-  if (nameplateFrameCounter % npSkip === 0) {
+  if (!observatory?.isOpen() && nameplateFrameCounter % npSkip === 0) {
     updateFloatingNameplates();
   }
-  if (minimapOpen && walkMode) {
+  if ((minimapOpen && walkMode) || document.body.classList.contains('minimap-visible')) {
     const nowM = performance.now();
     if (nowM - minimapLastDraw > 66) {
       minimapLastDraw = nowM;
@@ -9838,6 +10419,50 @@ window.__setWeather = (w) => {
   applyEnvironment();
   renderer.render(scene, camera);
 };
+window.__setPreviewEnv = ({ hour, weather, skyMood } = {}) => {
+  if (typeof skyMood === 'string') activeSkyMood = skyMood;
+  if (typeof weather === 'string') { worldState.weather = weather; activeWeather = weather; lastAppliedWeather = weather; }
+  if (Number.isFinite(hour)) { activeSkyMood = 'day'; applyTimeOfDay(hour); syncTimeUI(hour); }
+  else if (typeof skyMood === 'string') { applySkyMood(skyMood); }
+  applyWeatherModifier();
+  renderer.render(scene, camera);
+};
+window.__getBirdState = () => ({
+  soaringCount: gulls.length,
+  soaringVisible: gullGroup.visible,
+  perchedVisible: perchedBirdGroup.visible,
+  perched: perchedBirds.map((b) => ({
+    label: b.label,
+    state: b.state,
+    pos: b.group.position.toArray().map((n) => Number(n.toFixed(2))),
+    home: b.home.toArray().map((n) => Number(n.toFixed(2))),
+  })),
+});
+window.__startlePerchedBirds = (label = null) => {
+  let triggered = 0;
+  for (const b of perchedBirds) {
+    if (!label || b.label === label) {
+      if (b.state === 'perched') {
+        b.state = 'circling';
+        b.flightTimer = 0;
+        triggered++;
+      }
+    }
+  }
+  return triggered;
+};
+window.__getAtmosphereState = () => ({
+  weather: activeWeather,
+  skyMood: activeSkyMood,
+  hour: Number(currentHour.toFixed(2)),
+  fogDensity: Number(scene.fog.density.toFixed(5)),
+  lanternHaloOpacity: Number(lanternHaloMat.opacity.toFixed(3)),
+  cloudVisible: cloudLayerGroup.visible,
+  rainVisible: rainSystem.visible,
+  waterfallMistCount: waterfallMistSprites.length,
+  coastalMistOpacity: coastalMistSprites[0] ? Number(coastalMistSprites[0].material.opacity.toFixed(3)) : 0,
+  wetMaterials: wetSurfaceMats.map((e) => ({ name: e.mat.name, roughness: Number(e.mat.roughness.toFixed(3)), dryRough: Number(e.dryRough.toFixed(3)) })),
+});
 window.__getSummitPos = () => ({ ...mountainSummitPos });
 window.__getMountainTrailStart = () => ({ ...mountainTrailStart });
 window.__getRiverSamplePoint = () => {
@@ -10241,6 +10866,10 @@ function drawMiniMap() {
   // Grand Mosque marker
   ctx.fillStyle = '#0BE78A';
   ctx.beginPath(); ctx.arc(cx, cy, 5.5, 0, Math.PI * 2); ctx.fill();
+  // Observatory Telescope marker on mountain summit
+  ctx.fillStyle = '#38BDF8';
+  ctx.strokeStyle = '#FFE8A3'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(cx + ms.x * scale, cy + ms.z * scale, 5.0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   // Secret Vault '?' marker behind mountain
   const vx = cx + secretVaultPos.x * scale, vy = cy + secretVaultPos.z * scale;
   ctx.fillStyle = '#FABE23';
@@ -10274,6 +10903,7 @@ function getFullMapPins() {
     { key: 'mosque', label: 'المسجد', icon: '🕌', x: 0, z: 0, color: '#0BE78A' },
     { key: 'pier', label: 'المرسى', icon: '⚓', x: 0, z: 146, color: '#C99862' },
     { key: 'mountain', label: 'القمة', icon: '⛰️', x: ms.x, z: ms.z, color: '#A89886' },
+    { key: 'observatory', label: 'المرصد', icon: '🔭', x: ms.x + 8, z: ms.z - 6, color: '#38BDF8' },
     { key: 'secret_vault', label: 'المخبأ', icon: secretVaultUnlocked ? '◆' : '؟', x: secretVaultPos.x, z: secretVaultPos.z, color: '#FABE23' },
   ];
   if (myPlotId && basePlotsById.has(myPlotId)) {
@@ -10389,6 +11019,7 @@ function toggleFullMap(open) {
 function jumpFromMap(key) {
   toggleFullMap(false);
   if (key === 'home') { handleMyHomeAction(false); return; }
+  if (key === 'observatory') { observatory?.open(); return; }
   if (walkMode) {
     if (key === 'mosque') {
       const g = sampleGround(0, 14, 12.0);
@@ -10494,6 +11125,7 @@ const closeWelcomeOverlay = () => {
   try { localStorage.setItem('nizamy_welcomed_v1', '1'); } catch {}
   document.getElementById('welcome-overlay')?.classList.remove('open');
   if (storyProgTimer) { clearInterval(storyProgTimer); storyProgTimer = null; }
+  resumeRenderLoop();
 };
 const handleWelcomeEnter = () => {
   const inp = document.getElementById('welcome-user-input');
@@ -10522,22 +11154,94 @@ const initStoryScrollytelling = () => {
   if (!ov || storyInitDone) return;
   storyInitDone = true;
   const fill = document.getElementById('story-timeline-fill');
+  const topFill = document.getElementById('story-top-progress-fill');
+  const floatEnter = document.getElementById('welcome-floating-enter');
+  const dots = [...ov.querySelectorAll('.story-dot')];
+  const sectionIds = ['story-hero', 'story-ch1', 'story-ch2', 'story-ch3', 'story-ch4', 'story-ch5'];
   const wrap = document.getElementById('story-chapters-wrap');
   const revealEls = ov.querySelectorAll('.story-chapter, .story-finale');
 
+  let maxScrollCached = Math.max(1, ov.scrollHeight - ov.clientHeight);
+  const refreshMaxScroll = () => { maxScrollCached = Math.max(1, ov.scrollHeight - ov.clientHeight); };
+  window.addEventListener('resize', refreshMaxScroll, { passive: true });
+  if ('ResizeObserver' in window) {
+    const ro = new ResizeObserver(refreshMaxScroll);
+    if (wrap) ro.observe(wrap);
+  }
+  let scrollRafPending = false;
+  let lastFloatShown = false;
+  const applyScrollVisuals = () => {
+    scrollRafPending = false;
+    const st = ov.scrollTop;
+    const ratio = THREE.MathUtils.clamp(st / maxScrollCached, 0, 1);
+    if (fill) fill.style.transform = `scaleY(${ratio.toFixed(3)})`;
+    if (topFill) topFill.style.transform = `scaleX(${ratio.toFixed(3)})`;
+    const shouldFloat = st > 220;
+    if (floatEnter && shouldFloat !== lastFloatShown) {
+      lastFloatShown = shouldFloat;
+      floatEnter.classList.toggle('show', shouldFloat);
+    }
+  };
   const updateTimeline = () => {
-    if (!fill || !wrap) return;
-    const maxScroll = Math.max(1, ov.scrollHeight - ov.clientHeight);
-    const pct = THREE.MathUtils.clamp((ov.scrollTop / maxScroll) * 100, 0, 100);
-    fill.style.height = `${pct.toFixed(1)}%`;
-    // Reveal fallback for fast/programmatic scroll jumps
-    const ovRect = ov.getBoundingClientRect();
-    revealEls.forEach((el) => {
-      const r = el.getBoundingClientRect();
-      if (r.top < ovRect.bottom - 40) el.classList.add('is-visible');
-    });
+    if (scrollRafPending) return;
+    scrollRafPending = true;
+    requestAnimationFrame(applyScrollVisuals);
   };
   ov.addEventListener('scroll', updateTimeline, { passive: true });
+  if ('IntersectionObserver' in window) {
+    const dotIo = new IntersectionObserver((entries) => {
+      entries.forEach((en) => {
+        if (!en.isIntersecting) return;
+        const idx = sectionIds.indexOf(en.target.id);
+        if (idx >= 0) dots.forEach((d, di) => d.classList.toggle('active', di === idx));
+      });
+    }, { root: ov, rootMargin: '-32% 0px -48% 0px', threshold: 0.01 });
+    sectionIds.forEach((sid) => {
+      const sec = document.getElementById(sid);
+      if (sec) dotIo.observe(sec);
+    });
+  }
+  dots.forEach((d) => {
+    d.addEventListener('click', () => {
+      const target = document.getElementById(d.dataset.scrollTarget);
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  });
+
+  // Live Golden Nameplate Preview inside Hero as visitor types!
+  const uInp = document.getElementById('welcome-user-input');
+  const wnpSign = document.getElementById('wnp-sign');
+  const wnpStatus = document.getElementById('wnp-status');
+  const syncNameplatePreview = () => {
+    const raw = (uInp?.value || '').trim().replace(/^@/, '');
+    if (!raw) {
+      if (wnpSign) wnpSign.textContent = '🏡 @اسمك_هنا';
+      if (wnpStatus) wnpStatus.textContent = 'معاينة حية قبل الدخول';
+      return;
+    }
+    const found = findPlotByQuery(raw);
+    if (found) {
+      if (wnpSign) wnpSign.textContent = `${found.id <= 125 ? '👑' : '🏡'} ${found.handle}`;
+      if (wnpStatus) wnpStatus.textContent = `بيت #${found.id} موجود!`;
+    } else {
+      if (wnpSign) wnpSign.textContent = `✨ @${raw}`;
+      if (wnpStatus) wnpStatus.textContent = 'لافتة مقترحة لبيتك';
+    }
+  };
+  uInp?.addEventListener('input', syncNameplatePreview);
+
+  // Day / Night interactive theme toggle inside Welcome Story
+  const themeBtn = document.getElementById('welcome-theme-toggle');
+  const ch1Img = document.getElementById('story-ch1-main-img');
+  const ch1Cap = document.getElementById('story-ch1-main-cap');
+  themeBtn?.addEventListener('click', () => {
+    const next = ov.dataset.theme === 'day' ? 'night' : 'day';
+    ov.dataset.theme = next;
+    themeBtn.textContent = next === 'day' ? '☀️ نهار' : '🌙 ليل';
+    if (ch1Img) ch1Img.src = next === 'day' ? './assets/story/story_ch1_day.webp' : './assets/story/story_ch1_night.webp';
+    if (ch1Cap) ch1Cap.textContent = next === 'day' ? 'الجزيرة صباحاً وسط المحيط' : 'ليلة العاصفة والنيزك';
+  });
+
   if ('IntersectionObserver' in window) {
     const io = new IntersectionObserver((entries) => {
       entries.forEach((en) => { if (en.isIntersecting) en.target.classList.add('is-visible'); });
@@ -10572,10 +11276,190 @@ const openWelcomeStory = () => {
   const ov = document.getElementById('welcome-overlay');
   if (ov) { ov.classList.add('open'); ov.scrollTop = 0; }
   initStoryScrollytelling();
+  pauseRenderLoop();
 };
 document.getElementById('welcome-enter-btn')?.addEventListener('click', handleWelcomeEnter);
 document.getElementById('story-top-enter-btn')?.addEventListener('click', handleWelcomeEnter);
 document.getElementById('welcome-finale-enter-btn')?.addEventListener('click', handleWelcomeEnter);
+document.getElementById('welcome-floating-enter')?.addEventListener('click', handleWelcomeEnter);
+
+// Unified 3D Live Astronomical Observatory (lives inside main THREE.Scene — ZERO second WebGL context!)
+const observatory = createObservatory({
+  THREE,
+  scene,
+  camera,
+  getSummitPos: () => mountainSummitPos,
+  getTelescopeMesh: () => summitTelescopeGroup,
+  getNightMix: () => currentNightMix,
+  getIsStorm: () => activeSkyMood === 'storm' || activeWeather === 'storm',
+  getCurrentHour: () => currentHour,
+  setNightMode: () => {
+    manualTimeOverride = true;
+    activeSkyMood = 'night';
+    applyTimeOfDay(22.0);
+    applyWeatherModifier();
+    syncTimeUI(22.0);
+  },
+  getTsunamiDir: () => TSUNAMI_DIR,
+  getTsunamiDay: () => Math.max(1, Number(worldState?.tsunamiDay) || 7),
+  onOpenStateChange: (open) => {
+    if (open) {
+      controls.enabled = false;
+      resumeRenderLoop();
+    } else {
+      controls.enabled = !walkMode && !sailingMode;
+    }
+  },
+});
+window.__observatory = observatory;
+window.__openObservatory = (tgt = null) => observatory.open(tgt);
+window.__closeObservatory = () => observatory.close();
+document.getElementById('open-observatory-btn')?.addEventListener('click', () => { closeToolsDrawer(); observatory.open(); });
+document.getElementById('observatory-prompt-btn')?.addEventListener('click', () => observatory.open());
+
+// Cinematic Auto-Tour (stops immediately on any user touch/click/wheel/key!)
+let autoTourActive = false;
+let autoTourIdx = 0;
+let autoTourTimer = null;
+const AUTO_TOUR_STOPS = [
+  { key: 'mosque', label: '🕌 المسجد الكبير' },
+  { key: 'waterfall', label: '💧 الشلال والنهر' },
+  { key: 'mountain', label: '⛰️ السلم الحلزوني والمرصد الفلكي' },
+  { key: 'pier', label: '⚓ المرسى والمراكب' },
+  { key: 'secret_vault', label: '🔒 النفق السري خلف الجبل' },
+];
+function stopAutoTour() {
+  if (!autoTourActive) return;
+  autoTourActive = false;
+  if (autoTourTimer) { clearTimeout(autoTourTimer); autoTourTimer = null; }
+  document.getElementById('autotour-pill')?.classList.remove('open');
+}
+function stepAutoTour() {
+  if (!autoTourActive) return;
+  const st = AUTO_TOUR_STOPS[autoTourIdx % AUTO_TOUR_STOPS.length];
+  autoTourIdx++;
+  const lbl = document.getElementById('autotour-label');
+  if (lbl) lbl.textContent = `🎬 جولة سينمائية: ${st.label}`;
+  selectLandmark(st.key);
+  autoTourTimer = setTimeout(stepAutoTour, 5200);
+}
+function startAutoTour() {
+  closeToolsDrawer();
+  autoTourActive = true;
+  autoTourIdx = 0;
+  document.getElementById('autotour-pill')?.classList.add('open');
+  stepAutoTour();
+}
+document.getElementById('start-autotour-btn')?.addEventListener('click', (e) => { e.stopPropagation(); startAutoTour(); });
+document.getElementById('autotour-stop-btn')?.addEventListener('click', stopAutoTour);
+window.addEventListener('pointerdown', (e) => {
+  if (autoTourActive && !e.target.closest?.('#start-autotour-btn') && !e.target.closest?.('#autotour-pill')) stopAutoTour();
+}, { passive: true });
+window.addEventListener('wheel', () => { if (autoTourActive) stopAutoTour(); }, { passive: true });
+window.addEventListener('keydown', (e) => {
+  if (autoTourActive) stopAutoTour();
+  if (walkMode && (e.code === 'KeyF') && document.getElementById('observatory-prompt-btn')?.classList.contains('open')) {
+    observatory.open();
+  }
+});
+document.getElementById('drone-minimap-btn')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const vis = document.body.classList.toggle('minimap-visible');
+  minimapOpen = vis || walkMode;
+  if (vis) drawMiniMap();
+});
+window.__startAutoTour = startAutoTour;
+window.__stopAutoTour = stopAutoTour;
+window.__toggleMiniMap = (force = null) => {
+  const next = force === null ? !document.body.classList.contains('minimap-visible') : Boolean(force);
+  document.body.classList.toggle('minimap-visible', next);
+  minimapOpen = next || walkMode;
+  if (next) drawMiniMap();
+  return next;
+};
+window.__openWelcomeStory = openWelcomeStory;
+window.__closeWelcomeOverlay = closeWelcomeOverlay;
+
+// 4 Hidden Treasures / Easter Eggs (#13, persisted in localStorage)
+const EASTER_EGGS_KEY = 'nizamy_easter_eggs_v1';
+const EASTER_EGGS_DEF = [
+  { id: 'egg_bottle',      label: 'رسالة في زجاجة على الشاطئ', lore: '📜 وجدت رسالة قديمة: «من هنا بدأت الحكاية… وكل اسم يُكتب على الجزيرة يبقى خالداً»!' },
+  { id: 'egg_inscription', label: 'نقش قديم عند النفق السري',  lore: '🗿 اكتشفت نقشاً زمردياً: «لا تُفتح البوابة إلا حين يجتمع أهل الجزيرة»!' },
+  { id: 'egg_lantern',     label: 'قنديل قديم عند الكوبري',    lore: '🏮 عثرت على قنديل بحار قديم مضاء منذ الليلة الأولى للعاصفة!' },
+  { id: 'egg_compass',     label: 'بوصلة ذهبية عند المرسى',    lore: '🧭 اكتشفت بوصلة المؤسّس الأول — إبرتها تشير دوماً نحو القبلة!' },
+];
+let foundEasterEggs = new Set();
+try {
+  const rawEggs = JSON.parse(localStorage.getItem(EASTER_EGGS_KEY) || '[]');
+  if (Array.isArray(rawEggs)) rawEggs.forEach((id) => foundEasterEggs.add(id));
+} catch {}
+const easterEggMeshes = [];
+function updateExplorerBadge() {
+  const el = document.getElementById('explorer-badge-box');
+  if (el) el.textContent = `🧭 مستكشف الجزيرة (${foundEasterEggs.size}/4)`;
+}
+function discoverEasterEgg(eggId) {
+  const def = EASTER_EGGS_DEF.find((e) => e.id === eggId);
+  if (!def) return false;
+  foundEasterEggs.add(eggId);
+  try { localStorage.setItem(EASTER_EGGS_KEY, JSON.stringify([...foundEasterEggs])); } catch {}
+  updateExplorerBadge();
+  const toast = document.getElementById('explorer-toast');
+  if (toast) {
+    toast.textContent = `${def.lore} (${foundEasterEggs.size}/4)`;
+    toast.classList.add('show');
+    if (explorerToastTimer) clearTimeout(explorerToastTimer);
+    explorerToastTimer = setTimeout(() => toast.classList.remove('show'), 5200);
+  }
+  return true;
+}
+function buildEasterEggs() {
+  if (easterEggMeshes.length) return;
+  const glowMat = new THREE.MeshStandardMaterial({ color: '#FDE047', emissive: '#F59E0B', emissiveIntensity: 1.4, roughness: 0.25 });
+  const glassBottleMat = new THREE.MeshStandardMaterial({ color: '#5EEAD4', emissive: '#14B8A6', emissiveIntensity: 0.85, roughness: 0.12 });
+  const runeMat = new THREE.MeshStandardMaterial({ color: '#2DD4BF', emissive: '#0BE78A', emissiveIntensity: 1.2, roughness: 0.35 });
+  const ba = islandExportMeta?.bridgeAnchors;
+  const tv = islandExportMeta?.carvedTunnel;
+  const gBeach = sampleGround(-42, 114, 12.0);
+  const gPier = sampleGround(0, 148, 8.0);
+  const spots = [
+    { id: 'egg_bottle',      pos: new THREE.Vector3(-42, Math.max(0.7, gBeach.y) + 0.22, 114), geo: new THREE.CylinderGeometry(0.18, 0.22, 0.72, 8), mat: glassBottleMat },
+    { id: 'egg_inscription', pos: tv?.mouth ? new THREE.Vector3(tv.mouth.x + 1.55, tv.mouth.y + 1.1, tv.mouth.z - 0.6) : new THREE.Vector3(9.5, 1.8, -116), geo: new THREE.BoxGeometry(0.55, 0.82, 0.16), mat: runeMat },
+    { id: 'egg_lantern',     pos: ba?.endA ? new THREE.Vector3(ba.endA.x + 2.4, ba.endA.y + 0.35, ba.endA.z + 1.2) : new THREE.Vector3(68, 4.0, -25), geo: new THREE.OctahedronGeometry(0.32, 0), mat: glowMat },
+    { id: 'egg_compass',     pos: new THREE.Vector3(1.9, (gPier.y > 0.3 ? gPier.y : 1.45) + 0.26, 148.5), geo: new THREE.CylinderGeometry(0.34, 0.34, 0.12, 12), mat: glowMat },
+  ];
+  for (const s of spots) {
+    const m = new THREE.Mesh(s.geo, s.mat);
+    m.position.copy(s.pos);
+    m.userData.landmarkKey = s.id;
+    m.userData.baseY = s.pos.y;
+    scene.add(m);
+    landmarkMeshes.push(m);
+    easterEggMeshes.push(m);
+  }
+  updateExplorerBadge();
+}
+function updateEasterEggsAndSummitPrompt(elapsed) {
+  for (let i = 0; i < easterEggMeshes.length; i++) {
+    const m = easterEggMeshes[i];
+    m.rotation.y = elapsed * 1.1 + i;
+    m.position.y = m.userData.baseY + Math.sin(elapsed * 2.2 + i) * 0.08;
+    if (walkMode && !foundEasterEggs.has(m.userData.landmarkKey)) {
+      if (camera.position.distanceTo(m.position) < 4.5) discoverEasterEgg(m.userData.landmarkKey);
+    }
+  }
+  const obsPrompt = document.getElementById('observatory-prompt-btn');
+  if (obsPrompt && mountainSummitPos) {
+    const nearSummit = walkMode && Math.hypot(camera.position.x - mountainSummitPos.x, camera.position.z - mountainSummitPos.z) < 6.5 && Math.abs(camera.position.y - (mountainSummitPos.y + WALK_EYE_HEIGHT)) < 4.0;
+    obsPrompt.classList.toggle('open', nearSummit);
+  }
+}
+window.__discoverEasterEgg = discoverEasterEgg;
+window.__getEasterEggsState = () => ({ found: [...foundEasterEggs], count: foundEasterEggs.size, total: 4 });
+window.__openStoryCardById = (id) => {
+  const pl = basePlotsById.get(Number(id));
+  return pl ? openIsolatedStoryCard(pl) : null;
+};
 document.getElementById('story-scroll-cue')?.addEventListener('click', () => {
   const ch1 = document.getElementById('story-ch1');
   if (ch1) ch1.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -10629,6 +11513,8 @@ window.__getPerfStats = () => ({
   initialRendererAA: initialAA,
   initialPixelRatio: currentPixelRatio,
   detectedGpuRenderer,
+  renderLoopPaused,
+  renderFrameCount,
 });
 window.__testLowEndDetection = () => ({
   mali400: detectLowEndHardware({ gpuRenderer: 'Mali-400 MP', isMobile: true, deviceMemory: 4, hardwareConcurrency: 8 }),
@@ -10717,7 +11603,16 @@ window.__openToolsDrawer = () => {
   document.getElementById('drawer-backdrop')?.classList.add('open');
 };
 
-loadWorld().then(() => { applyUrlHash(); animate(); }).catch((err) => {
+loadWorld().then(() => {
+  applyUrlHash();
+  observatory?.update(0.016, 0, currentNightMix, activeSkyMood === 'storm' || activeWeather === 'storm');
+  renderer.render(scene, camera);
+  if (document.getElementById('welcome-overlay')?.classList.contains('open')) {
+    pauseRenderLoop();
+  } else {
+    resumeRenderLoop();
+  }
+}).catch((err) => {
   console.error('Failed to load Nizamy Island:', err);
   loadStatus.textContent = 'حدث خطأ أثناء تحميل الجزيرة';
 });
