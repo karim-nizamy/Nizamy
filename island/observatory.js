@@ -727,6 +727,17 @@ export function createObservatory({
   function getOverlayGeom() {
     const W = window.innerWidth;
     const H = window.innerHeight;
+    const isMobile = W <= 768;
+    if (isMobile) {
+      const topSafe = 86;
+      const botSafe = 86;
+      const availH = Math.max(220, H - topSafe - botSafe);
+      const targetDia = Math.min(W * 0.94, H * 0.66, availH * 0.96);
+      const R = Math.max(130, Math.min(targetDia * 0.5, 340));
+      const cx = W * 0.5;
+      const cy = topSafe + availH * 0.5;
+      return { W, H, cx, cy, R };
+    }
     const topSafe = 68;
     const botSafe = 104;
     const availH = Math.max(220, H - topSafe - botSafe);
@@ -1118,7 +1129,9 @@ export function createObservatory({
     const readEl = document.getElementById('obs-readout');
     if (readEl) {
       readEl.textContent = `السمت ${wrapAz(viewAz).toFixed(0)}° • الارتفاع ${viewAlt.toFixed(0)}° • ${zoom.toFixed(1)}×`;
-      readEl.style.top = `${Math.round(cy + R - 16)}px`;
+      const controlsEl = document.querySelector('.obs-controls');
+      const maxTop = controlsEl ? Math.max(60, Math.round(controlsEl.getBoundingClientRect().top - 30)) : Math.round(H - 108);
+      readEl.style.top = `${Math.min(maxTop, Math.round(cy + R - 14))}px`;
     }
   }
 
@@ -1449,26 +1462,33 @@ export function createObservatory({
     },
     setShowGuide: (v) => { showGuide = Boolean(v); syncGuideButtonLabel(); },
     setTimeOffsetHours: (h) => { timeOffsetHours = Number(h) || 0; refreshEphemeris(true); },
-    getState: () => ({
-      open: isOpen,
-      guideOpen,
-      showGuide,
-      auroraEnabled,
-      viewAz: Number(viewAz.toFixed(1)),
-      viewAlt: Number(viewAlt.toFixed(1)),
-      zoom: Number(zoom.toFixed(2)),
-      fov: Number(camera.fov.toFixed(2)),
-      timeOffsetHours: Number(timeOffsetHours.toFixed(2)),
-      loadedTexCount,
-      totalTexCount: Object.keys(SKY_ASSET_URLS).length,
-      catalogStars: catalog?.stars?.length || 0,
-      catalogConstellations: catalog?.constellations?.length || 0,
-      catalogDso: catalog?.dso?.length || 0,
-      milkyWayReady: mwUniforms.uHasMap.value > 0.5,
-      auroraReady: auroraUniforms.uHasMap.value > 0.5,
-      selectedInfo: selectedInfo?.ar || null,
-      hour: Number(getCurrentHour().toFixed(2)),
-      nightMix: Number(getNightMix().toFixed(2)),
-    }),
+    getState: () => {
+      const geom = getOverlayGeom();
+      return {
+        open: isOpen,
+        guideOpen,
+        showGuide,
+        auroraEnabled,
+        viewAz: Number(viewAz.toFixed(1)),
+        viewAlt: Number(viewAlt.toFixed(1)),
+        zoom: Number(zoom.toFixed(2)),
+        fov: Number(camera.fov.toFixed(2)),
+        timeOffsetHours: Number(timeOffsetHours.toFixed(2)),
+        loadedTexCount,
+        totalTexCount: Object.keys(SKY_ASSET_URLS).length,
+        catalogStars: catalog?.stars?.length || 0,
+        catalogConstellations: catalog?.constellations?.length || 0,
+        catalogDso: catalog?.dso?.length || 0,
+        milkyWayReady: mwUniforms.uHasMap.value > 0.5,
+        auroraReady: auroraUniforms.uHasMap.value > 0.5,
+        selectedInfo: selectedInfo?.ar || null,
+        hour: Number(getCurrentHour().toFixed(2)),
+        nightMix: Number(getNightMix().toFixed(2)),
+        lensRadius: Number(geom.R.toFixed(1)),
+        lensDiameter: Number((geom.R * 2).toFixed(1)),
+        lensCx: Number(geom.cx.toFixed(1)),
+        lensCy: Number(geom.cy.toFixed(1)),
+      };
+    },
   };
 }

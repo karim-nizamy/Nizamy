@@ -11603,6 +11603,118 @@ window.__openToolsDrawer = () => {
   document.getElementById('drawer-backdrop')?.classList.add('open');
 };
 
+// Lightweight Anonymous Visitor, Dwell & PWA Analytics (non-blocking, batched in Worker KV)
+function initIslandAnalytics() {
+  const VID_KEY = 'nizamy_vid';
+  const genId = () => {
+    try {
+      if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID();
+      }
+    } catch {}
+    return `nv_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+  };
+
+  let visitorId = '';
+  let isNewVisitor = false;
+  try {
+    visitorId = localStorage.getItem(VID_KEY) || '';
+    if (!visitorId) {
+      visitorId = genId();
+      isNewVisitor = true;
+      localStorage.setItem(VID_KEY, visitorId);
+    }
+  } catch {
+    visitorId = genId();
+    isNewVisitor = true;
+  }
+
+  const sessionId = genId();
+  const ua = String(navigator.userAgent || '');
+  const isMobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || Boolean(window.matchMedia?.('(pointer: coarse)')?.matches);
+  const isStandalone = Boolean(
+    window.matchMedia?.('(display-mode: standalone)')?.matches ||
+    window.navigator?.standalone === true
+  );
+  let platform = 'desktop_web';
+  if (isStandalone) platform = isMobileUa ? 'pwa_mobile' : 'pwa_desktop';
+  else if (/Instagram/i.test(ua)) platform = 'ig_inapp';
+  else if (isMobileUa) platform = 'mobile_web';
+
+  const trackOverride = new URLSearchParams(window.location.search).get('trackUrl');
+  const isLocalHost = /^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname || '');
+  let trackUrl = '';
+  try {
+    if (trackOverride) trackUrl = trackOverride;
+    else if (!isLocalHost && LIVE_API_URL) trackUrl = new URL('/track', LIVE_API_URL).toString();
+  } catch {}
+
+  const sendPayload = (payload, useBeacon = false) => {
+    if (!trackUrl) return false;
+    const body = JSON.stringify(payload);
+    try {
+      if (useBeacon && typeof navigator.sendBeacon === 'function') {
+        const blob = new Blob([body], { type: 'text/plain;charset=UTF-8' });
+        if (navigator.sendBeacon(trackUrl, blob)) return true;
+      }
+    } catch {}
+    try {
+      fetch(trackUrl, {
+        method: 'POST',
+        keepalive: true,
+        headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+        body,
+      }).catch(() => {});
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  let visibleAccumMs = 0;
+  let visibleStartMs = document.hidden ? 0 : Date.now();
+  const getDwellSeconds = () => {
+    const extra = visibleStartMs > 0 ? Math.max(0, Date.now() - visibleStartMs) : 0;
+    return Math.min(3600, Math.round((visibleAccumMs + extra) / 1000));
+  };
+
+  const sendDwellBeacon = () => {
+    const dwellSeconds = getDwellSeconds();
+    if (dwellSeconds <= 0) return;
+    sendPayload({ event: 'dwell', sessionId, visitorId, platform, dwellSeconds }, true);
+  };
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (visibleStartMs > 0) {
+        visibleAccumMs += Math.max(0, Date.now() - visibleStartMs);
+        visibleStartMs = 0;
+      }
+      sendDwellBeacon();
+    } else if (visibleStartMs === 0) {
+      visibleStartMs = Date.now();
+    }
+  });
+  window.addEventListener('pagehide', sendDwellBeacon);
+  window.addEventListener('appinstalled', () => {
+    sendPayload({ event: 'pwa_install', sessionId, visitorId, platform }, false);
+  });
+
+  setTimeout(() => {
+    sendPayload({ event: 'visit', sessionId, visitorId, platform, isNewVisitor }, false);
+  }, 600);
+
+  window.__getAnalyticsClientInfo = () => ({
+    visitorId,
+    sessionId,
+    platform,
+    isNewVisitor,
+    trackUrl,
+    dwellSeconds: getDwellSeconds(),
+  });
+}
+initIslandAnalytics();
+
 loadWorld().then(() => {
   applyUrlHash();
   observatory?.update(0.016, 0, currentNightMix, activeSkyMood === 'storm' || activeWeather === 'storm');

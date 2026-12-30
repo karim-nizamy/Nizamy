@@ -63,6 +63,25 @@
     .stat-label { font-size: 12px; color: var(--muted); font-weight: 700; }
     .stat-val { font-size: 24px; font-weight: 900; color: var(--primary); margin-top: 2px; word-break: break-word; }
     .stat-val.gold { color: var(--gold); font-size: 17px; }
+    .an-sub { font-size: 11.5px; font-weight: 700; color: var(--muted); margin-top: 4px; }
+    .an-sub b { color: #FFE8A3; }
+    .an-platforms-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 9px; margin-top: 12px;
+    }
+    .an-plat-pill {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 10px 12px; border-radius: 13px;
+      background: rgba(255,255,255,0.04); border: 1px solid rgba(11,231,138,0.18);
+      font-size: 12.5px; font-weight: 800; color: var(--text);
+    }
+    .an-plat-pill .an-plat-num { font-size: 16px; font-weight: 900; color: #FFE8A3; font-variant-numeric: tabular-nums; }
+    .an-plat-pill small { display: block; font-size: 10.5px; color: var(--muted); font-weight: 700; }
+    .an-live-dot {
+      display: inline-block; width: 9px; height: 9px; border-radius: 50%;
+      background: #0BE78A; box-shadow: 0 0 10px #0BE78A; margin-inline-end: 6px;
+    }
+    .an-meta { font-size: 11.5px; color: var(--muted); font-weight: 700; margin-top: 10px; }
     .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
     .sec-title { font-size: 16px; font-weight: 900; color: #FFE8A3; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
     .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -236,6 +255,62 @@
         <div class="stat-label">التعليقات المفلترة تلقائياً</div>
         <div class="stat-val" id="st-filtered">0</div>
       </div>
+    </section>
+
+    <!-- Live Visitor & PWA Analytics -->
+    <section class="card" id="analytics-card">
+      <div class="sec-title">
+        <span>📊 إحصائيات الزوار المباشرة</span>
+        <button class="btn sm gold" id="refresh-analytics-btn" type="button">🔄 تحديث الإحصائيات</button>
+      </div>
+      <div class="stats-grid" id="an-kpis">
+        <div class="stat-card">
+          <div class="stat-label">👤 الزوار الفعليون (أجهزة فريدة)</div>
+          <div class="stat-val" id="an-unique-total">0</div>
+          <div class="an-sub">زوار اليوم: <b id="an-unique-today">0</b></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">👁️ إجمالي الزيارات</div>
+          <div class="stat-val" id="an-visits-total" style="color:var(--gold);">0</div>
+          <div class="an-sub">زيارات اليوم: <b id="an-visits-today">0</b></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label"><span class="an-live-dot"></span>النشطون الآن (آخر 5 دقائق)</div>
+          <div class="stat-val" id="an-active-now">0</div>
+          <div class="an-sub">جلسات متفاعلة حالياً</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">⏱️ متوسط وقت المكوث</div>
+          <div class="stat-val" id="an-avg-dwell">0ث</div>
+          <div class="an-sub"><span id="an-dwell-samples">0</span> جلسة محسوبة</div>
+        </div>
+      </div>
+      <div class="an-platforms-grid" id="an-platforms-grid">
+        <div class="an-plat-pill">
+          <span>📱 موبايل متصفح</span>
+          <span class="an-plat-num" id="an-plat-mobile">0</span>
+        </div>
+        <div class="an-plat-pill">
+          <span>📸 متصفح إنستجرام</span>
+          <span class="an-plat-num" id="an-plat-ig">0</span>
+        </div>
+        <div class="an-plat-pill">
+          <span>💻 كمبيوتر</span>
+          <span class="an-plat-num" id="an-plat-desktop">0</span>
+        </div>
+        <div class="an-plat-pill">
+          <div>
+            <span>📲 تطبيق مثبّت PWA</span>
+            <small id="an-plat-pwa-detail">موبايل: 0 • كمبيوتر: 0</small>
+          </div>
+          <span class="an-plat-num" id="an-plat-pwa">0</span>
+        </div>
+        <div class="an-plat-pill" style="border-color:rgba(250,190,35,0.42);">
+          <span>⬇️ مرات تثبيت PWA</span>
+          <span class="an-plat-num" id="an-pwa-installs">0</span>
+        </div>
+      </div>
+      <div class="an-meta" id="an-updated-at">آخر تحديث للإحصائيات: --</div>
     </section>
 
     <!-- Episode Sync & Living World Control -->
@@ -599,6 +674,54 @@
       });
     }
 
+    function formatDwellArabic(sec) {
+      const s = Math.max(0, Math.round(Number(sec) || 0));
+      if (s < 60) return `${s}ث`;
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      if (m < 60) return r > 0 ? `${m}د ${r}ث` : `${m}د`;
+      const h = Math.floor(m / 60);
+      const rm = m % 60;
+      return rm > 0 ? `${h}س ${rm}د` : `${h}س`;
+    }
+
+    function fmtNum(n) {
+      return (Math.max(0, Number(n) || 0)).toLocaleString('en-US');
+    }
+
+    function renderAnalytics(data) {
+      if (!data || typeof data !== 'object') return;
+      $('an-unique-total').textContent = fmtNum(data.uniqueVisitors);
+      $('an-unique-today').textContent = fmtNum(data.todayUniqueVisitors);
+      $('an-visits-total').textContent = fmtNum(data.totalVisits);
+      $('an-visits-today').textContent = fmtNum(data.todayVisits);
+      $('an-active-now').textContent = fmtNum(data.activeNow);
+      $('an-avg-dwell').textContent = formatDwellArabic(data.avgDwellSeconds);
+      $('an-dwell-samples').textContent = fmtNum(data.dwellSamples);
+      const p = data.platforms || {};
+      const pwaM = Math.max(0, Number(p.pwa_mobile) || 0);
+      const pwaD = Math.max(0, Number(p.pwa_desktop) || 0);
+      $('an-plat-mobile').textContent = fmtNum(p.mobile_web);
+      $('an-plat-ig').textContent = fmtNum(p.ig_inapp);
+      $('an-plat-desktop').textContent = fmtNum(p.desktop_web);
+      $('an-plat-pwa').textContent = fmtNum(pwaM + pwaD);
+      $('an-plat-pwa-detail').textContent = `موبايل: ${fmtNum(pwaM)} • كمبيوتر: ${fmtNum(pwaD)}`;
+      $('an-pwa-installs').textContent = fmtNum(data.pwaInstalls);
+      const buffered = Math.max(0, Number(data.pendingBuffered) || 0);
+      $('an-updated-at').textContent = `آخر تحديث: ${formatEgyptDisplay(data.updatedAt)}${buffered > 0 ? ` • (+${buffered} قيد التجميع في الذاكرة)` : ''}`;
+    }
+
+    async function loadAnalytics(overrideCreds = null) {
+      try {
+        const data = await api('/admin/analytics', {}, overrideCreds);
+        renderAnalytics(data);
+        return data;
+      } catch (e) {
+        $('an-updated-at').textContent = `تعذّر تحميل الإحصائيات حالياً (${e.message})`;
+        return null;
+      }
+    }
+
     async function loadState(overrideCreds = null) {
       stateData = await api('/admin/state', {}, overrideCreds);
       const { config, stats, directorFeed } = stateData;
@@ -618,6 +741,7 @@
       renderFeedList('least-liked-list', directorFeed?.leastLiked || []);
       renderModeration();
       renderWorldSync(stateData);
+      loadAnalytics(overrideCreds);
     }
 
     const SKY_LABELS = { day: 'نهار', dusk: 'غروب', storm: 'عاصفة', night: 'ليل' };
@@ -877,6 +1001,16 @@
     $('mode-demo-btn').onclick = () => saveConfig('demo');
     $('mode-clean-btn').onclick = () => saveConfig('clean');
     $('mod-search').oninput = renderModeration;
+    $('refresh-analytics-btn').onclick = async () => {
+      const btn = $('refresh-analytics-btn');
+      btn.disabled = true; btn.textContent = 'جاري التحديث...';
+      try {
+        const res = await loadAnalytics();
+        if (res) showToast('✅ تم تحديث إحصائيات الزوار');
+      } finally {
+        btn.disabled = false; btn.textContent = '🔄 تحديث الإحصائيات';
+      }
+    };
 
     $('sync-now-btn').onclick = async () => {
       const btn = $('sync-now-btn');

@@ -324,11 +324,12 @@
       transition: opacity 0.2s ease, transform 0.15s ease;
     }
     .help-fab:hover { transform: scale(1.06); background: rgba(250, 190, 35, 0.16); }
-    /* Auto-hide '?' when a card, drawer, or Walk Mode is open */
+    /* Auto-hide '?' when a card or drawer is open (keep visible in Walk Mode!) */
     body:has(#plot-card.open) .help-fab,
     body:has(#landmark-card.open) .help-fab,
     body:has(#tools-drawer.open) .help-fab,
-    body.walk-mode .help-fab {
+    body:has(#fullmap-modal.open) .help-fab,
+    body:has(#help-modal.open) .help-fab {
       visibility: hidden; pointer-events: none;
     }
 
@@ -628,8 +629,7 @@
     body.sail-mode .desktop-time-dock,
     body.sail-mode .desktop-cta,
     body.sail-mode .board-prompt-btn,
-    body.sail-mode .help-fab,
-    body.walk-mode .help-fab {
+    body.sail-mode .help-fab {
       display: none !important;
     }
     @media (pointer: coarse) {
@@ -1076,9 +1076,28 @@
     body.minimap-visible #minimap-wrap { display: block; }
     body.fullmap-open #minimap-wrap { display: none !important; }
     @media (max-width: 768px) {
-      #minimap-wrap { width: 76px; height: 76px; top: calc(10px + var(--sat)); left: calc(10px + var(--sal)); padding: 2px; }
+      #minimap-wrap {
+        top: auto; bottom: calc(14px + var(--sab)); left: calc(12px + var(--sal));
+        width: 82px; height: 82px; padding: 2px;
+      }
       .minimap-n { font-size: 8px; top: 2px; }
       .minimap-hint { display: none; }
+      body.walk-mode #minimap-wrap {
+        top: calc(58px + var(--sat)); bottom: auto; left: calc(12px + var(--sal));
+        width: 78px; height: 78px; padding: 2px;
+      }
+      body.walk-mode #help-btn,
+      body.walk-mode .help-fab {
+        top: calc(148px + var(--sat)); bottom: auto; left: calc(12px + var(--sal));
+        width: 44px; height: 44px;
+      }
+      body.minimap-visible:not(.walk-mode) #help-btn,
+      body.minimap-visible:not(.walk-mode) .help-fab {
+        top: auto; bottom: calc(108px + var(--sab)); left: calc(12px + var(--sal));
+      }
+      body.minimap-visible:not(.walk-mode) #drone-minimap-btn {
+        top: auto; bottom: calc(164px + var(--sab)); left: calc(12px + var(--sal));
+      }
     }
     #minimap-canvas { width: 100%; height: 100%; border-radius: 50%; display: block; }
     .minimap-n {
@@ -1878,19 +1897,40 @@
       color: #FFE8A3; font-family: inherit; font-size: 10.5px; font-weight: 900;
     }
 
+    @media (max-width: 768px) {
+      .obs-topbar {
+        top: calc(6px + var(--sat)); left: calc(8px + var(--sal)); right: calc(8px + var(--sar));
+        gap: 6px;
+      }
+      .obs-title-wrap { padding: 4px 10px; border-radius: 11px; }
+      .obs-title { font-size: 13px; }
+      .obs-datetime { font-size: 10px; }
+      #obs-close-btn { width: 30px; height: 30px; font-size: 18px; flex: none; }
+      #obs-guide-btn {
+        top: calc(54px + var(--sat)); left: calc(8px + var(--sal));
+        padding: 5px 11px; font-size: 11.5px;
+      }
+      .obs-controls {
+        bottom: calc(6px + var(--sab)); width: calc(100vw - 14px);
+        padding: 6px 8px; gap: 5px 7px; border-radius: 14px;
+      }
+      .obs-slider-wrap { font-size: 10.5px; gap: 4px; }
+      .obs-slider-wrap input[type="range"] { width: 72px; }
+      .obs-chip { padding: 5px 9px; font-size: 11px; }
+      .obs-info-card {
+        top: auto; bottom: calc(92px + var(--sab)); right: 50%; transform: translateX(50%);
+        width: min(350px, 94vw); padding: 8px 11px;
+      }
+    }
     @media (max-width: 899px) {
       .obs-info-card {
-        top: auto; bottom: calc(114px + var(--sab)); right: 50%; transform: translateX(50%);
-        width: min(350px, 94vw); padding: 9px 12px;
+        top: auto; bottom: calc(92px + var(--sab)); right: 50%; transform: translateX(50%);
+        width: min(350px, 94vw); padding: 8px 11px;
       }
       #obs-space-guide {
         top: auto; left: 0; right: 0; bottom: 0; width: 100%; height: 68dvh;
         border-radius: 22px 22px 0 0; border-bottom: none;
       }
-      #obs-guide-btn { top: calc(66px + var(--sat)); left: calc(10px + var(--sal)); padding: 6px 11px; font-size: 11.5px; }
-      .obs-controls { padding: 8px 10px; gap: 7px 9px; }
-      .obs-slider-wrap input[type="range"] { width: 80px; }
-      .obs-chip { padding: 6px 10px; font-size: 11px; }
     }
 
     #observatory-prompt-btn {
@@ -1935,14 +1975,15 @@
       color: #B9FCE0; font-family: inherit; font-size: 12px; font-weight: 800; white-space: nowrap;
     }
     #drone-minimap-btn {
-      position: fixed; left: calc(14px + var(--sal)); bottom: calc(18px + var(--sab));
+      position: fixed; left: calc(14px + var(--sal)); bottom: calc(72px + var(--sab));
       z-index: 36; width: 44px; height: 44px; border-radius: 50%; cursor: pointer;
       background: rgba(6, 22, 17, 0.90); border: 1.5px solid rgba(11,231,138,0.52);
       color: #ECFEF6; font-size: 19px; display: inline-flex; align-items: center; justify-content: center;
     }
     body.walk-mode #drone-minimap-btn, body.sail-mode #drone-minimap-btn { display: none; }
-    @media (max-width: 767px) {
-      #drone-minimap-btn { left: auto; right: calc(12px + var(--sar)); bottom: calc(74px + var(--sab)); }
+    @media (max-width: 768px) {
+      body:not(.walk-mode):not(.minimap-visible) #help-btn { left: calc(12px + var(--sal)); bottom: calc(14px + var(--sab)); }
+      body:not(.walk-mode):not(.minimap-visible) #drone-minimap-btn { left: calc(12px + var(--sal)); right: auto; bottom: calc(70px + var(--sab)); }
     }
   </style>
 </head>
