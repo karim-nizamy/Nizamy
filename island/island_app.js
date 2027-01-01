@@ -1089,9 +1089,9 @@ let mosqueRoot = null;
 let liveState = {
   activePlots: 12,
   mosqueBuilt: true,
-  mosqueName: 'مسجد النور',
+  mosqueName: 'مسجد العزيز',
   landmarks: {
-    mosque:    { name: 'مسجد النور',    namedBy: '@ahmed_dev',   subtitle: 'قلب الجزيرة — أوّل معلم مبني' },
+    mosque:    { name: 'مسجد العزيز',   namedBy: '',             subtitle: 'قلب الجزيرة — أوّل معلم مبني' },
     mountain:  { name: 'جبل الصمود',    namedBy: 'متاح للتسمية', subtitle: 'أعلى نقطة تحمي الجزيرة' },
     waterfall: { name: 'شلال الحياة',   namedBy: 'متاح للتسمية', subtitle: 'مصدر المياه العذبة الوحيد' },
     pier:      { name: 'ميناء الجزيرة', namedBy: 'متاح للتسمية', subtitle: 'بوابة وصول السكان الجدد' },
@@ -4729,7 +4729,7 @@ function applyLiveData(live) {
   const mBtn = document.getElementById('mosque-btn');
   if (mBtn) mBtn.textContent = mBuilt ? '★ المسجد' : 'ساحة المسجد — مستنية أوّل مؤسّس';
   const mInfoPlaque = (liveState.landmarks && liveState.landmarks.mosque) || {};
-  const isCustomNamed = mBuilt && mInfoPlaque.name && mInfoPlaque.name !== 'مسجد النور' && mInfoPlaque.namedBy && mInfoPlaque.namedBy !== 'متاح للتسمية';
+  const isCustomNamed = Boolean(mBuilt && mInfoPlaque.name && mInfoPlaque.name !== 'مسجد النور' && mInfoPlaque.name !== 'ساحة المسجد');
   updateMosquePortalPlaque(isCustomNamed ? mInfoPlaque.name : '');
 
   // Build UP TO 24 closest residential plots as HOLLOW WALK-INSIDE multi-story houses!
@@ -4870,12 +4870,12 @@ function applyLiveData(live) {
   rebuildMooredBoats();
   if (mBuilt) {
     const mInfo = (liveState.landmarks && liveState.landmarks.mosque) || {};
-    const mCustom = mInfo.name && mInfo.name !== 'مسجد النور' && mInfo.namedBy && mInfo.namedBy !== 'متاح للتسمية';
+    const mCustom = Boolean(mInfo.name && mInfo.name !== 'مسجد النور' && mInfo.name !== 'ساحة المسجد');
     nameplateTargets.push({
       type: 'mosque',
       plot: null,
       x: 0, y: 16.8, z: 0,
-      label: `🕌 ${mCustom ? mInfo.name : 'المسجد الكبير'}`,
+      label: `🕌 ${mCustom ? mInfo.name : 'مسجد العزيز'}`,
       isFounder: false,
       isMosque: true,
     });
@@ -7835,17 +7835,20 @@ function selectLandmark(key) {
   markerMesh.visible = false;
 
   let title = `${cfg.icon} ${info.name || key}`;
-  let namedBy = info.namedBy || 'متاح للتسمية';
+  let namedBy = typeof info.namedBy === 'string' ? info.namedBy.trim() : '';
   let subtitle = info.subtitle || '';
   let extraHtml = '';
   if (key === 'mosque') {
     if (!liveState.mosqueBuilt) {
       title = '🕌 ساحة المسجد';
-      namedBy = 'متاح للتسمية';
-      subtitle = 'مستنية أوّل مؤسّس يبني المسجد باسمه';
+      namedBy = '';
+      subtitle = 'ساحة المسجد في قلب الجزيرة';
     } else {
+      const mDisplayName = String(info.name || liveState.mosqueName || 'مسجد العزيز').split('—')[0].trim();
+      title = `🕌 ${mDisplayName || 'مسجد العزيز'}`;
+      namedBy = typeof info.namedBy === 'string' ? info.namedBy.trim() : '';
       const pr = getApproxNextPrayerInfo(new Date());
-      extraHtml = `📅 تأسّس في الحلقة 1 • أول معلم بُني على الجزيرة<br/>🕌 الصلاة القادمة (تقريبياً): <b>${pr.name}</b> بعد ${pr.remainingStr} <span style="white-space:nowrap;">(${pr.timeStr})</span>`;
+      extraHtml = `📅 أول معلم بُني على الجزيرة<br/>🕌 الصلاة القادمة (تقريبياً): <b>${pr.name}</b> بعد ${pr.remainingStr} <span style="white-space:nowrap;">(${pr.timeStr})</span>`;
     }
   } else if (key === 'secret_vault') {
     const fx = Math.sin(secretVaultFacingAng), fz = Math.cos(secretVaultFacingAng);
@@ -7857,16 +7860,27 @@ function selectLandmark(key) {
     subtitle = secretVaultUnlocked
       ? 'انزلت الأختام الحجرية — استعد لاستكشاف العالم السفلي!'
       : 'بوابة بازلتية مختومة بأختام زمردية ومشعلين مضيئين — مقفولة حالياً وهتتفتح مع أحداث الحلقات الجاية!';
+  } else if (!namedBy) {
+    namedBy = 'متاح للتسمية';
   }
-  const safeNamedBy = String(namedBy)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-    .replace(/@[A-Za-z0-9._-]+/g, (m) => `<span dir="ltr" style="unicode-bidi:isolate">${m}</span>`);
+  const namedByEl = document.getElementById('lm-named-by');
+  if (namedByEl) {
+    if (!namedBy) {
+      namedByEl.textContent = '';
+      namedByEl.style.display = 'none';
+    } else {
+      const safeNamedBy = String(namedBy)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;')
+        .replace(/@[A-Za-z0-9._-]+/g, (m) => `<span dir="ltr" style="unicode-bidi:isolate">${m}</span>`);
+      namedByEl.innerHTML = `🏷️ التسمية / المسؤول:&nbsp;${safeNamedBy}`;
+      namedByEl.style.display = '';
+    }
+  }
   document.getElementById('lm-title').textContent = title;
-  document.getElementById('lm-named-by').innerHTML = `🏷️ التسمية / المسؤول:&nbsp;${safeNamedBy}`;
   document.getElementById('lm-sub').textContent = subtitle;
   const exEl = document.getElementById('lm-extra');
   if (exEl) { exEl.innerHTML = extraHtml; exEl.style.display = extraHtml ? 'block' : 'none'; }
