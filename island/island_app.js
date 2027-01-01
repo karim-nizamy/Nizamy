@@ -1087,7 +1087,7 @@ let buildingInstancedEntries = [];
 let visiblePlotIds = new Set();
 let mosqueRoot = null;
 let liveState = {
-  activePlots: 12,
+  activePlots: 0,
   mosqueBuilt: true,
   mosqueName: 'مسجد العزيز',
   landmarks: {
@@ -7487,19 +7487,33 @@ function updateFloatingNameplates() {
   }
 }
 
+const LAST_REAL_LIVE_KEY = 'nizamy_last_live_v1';
 async function fetchAndApplyLiveData() {
-  try {
-    const resp = await fetch(LIVE_DATA_URL, { cache: 'no-store' });
-    if (resp.ok) { applyLiveData(await resp.json()); return; }
-    throw new Error(`HTTP ${resp.status}`);
-  } catch (err) {
-    if (LIVE_DATA_URL !== LOCAL_LIVE_URL) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const resp = await fetch(LIVE_DATA_URL, { cache: 'no-store' });
+      if (resp.ok) {
+        const data = await resp.json();
+        try { localStorage.setItem(LAST_REAL_LIVE_KEY, JSON.stringify(data)); } catch {}
+        applyLiveData(data);
+        return;
+      }
+      throw new Error(`HTTP ${resp.status}`);
+    } catch (err) {
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, 1200));
+        continue;
+      }
+      // NEVER fall back to fake demo houses! Use only last cached REAL Worker payload if available.
       try {
-        const fb = await fetch(LOCAL_LIVE_URL, { cache: 'no-store' });
-        if (fb.ok) { applyLiveData(await fb.json()); return; }
+        const cached = JSON.parse(localStorage.getItem(LAST_REAL_LIVE_KEY) || 'null');
+        if (cached && typeof cached === 'object') {
+          applyLiveData(cached);
+          return;
+        }
       } catch {}
+      console.warn('Live refresh skipped:', err?.message || err);
     }
-    console.warn('Live refresh skipped:', err?.message || err);
   }
 }
 

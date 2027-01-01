@@ -410,7 +410,7 @@
         <div class="sec-title">
           <span>⚙️ إعدادات الإطلاق والمسجد والحلقات</span>
           <div class="row">
-            <button class="btn sm gold" id="mode-demo-btn" type="button">تجربة (12 بيتاً)</button>
+            <button class="btn sm primary" id="mode-live-btn" type="button">بث حي (Live)</button>
             <button class="btn sm danger" id="mode-clean-btn" type="button">إطلاق نظيف (0 بيوت)</button>
           </div>
         </div>
@@ -419,9 +419,8 @@
             <div>
               <label>وضع التشغيل</label>
               <select id="cfg-mode">
-                <option value="demo">تجربة (12 بيتاً)</option>
-                <option value="clean">إطلاق نظيف (0 بيوت قبل الحلقة 1)</option>
                 <option value="live">بث حي من إنستجرام</option>
+                <option value="clean">إطلاق نظيف (0 بيوت)</option>
               </select>
             </div>
             <div>
@@ -731,7 +730,7 @@
       $('st-filtered').textContent = String(stats.filteredComments || 0);
       $('last-sync-txt').textContent = `آخر مزامنة: ${stats.lastSyncAt || 'لم تتم بعد'}`;
 
-      $('cfg-mode').value = config.launchMode || 'demo';
+      $('cfg-mode').value = config.launchMode === 'clean' ? 'clean' : 'live';
       $('cfg-mosque').value = config.mosqueNameOverride || '';
       $('cfg-wave').value = config.waveTargetIso || '';
       $('cfg-reel').value = config.latestReelUrl || '';
@@ -998,7 +997,7 @@
 
     $('save-cfg-btn').onclick = () => saveConfig();
     $('save-vote-btn').onclick = () => saveConfig();
-    $('mode-demo-btn').onclick = () => saveConfig('demo');
+    $('mode-live-btn').onclick = () => saveConfig('live');
     $('mode-clean-btn').onclick = () => saveConfig('clean');
     $('mod-search').oninput = renderModeration;
     $('refresh-analytics-btn').onclick = async () => {
